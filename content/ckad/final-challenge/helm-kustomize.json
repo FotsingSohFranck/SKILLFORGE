@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "ckad-helm-kustomize",
+  "nodeSlug": "helm-kustomize",
+  "title": "Déployer la même app dans deux environnements",
+  "objective": "Déployer une application en dev et en prod sans dupliquer les manifestes, en paramétrant proprement les écarts (répliques, image) via Helm ou Kustomize, et en gardant la production alignée sur une source de vérité.",
+  "briefing": "Tu es développeur chargé de livrer la même application web en dev et en prod. En dev, une seule réplique et une image en latest ; en prod, plusieurs répliques et une image épinglée. Copier les manifestes partout serait la porte ouverte à la dérive. Helm et Kustomize sont là pour factoriser le commun et n'exprimer que les écarts.",
+  "competencies": ["helm-releases", "kustomize-overlays", "environment-parametrization"],
+  "competencyWeights": { "helm-releases": 35, "kustomize-overlays": 35, "environment-parametrization": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-parametrization-approach",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "untracked-prod-image",
+      "description": "La production a été modifiée à la main, hors de la source de vérité : elle tourne une image non maîtrisée et impossible à reproduire.",
+      "whenState": "prodHealth < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-parametrization-approach",
+      "title": "Éviter la duplication entre environnements",
+      "context": "La même application doit partir dans deux environnements aux réglages différents.",
+      "event": "Comment organises-tu les manifestes pour ne pas les dupliquer ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["environment-parametrization", "kustomize-overlays"],
+      "choices": [
+        {
+          "id": "base-and-overlays",
+          "label": "Une base commune plus des overlays Kustomize par environnement (ou un chart Helm paramétré par values)",
+          "competencyScores": { "environment-parametrization": 30, "kustomize-overlays": 20 },
+          "effects": [
+            { "variable": "configDrift", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le commun est écrit une fois ; chaque environnement n'exprime que ses écarts. Pas de duplication, pas de dérive."
+        },
+        {
+          "id": "copy-two-folders",
+          "label": "Copier les manifestes dans deux dossiers dev et prod, puis éditer chacun à la main",
+          "competencyScores": { "environment-parametrization": 8, "kustomize-overlays": 0 },
+          "effects": [
+            { "variable": "configDrift", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Deux copies finissent toujours par diverger : un correctif appliqué d'un côté manque de l'autre."
+        },
+        {
+          "id": "single-edited-manifest",
+          "label": "Garder un seul manifeste qu'on édite à la main à chaque déploiement",
+          "competencyScores": { "environment-parametrization": 0, "kustomize-overlays": 0 },
+          "effects": [
+            { "variable": "configDrift", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Éditer manuellement avant chaque déploiement est non reproductible et dangereux : la prod finit dans un état inconnu."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-prod-pinning" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-prod-pinning",
+      "title": "Figer la production",
+      "context": "La prod doit tourner un nombre défini de répliques et une image épinglée, surchargeant la base.",
+      "event": "Comment appliques-tu les écarts de production ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["helm-releases", "kustomize-overlays"],
+      "choices": [
+        {
+          "id": "overlay-pinned-values",
+          "label": "Un overlay prod (images newTag figé, replicas) ou un helm upgrade -f values-prod.yaml versionné",
+          "competencyScores": { "helm-releases": 25, "kustomize-overlays": 15 },
+          "effects": [
+            { "variable": "configDrift", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Les écarts de prod sont déclarés dans un fichier versionné : reproductibles, revus, et un helm rollback reste possible."
+        },
+        {
+          "id": "inline-set-untracked",
+          "label": "Surcharger les valeurs en ligne avec --set au moment du déploiement, sans les versionner",
+          "competencyScores": { "helm-releases": 10, "kustomize-overlays": 0 },
+          "effects": [
+            { "variable": "configDrift", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un --set non tracé disparaît de la source de vérité : au prochain déploiement, personne ne sait ce qui tourne vraiment."
+        },
+        {
+          "id": "latest-everywhere",
+          "label": "Garder l'image en latest partout pour ne pas gérer de tags",
+          "competencyScores": { "helm-releases": 0, "kustomize-overlays": 0 },
+          "effects": [
+            { "variable": "configDrift", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "latest en prod rend la version imprévisible et tout rollback impossible : la dérive est garantie."
+        }
+      ],
+      "transitions": [
+        { "whenState": "configDrift >= 3", "nextNodeId": "drift-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "drift-incident",
+      "title": "Incident : prod et dev ont divergé",
+      "context": "La production tourne une image qui ne correspond à aucune définition versionnée, et son comportement surprend.",
+      "event": "Comment remets-tu la prod sous contrôle ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["environment-parametrization", "helm-releases"],
+      "choices": [
+        {
+          "id": "render-compare-fix",
+          "label": "Rendre les manifestes (kubectl kustomize / helm template), comparer au cluster, corriger l'overlay ou helm rollback vers une révision connue",
+          "competencyScores": { "environment-parametrization": 20, "helm-releases": 10 },
+          "effects": [
+            { "variable": "configDrift", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On repart de la source de vérité rendue et on réaligne la prod dessus : l'état redevient reproductible."
+        },
+        {
+          "id": "hand-edit-prod",
+          "label": "Éditer directement les objets en production, en dehors du chart ou de l'overlay, pour que ça marche tout de suite",
+          "competencyScores": { "environment-parametrization": 0, "helm-releases": 0 },
+          "effects": [
+            { "variable": "prodHealth", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Modifier la prod hors source de vérité aggrave la dérive : l'état devient irreproductible et impossible à rejouer (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "prodHealth < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les deux environnements partagent une base commune ; la prod est figée dans un overlay (ou des values) versionné et reproductible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "La production a été bricolée hors de la source de vérité : elle tourne une image non maîtrisée, impossible à reproduire.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

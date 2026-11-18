@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "ckad-rolling-updates",
+  "nodeSlug": "rolling-updates",
+  "title": "Basculer une version sans coupure, et savoir reculer",
+  "objective": "Mettre à jour un Deployment en production sans aucune indisponibilité grâce à une stratégie RollingUpdate bien réglée, et revenir en arrière proprement quand la nouvelle version se révèle défaillante.",
+  "briefing": "Tu es développeur responsable d'une application servie en continu. Une nouvelle version doit partir en production sans la moindre coupure visible par les utilisateurs. Mais la v2 se révèle buggée une fois en ligne : il faut savoir régler la bascule au départ, puis reculer vite et proprement quand ça tourne mal.",
+  "competencies": ["rollout-strategy", "rollback", "zero-downtime"],
+  "competencyWeights": { "rollout-strategy": 35, "rollback": 35, "zero-downtime": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-strategy",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "broken-version-live",
+      "description": "Une version défaillante a été laissée ou patchée à chaud en production sans retour arrière : l'application est indisponible.",
+      "whenState": "prodHealth < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-strategy",
+      "title": "Régler la stratégie de bascule",
+      "context": "Le Deployment doit passer de v1 à v2 sans qu'aucun utilisateur ne voie d'erreur.",
+      "event": "Quelle stratégie et quels paramètres garantissent zéro coupure ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["rollout-strategy", "zero-downtime"],
+      "choices": [
+        {
+          "id": "rollingupdate-maxunavailable-zero",
+          "label": "RollingUpdate avec maxUnavailable: 0 et maxSurge: 1, pour remplacer les répliques une à une en gardant la capacité",
+          "competencyScores": { "rollout-strategy": 35, "zero-downtime": 20 },
+          "effects": [
+            { "variable": "updateRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "maxUnavailable 0 garantit qu'aucune réplique n'est retirée avant qu'une nouvelle soit prête : zéro coupure, bascule maîtrisée."
+        },
+        {
+          "id": "recreate-strategy",
+          "label": "Stratégie Recreate : supprimer tous les anciens pods puis créer les nouveaux",
+          "competencyScores": { "rollout-strategy": 12, "zero-downtime": 0 },
+          "effects": [
+            { "variable": "updateRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Recreate impose une coupure le temps du redémarrage : à réserver aux versions incompatibles, pas à une bascule sans coupure."
+        },
+        {
+          "id": "maxunavailable-full",
+          "label": "RollingUpdate avec maxUnavailable: 100% pour que la bascule aille le plus vite possible",
+          "competencyScores": { "rollout-strategy": 0, "zero-downtime": 0 },
+          "effects": [
+            { "variable": "updateRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Autoriser 100% d'indisponibilité revient à tout couper d'un coup : exactement l'inverse de l'objectif."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-rollout-followup" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-rollout-followup",
+      "title": "Suivre la bascule de la v2",
+      "context": "La mise à jour de l'image est lancée, les nouvelles répliques montent progressivement.",
+      "event": "Comment accompagnes-tu le rollout ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["rollout-strategy", "rollback"],
+      "choices": [
+        {
+          "id": "watch-rollout-status",
+          "label": "Suivre kubectl rollout status et la readiness des nouveaux pods avant de considérer la bascule terminée",
+          "competencyScores": { "rollout-strategy": 25, "rollback": 10 },
+          "effects": [
+            { "variable": "updateRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On confirme que chaque réplique v2 est prête avant d'avancer : un problème est détecté tôt, quand reculer coûte peu."
+        },
+        {
+          "id": "apply-and-leave",
+          "label": "Appliquer la mise à jour et passer à autre chose sans vérifier",
+          "competencyScores": { "rollout-strategy": 8, "rollback": 0 },
+          "effects": [
+            { "variable": "updateRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Sans suivi, une bascule qui coince passe inaperçue jusqu'à ce que les utilisateurs remontent les erreurs."
+        },
+        {
+          "id": "force-through-errors",
+          "label": "Forcer la suite du rollout en ignorant les pods qui échouent",
+          "competencyScores": { "rollout-strategy": 0, "rollback": 0 },
+          "effects": [
+            { "variable": "updateRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Pousser malgré des pods en échec propage une version cassée sur toute la flotte : la coupure devient inévitable."
+        }
+      ],
+      "transitions": [
+        { "whenState": "updateRisk >= 3", "nextNodeId": "rollback-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "rollback-incident",
+      "title": "Incident : la v2 renvoie des erreurs 500",
+      "context": "Les pods v2 tournent mais l'application renvoie des erreurs en production.",
+      "event": "Comment reviens-tu à une situation saine ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["rollback", "rollout-strategy"],
+      "choices": [
+        {
+          "id": "history-undo-status",
+          "label": "Consulter kubectl rollout history, lancer kubectl rollout undo vers la révision stable puis suivre rollout status",
+          "competencyScores": { "rollback": 35, "rollout-strategy": 10 },
+          "effects": [
+            { "variable": "updateRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le rollback est lui-même un RollingUpdate : il remet la version stable progressivement, sans coupure, et rétablit le service."
+        },
+        {
+          "id": "hot-patch-no-undo",
+          "label": "Patcher l'image à chaud en production pour tenter de corriger la v2 sans revenir en arrière",
+          "competencyScores": { "rollback": 0, "rollout-strategy": 0 },
+          "effects": [
+            { "variable": "prodHealth", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Bricoler une version cassée en direct prolonge l'indisponibilité au lieu de revenir à un état connu stable (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "prodHealth < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La bascule s'est faite sans coupure et, au premier signe de défaillance, le rollback a ramené la version stable proprement.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une version défaillante a été maintenue et bricolée en production au lieu d'un retour arrière : le service reste indisponible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

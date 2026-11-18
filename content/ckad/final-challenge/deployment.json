@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "ckad-deployment",
+  "nodeSlug": "deployment",
+  "title": "Encaisser un pic et mettre à jour un Deployment",
+  "objective": "Absorber un pic de trafic en mettant à l'échelle un Deployment, puis déployer une nouvelle version avec les gestes impératifs qui conviennent, sans couper le service ni perdre la main sur le rollout.",
+  "briefing": "Tu es développeur d'astreinte sur une application web portée par un Deployment. Un pic de trafic sature les répliques en place, et dans la foulée une nouvelle version doit partir. Tout se joue au clavier, en impératif : scaler, mettre à jour l'image, suivre le déroulé. Un mauvais geste et le service tombe au pire moment.",
+  "competencies": ["deployment-management", "scaling", "rollout-control"],
+  "competencyWeights": { "deployment-management": 40, "scaling": 30, "rollout-control": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-scale",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "service-down-in-prod",
+      "description": "Le service a été coupé en production pendant une opération mal maîtrisée et n'a pas été rétabli : l'application est indisponible.",
+      "whenState": "prodHealth < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-scale",
+      "title": "Absorber le pic de trafic",
+      "context": "Les répliques actuelles ne suffisent plus, les requêtes s'accumulent.",
+      "event": "Comment augmentes-tu la capacité sans couper le service ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["scaling", "deployment-management"],
+      "choices": [
+        {
+          "id": "kubectl-scale",
+          "label": "kubectl scale deployment/web --replicas=N pour ajouter des répliques à chaud",
+          "competencyScores": { "scaling": 30, "deployment-management": 15 },
+          "effects": [
+            { "variable": "serviceRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le Deployment crée les nouvelles répliques sans toucher aux existantes : montée en charge immédiate et sans coupure."
+        },
+        {
+          "id": "recreate-with-more-replicas",
+          "label": "Supprimer puis recréer le Deployment avec davantage de répliques",
+          "competencyScores": { "scaling": 10, "deployment-management": 5 },
+          "effects": [
+            { "variable": "serviceRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La suppression provoque une coupure le temps de la recréation : on dégrade le service en plein pic, inutilement."
+        },
+        {
+          "id": "bare-pods",
+          "label": "Lancer des pods nus supplémentaires à la main, hors du Deployment",
+          "competencyScores": { "scaling": 0, "deployment-management": 0 },
+          "effects": [
+            { "variable": "serviceRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Des pods hors Deployment ne sont ni suivis ni gérés par le rollout : incohérence, pas de self-healing, dette immédiate."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-image-update" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-image-update",
+      "title": "Déployer la nouvelle version",
+      "context": "Une image de nouvelle version doit remplacer l'actuelle sur le Deployment.",
+      "event": "Comment pousses-tu la mise à jour ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["rollout-control", "deployment-management"],
+      "choices": [
+        {
+          "id": "set-image-rollout-status",
+          "label": "kubectl set image deployment/web app=app:2.0 puis kubectl rollout status pour suivre la bascule",
+          "competencyScores": { "rollout-control": 30, "deployment-management": 25 },
+          "effects": [
+            { "variable": "serviceRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "set image déclenche un RollingUpdate contrôlé ; rollout status confirme que la bascule aboutit avant de passer à la suite."
+        },
+        {
+          "id": "edit-no-followup",
+          "label": "kubectl edit le Deployment à la main sans suivre le rollout ensuite",
+          "competencyScores": { "rollout-control": 12, "deployment-management": 10 },
+          "effects": [
+            { "variable": "serviceRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'édition marche, mais sans rollout status on ne voit pas si la bascule échoue : on avance à l'aveugle."
+        },
+        {
+          "id": "delete-pods-latest",
+          "label": "Supprimer les pods pour forcer un re-pull de l'image :latest",
+          "competencyScores": { "rollout-control": 0, "deployment-management": 0 },
+          "effects": [
+            { "variable": "serviceRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On contourne le mécanisme de rollout, on dépend de :latest non reproductible et on risque une coupure : triple faute."
+        }
+      ],
+      "transitions": [
+        { "whenState": "serviceRisk >= 3", "nextNodeId": "rollout-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "rollout-incident",
+      "title": "Incident : le rollout est bloqué",
+      "context": "La nouvelle version ne devient jamais disponible, des pods restent en échec et le service se dégrade.",
+      "event": "Comment réagis-tu ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["rollout-control", "deployment-management"],
+      "choices": [
+        {
+          "id": "status-then-undo",
+          "label": "Lire kubectl rollout status, identifier la révision fautive puis kubectl rollout undo pour revenir à la version stable",
+          "competencyScores": { "rollout-control": 25, "deployment-management": 10 },
+          "effects": [
+            { "variable": "serviceRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'historique de révisions permet un retour sans coupure vers une version saine : on rétablit le service proprement."
+        },
+        {
+          "id": "scale-to-zero-and-pray",
+          "label": "Scaler le Deployment à 0 puis le remonter en espérant que ça reparte",
+          "competencyScores": { "rollout-control": 0, "deployment-management": 0 },
+          "effects": [
+            { "variable": "prodHealth", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Mettre à 0 coupe le service en production et ne corrige rien : la version fautive revient à l'identique (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "prodHealth < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le Deployment a été mis à l'échelle sans coupure et la nouvelle version a été déployée sous contrôle, rollout suivi.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une opération mal maîtrisée a coupé le service en production sans rétablissement : l'application est indisponible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

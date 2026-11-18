@@ -22,7 +22,7 @@
 | dapr | 20 | ⬜ | |
 | kcna | 15 | ⬜ | certification |
 | cka | 15 | ✅ | 15 défis, ingéré + commité |
-| ckad | 15 | ⬜ | certification |
+| ckad | 15 | ✅ | 15 défis, ingéré + commité |
 | demo | 2 | ✅ | 2 défis, ingéré + commité |
 
 **Total ≈ 311 nœuds.** Le nœud *caching* du seed (`…d4`) a déjà un défi (V18) — distinct du nœud

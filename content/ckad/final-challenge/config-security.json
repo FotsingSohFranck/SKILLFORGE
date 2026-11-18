@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "ckad-config-security",
+  "nodeSlug": "config-security",
+  "title": "Configurer et durcir une charge sensible",
+  "objective": "Injecter proprement la configuration et les secrets d'une application, puis durcir son exécution (non-root, capabilities, ressources), sans jamais laisser un secret en clair exposé en production.",
+  "briefing": "Tu es développeur sur une application qui a besoin de sa configuration et du mot de passe de sa base. C'est le domaine le plus lourd du CKAD : ConfigMaps, Secrets, ressources et SecurityContext. Un raccourci, et le mot de passe fuite ou le conteneur tourne en root sur la production. Ton objectif : fournir config et secret sans fuite, et durcir la charge.",
+  "competencies": ["config-injection", "secret-management", "workload-hardening"],
+  "competencyWeights": { "config-injection": 35, "secret-management": 35, "workload-hardening": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-secret-injection",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "secret-left-in-clear",
+      "description": "Un secret est resté exposé en clair en production sans rotation ni correction : les identifiants sont compromis.",
+      "whenState": "secretExposure < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-secret-injection",
+      "title": "Fournir le mot de passe sans le mettre en clair",
+      "context": "L'application a besoin du mot de passe de sa base, et de quelques paramètres non sensibles.",
+      "event": "Comment injectes-tu ces valeurs dans le pod ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["secret-management", "config-injection"],
+      "choices": [
+        {
+          "id": "secret-and-configmap",
+          "label": "Un Secret référencé via secretKeyRef (de préférence monté en volume) pour le mot de passe, une ConfigMap pour le non-sensible",
+          "competencyScores": { "secret-management": 35, "config-injection": 10 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le manifeste ne contient qu'une référence au Secret ; la config non sensible passe par une ConfigMap. Rien en clair, rôles séparés."
+        },
+        {
+          "id": "password-in-configmap",
+          "label": "Mettre le mot de passe dans une ConfigMap avec le reste de la configuration",
+          "competencyScores": { "secret-management": 8, "config-injection": 10 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une ConfigMap n'est pas faite pour les secrets : la valeur sensible se retrouve exposée comme un paramètre ordinaire."
+        },
+        {
+          "id": "hardcoded-password",
+          "label": "Écrire le mot de passe en dur dans le manifeste du pod",
+          "competencyScores": { "secret-management": 0, "config-injection": 0 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un secret en dur finit dans Git et dans tous les manifestes : fuite assurée, exactement ce qu'il faut éviter."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-hardening" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-hardening",
+      "title": "Durcir l'exécution du conteneur",
+      "context": "Par défaut, le conteneur tourne en root avec un système de fichiers inscriptible et aucune limite.",
+      "event": "Comment réduis-tu la surface d'attaque ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["workload-hardening", "config-injection"],
+      "choices": [
+        {
+          "id": "full-hardening",
+          "label": "runAsNonRoot, drop des capabilities (ALL), readOnlyRootFilesystem, allowPrivilegeEscalation false, et requests/limits",
+          "competencyScores": { "workload-hardening": 30, "config-injection": 10 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On réduit les privilèges au strict nécessaire et on borne les ressources : surface d'attaque minimale, charge maîtrisée."
+        },
+        {
+          "id": "limits-only-root",
+          "label": "Ne poser que requests/limits et laisser le conteneur tourner en root",
+          "competencyScores": { "workload-hardening": 10, "config-injection": 0 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Les limites protègent le nœud mais un conteneur root reste une cible : le durcissement est incomplet."
+        },
+        {
+          "id": "privileged",
+          "label": "Mettre privileged: true pour éviter les problèmes de permissions",
+          "competencyScores": { "workload-hardening": 0, "config-injection": 0 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un conteneur privilégié a un accès quasi total au nœud : c'est l'opposé du durcissement, une porte ouverte."
+        }
+      ],
+      "transitions": [
+        { "whenState": "exposureRisk >= 3", "nextNodeId": "exposure-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "exposure-incident",
+      "title": "Incident : un secret a été exposé",
+      "context": "On découvre que le mot de passe de la base circule en clair dans un objet du cluster accessible largement.",
+      "event": "Comment réagis-tu ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["secret-management", "workload-hardening"],
+      "choices": [
+        {
+          "id": "rotate-and-protect",
+          "label": "Faire tourner le mot de passe, le replacer dans un Secret avec accès restreint par RBAC, et durcir la charge",
+          "competencyScores": { "secret-management": 25, "workload-hardening": 5 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On invalide l'identifiant compromis et on referme l'accès : la fuite est traitée à la racine, pas seulement masquée."
+        },
+        {
+          "id": "leave-internal-secret",
+          "label": "Laisser le secret en l'état, il n'est accessible qu'en interne de toute façon",
+          "competencyScores": { "secret-management": 0, "workload-hardening": 0 },
+          "effects": [
+            { "variable": "secretExposure", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un identifiant exposé reste compromis, interne ou non : ne rien faire laisse la production vulnérable (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "secretExposure < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Config et secret sont injectés sans fuite, et la charge tourne durcie (non-root, capabilities réduites, ressources bornées).",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un secret exposé a été laissé en l'état : les identifiants de production restent compromis.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

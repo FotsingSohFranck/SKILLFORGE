@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "ckad-multi-container-pods",
+  "nodeSlug": "multi-container-pods",
+  "title": "Faire coopérer plusieurs conteneurs dans un pod",
+  "objective": "Composer un pod multi-conteneurs correct : attendre la dépendance au démarrage avec un init container, puis expédier les logs via un sidecar partageant un volume, sans modifier l'application.",
+  "briefing": "Tu es développeur sur une application qui écrit ses logs dans un fichier et qui doit joindre une base au démarrage. On te demande de l'empaqueter dans un pod sans toucher à son code : la base n'est pas toujours prête quand l'app démarre, et les logs doivent partir vers un collecteur central. Tu disposes des init containers et des patrons multi-conteneurs pour arriver à tes fins.",
+  "competencies": ["init-containers", "sidecar-pattern", "shared-volumes"],
+  "competencyWeights": { "init-containers": 35, "sidecar-pattern": 40, "shared-volumes": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-startup-ordering",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "app-without-dependency",
+      "description": "L'application a été démarrée sans garantir sa dépendance : elle sert des erreurs en production faute d'ordonnancement au démarrage.",
+      "whenState": "prodHealth < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-startup-ordering",
+      "title": "Garantir la dépendance au démarrage",
+      "context": "L'application plante par intermittence au démarrage car la base n'est pas encore joignable.",
+      "event": "Comment t'assures-tu que l'app ne démarre qu'une fois sa dépendance prête ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["init-containers"],
+      "choices": [
+        {
+          "id": "init-wait-dependency",
+          "label": "Ajouter un init container qui boucle (nc -z db 5432) jusqu'à ce que la base réponde, avant de lancer le conteneur applicatif",
+          "competencyScores": { "init-containers": 35 },
+          "effects": [
+            { "variable": "podRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le conteneur principal ne démarre que lorsque l'init container réussit : l'ordre de démarrage est garanti sans toucher à l'app."
+        },
+        {
+          "id": "retry-in-app",
+          "label": "Compter sur une readiness probe et espérer que l'app retente la connexion toute seule",
+          "competencyScores": { "init-containers": 15 },
+          "effects": [
+            { "variable": "podRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La readiness évite le trafic prématuré mais ne garantit pas l'ordre de démarrage ni la reprise : solution partielle."
+        },
+        {
+          "id": "start-everything-at-once",
+          "label": "Démarrer tous les conteneurs en parallèle en pariant que la base répondra à temps",
+          "competencyScores": { "init-containers": 0 },
+          "effects": [
+            { "variable": "podRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Aucune garantie d'ordre : l'app démarre avant la base et plante, exactement le bug à corriger."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-log-shipping" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-log-shipping",
+      "title": "Expédier les logs sans modifier l'application",
+      "context": "L'application écrit ses logs dans un fichier ; ils doivent partir vers un collecteur central.",
+      "event": "Quel patron multi-conteneurs mets-tu en place ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["sidecar-pattern", "shared-volumes"],
+      "choices": [
+        {
+          "id": "sidecar-shared-emptydir",
+          "label": "Ajouter un sidecar qui lit le fichier via un emptyDir monté dans les deux conteneurs au même mountPath, et l'expédie",
+          "competencyScores": { "sidecar-pattern": 40, "shared-volumes": 25 },
+          "effects": [
+            { "variable": "podRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le volume partagé laisse le sidecar lire ce que l'app écrit : l'application n'est pas modifiée, le sidecar porte l'expédition."
+        },
+        {
+          "id": "patch-the-app",
+          "label": "Modifier l'application pour qu'elle pousse elle-même ses logs vers le collecteur",
+          "competencyScores": { "sidecar-pattern": 15, "shared-volumes": 0 },
+          "effects": [
+            { "variable": "podRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Cela marche mais viole la contrainte (ne pas toucher l'app) et couple la logique d'expédition au code applicatif."
+        },
+        {
+          "id": "sidecar-no-shared-volume",
+          "label": "Mettre un sidecar sans volume partagé, qui lit son propre système de fichiers",
+          "competencyScores": { "sidecar-pattern": 0, "shared-volumes": 0 },
+          "effects": [
+            { "variable": "podRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans volume commun, le sidecar ne voit jamais les logs de l'app : le patron est inutile."
+        }
+      ],
+      "transitions": [
+        { "whenState": "podRisk >= 3", "nextNodeId": "pod-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "pod-incident",
+      "title": "Incident : pod bloqué ou logs introuvables",
+      "context": "Le pod reste en Init:0/1, ou le sidecar ne récupère aucune ligne de log.",
+      "event": "Comment diagnostiques-tu et corriges-tu ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["shared-volumes", "init-containers"],
+      "choices": [
+        {
+          "id": "inspect-and-align",
+          "label": "Cibler les logs du conteneur avec kubectl logs -c, vérifier que l'emptyDir est monté au même chemin dans les deux conteneurs",
+          "competencyScores": { "shared-volumes": 20, "init-containers": 5 },
+          "effects": [
+            { "variable": "podRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On isole le conteneur fautif et on aligne les montages : la cause réelle (volume ou init) est corrigée."
+        },
+        {
+          "id": "remove-init-container",
+          "label": "Retirer l'init container pour débloquer le pod au plus vite et le passer en production",
+          "competencyScores": { "shared-volumes": 0, "init-containers": 0 },
+          "effects": [
+            { "variable": "prodHealth", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On supprime la garantie de démarrage : l'app repart sans sa dépendance et sert des erreurs en production (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "prodHealth < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le pod attend sa dépendance au démarrage et expédie ses logs via un sidecar, sans que l'application ait été modifiée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Les garanties de démarrage ont été sacrifiées : l'application tourne sans sa dépendance et échoue en production.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

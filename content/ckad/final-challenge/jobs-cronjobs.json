@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "ckad-jobs-cronjobs",
+  "nodeSlug": "jobs-cronjobs",
+  "title": "Faire tourner des tâches par lot sans doublon",
+  "objective": "Exécuter une migration par lot exactement une fois (Job) et planifier une sauvegarde nocturne récurrente sans chevauchement (CronJob), avec une gestion des reprises qui ne corrompt pas les données.",
+  "briefing": "Tu es développeur chargé des traitements par lot d'une plateforme. Deux besoins tombent en même temps : une migration de données qui doit réussir une seule fois et reprendre proprement en cas d'échec, et une sauvegarde de base planifiée chaque nuit qui ne doit jamais se chevaucher. Mal configurés, un Job ou un CronJob peuvent rejouer une opération et abîmer les données.",
+  "competencies": ["job-completion", "cronjob-scheduling", "failure-handling"],
+  "competencyWeights": { "job-completion": 35, "cronjob-scheduling": 35, "failure-handling": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-job-config",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "replayed-migration",
+      "description": "La migration a été rejouée en concurrence faute de garde-fous : les données de production sont corrompues.",
+      "whenState": "dataConsistency < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-job-config",
+      "title": "Configurer la migration par lot",
+      "context": "La migration doit s'exécuter jusqu'à complétion, réussir une fois, et reprendre un nombre borné de fois si elle échoue.",
+      "event": "Quel objet et quels réglages choisis-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["job-completion", "failure-handling"],
+      "choices": [
+        {
+          "id": "job-completions-backoff",
+          "label": "Un Job avec completions: 1, restartPolicy OnFailure, un backoffLimit borné et ttlSecondsAfterFinished pour le nettoyage",
+          "competencyScores": { "job-completion": 35, "failure-handling": 10 },
+          "effects": [
+            { "variable": "batchRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un Job garantit la complétion une fois ; le backoffLimit borne les reprises et le ttl nettoie après coup. C'est l'objet adapté."
+        },
+        {
+          "id": "deployment-for-batch",
+          "label": "Un Deployment qui lance la migration et qu'on supprime à la fin",
+          "competencyScores": { "job-completion": 10, "failure-handling": 0 },
+          "effects": [
+            { "variable": "batchRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un Deployment relance en boucle une tâche censée se terminer : il n'a aucune notion de complétion et rejoue la migration."
+        },
+        {
+          "id": "restart-always-manual",
+          "label": "Un pod avec restartPolicy Always, qu'on relance à la main en cas de souci",
+          "competencyScores": { "job-completion": 0, "failure-handling": 0 },
+          "effects": [
+            { "variable": "batchRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "restartPolicy Always est interdit pour un Job et fait boucler la tâche ; la reprise manuelle est ingérable et source d'erreurs."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-cronjob-concurrency" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-cronjob-concurrency",
+      "title": "Planifier la sauvegarde nocturne",
+      "context": "La sauvegarde tourne chaque nuit ; si une exécution déborde, la suivante ne doit pas démarrer en parallèle.",
+      "event": "Comment planifies-tu le CronJob ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["cronjob-scheduling", "failure-handling"],
+      "choices": [
+        {
+          "id": "forbid-concurrency",
+          "label": "Un CronJob avec schedule cron, concurrencyPolicy: Forbid et des limites d'historique (successful/failedJobsHistoryLimit)",
+          "competencyScores": { "cronjob-scheduling": 35, "failure-handling": 20 },
+          "effects": [
+            { "variable": "batchRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Forbid saute une exécution tant que la précédente tourne : pas de chevauchement. L'historique borné garde les logs utiles."
+        },
+        {
+          "id": "allow-concurrency",
+          "label": "Un CronJob avec concurrencyPolicy: Allow, par défaut",
+          "competencyScores": { "cronjob-scheduling": 12, "failure-handling": 0 },
+          "effects": [
+            { "variable": "batchRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Allow laisse deux sauvegardes se chevaucher si l'une déborde : risque de conflit sur les fichiers ou la base."
+        },
+        {
+          "id": "sleep-loop-pod",
+          "label": "Un pod permanent qui fait sleep puis lance la sauvegarde en boucle",
+          "competencyScores": { "cronjob-scheduling": 0, "failure-handling": 0 },
+          "effects": [
+            { "variable": "batchRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Réinventer la planification à la main est fragile, sans historique ni contrôle de chevauchement : l'anti-patron du CronJob."
+        }
+      ],
+      "transitions": [
+        { "whenState": "batchRisk >= 3", "nextNodeId": "batch-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "batch-incident",
+      "title": "Incident : des exécutions se cumulent",
+      "context": "Plusieurs Jobs se sont lancés en parallèle et la migration a tourné deux fois sur les mêmes données.",
+      "event": "Comment réagis-tu pour stabiliser les traitements ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["failure-handling", "job-completion"],
+      "choices": [
+        {
+          "id": "forbid-and-idempotent",
+          "label": "Imposer concurrencyPolicy: Forbid, rendre l'opération idempotente, nettoyer les Jobs en doublon et vérifier le backoffLimit",
+          "competencyScores": { "failure-handling": 25, "job-completion": 5 },
+          "effects": [
+            { "variable": "batchRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On empêche le chevauchement et on rend le rejeu sans effet : les données restent cohérentes même en cas de reprise."
+        },
+        {
+          "id": "ignore-duplicates",
+          "label": "Laisser courir : les doublons se régleront au prochain traitement",
+          "competencyScores": { "failure-handling": 0, "job-completion": 0 },
+          "effects": [
+            { "variable": "dataConsistency", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Une migration rejouée en concurrence corrompt les données de production : atteinte directe à la cohérence (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataConsistency < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La migration s'exécute une fois avec reprise bornée, et la sauvegarde nocturne tourne sans chevauchement.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des exécutions concurrentes ont rejoué la migration : les données de production ne sont plus fiables.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

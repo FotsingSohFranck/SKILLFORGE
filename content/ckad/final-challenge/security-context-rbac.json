@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "ckad-security-context-rbac",
+  "nodeSlug": "security-context-rbac",
+  "title": "Durcir le conteneur et le réduire au moindre privilège",
+  "objective": "Durcir un conteneur via son securityContext (non-root, capabilities, FS en lecture seule) et donner au pod une identité RBAC strictement limitée à ce dont il a besoin, sans jamais accorder de droits cluster-admin.",
+  "briefing": "Tu es développeur et tu dois livrer un pod qui appelle l'API Kubernetes pour lister les pods de son namespace, et rien d'autre. Deux fronts : durcir l'exécution du conteneur pour réduire la surface d'attaque, et attribuer une identité RBAC au moindre privilège. Un ServiceAccount trop puissant sur un conteneur root, et un pod compromis devient une porte vers tout le cluster.",
+  "competencies": ["security-context", "least-privilege", "rbac"],
+  "competencyWeights": { "security-context": 35, "least-privilege": 30, "rbac": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-container-hardening",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "cluster-admin-pod",
+      "description": "Un pod exposé conserve des droits cluster-admin en production : sa compromission donnerait le contrôle du cluster entier.",
+      "whenState": "privilegeBreach < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-container-hardening",
+      "title": "Durcir le conteneur",
+      "context": "Par défaut le conteneur tourne en root avec toutes les capabilities et un FS inscriptible.",
+      "event": "Comment règles-tu le securityContext ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["security-context", "least-privilege"],
+      "choices": [
+        {
+          "id": "non-root-drop-caps",
+          "label": "runAsNonRoot avec runAsUser, drop des capabilities (ALL), readOnlyRootFilesystem et allowPrivilegeEscalation false",
+          "competencyScores": { "security-context": 35, "least-privilege": 15 },
+          "effects": [
+            { "variable": "attackSurface", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On refuse le démarrage en root, on retire toutes les capabilities inutiles et on fige le FS : surface d'attaque minimale."
+        },
+        {
+          "id": "non-root-only",
+          "label": "Mettre seulement runAsNonRoot, sans toucher aux capabilities ni au système de fichiers",
+          "competencyScores": { "security-context": 12, "least-privilege": 5 },
+          "effects": [
+            { "variable": "attackSurface", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "C'est un début, mais les capabilities Linux et un FS inscriptible laissent encore une marge d'escalade."
+        },
+        {
+          "id": "privileged-root",
+          "label": "Laisser le conteneur en root et mettre privileged: true pour ne pas se soucier des permissions",
+          "competencyScores": { "security-context": 0, "least-privilege": 0 },
+          "effects": [
+            { "variable": "attackSurface", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Root plus privileged donne un accès quasi complet au nœud : le durcissement est nul, la surface d'attaque maximale."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-rbac" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-rbac",
+      "title": "Donner juste les droits nécessaires",
+      "context": "Le pod doit lister les pods de son namespace via l'API, et rien de plus.",
+      "event": "Quelle identité et quels droits lui attribues-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["rbac", "least-privilege"],
+      "choices": [
+        {
+          "id": "sa-role-rolebinding",
+          "label": "Un ServiceAccount dédié, un Role (get/list/watch sur pods) et un RoleBinding, le tout namespacé",
+          "competencyScores": { "rbac": 35, "least-privilege": 15 },
+          "effects": [
+            { "variable": "attackSurface", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Un Role plus un RoleBinding cantonnent le pod à son namespace, avec juste les verbs de lecture : moindre privilège respecté."
+        },
+        {
+          "id": "default-sa-role",
+          "label": "Réutiliser le ServiceAccount default du namespace avec un Role de lecture",
+          "competencyScores": { "rbac": 12, "least-privilege": 5 },
+          "effects": [
+            { "variable": "attackSurface", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le droit est correct mais s'appuyer sur le SA default mélange les identités et complique la révocation ciblée."
+        },
+        {
+          "id": "cluster-admin-binding",
+          "label": "Lier le ServiceAccount au ClusterRole cluster-admin via un ClusterRoleBinding, pour être sûr que ça marche",
+          "competencyScores": { "rbac": 0, "least-privilege": 0 },
+          "effects": [
+            { "variable": "attackSurface", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "cluster-admin à l'échelle du cluster pour lister des pods viole frontalement le moindre privilège : danger majeur."
+        }
+      ],
+      "transitions": [
+        { "whenState": "attackSurface >= 3", "nextNodeId": "privilege-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "privilege-incident",
+      "title": "Incident : un pod a des droits trop larges",
+      "context": "On découvre qu'un pod exposé tourne en root avec des permissions bien au-delà de son besoin.",
+      "event": "Comment réagis-tu ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["least-privilege", "rbac"],
+      "choices": [
+        {
+          "id": "tighten-and-verify",
+          "label": "Resserrer le Role au strict nécessaire, retirer le ClusterRoleBinding, durcir le conteneur et vérifier avec kubectl auth can-i",
+          "competencyScores": { "least-privilege": 20, "rbac": 10 },
+          "effects": [
+            { "variable": "attackSurface", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On réduit les droits à la lecture namespacée et on le prouve avec auth can-i : l'identité redevient conforme au besoin."
+        },
+        {
+          "id": "keep-broad-rights",
+          "label": "Laisser les droits larges, c'est plus simple pour la suite",
+          "competencyScores": { "least-privilege": 0, "rbac": 0 },
+          "effects": [
+            { "variable": "privilegeBreach", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un pod exposé avec des droits cluster-admin est une bombe : sa compromission livre tout le cluster (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "privilegeBreach < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le conteneur tourne durci (non-root, capabilities réduites, FS en lecture seule) et le pod n'a que les droits de lecture dont il a besoin.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un pod exposé conserve des droits cluster-admin : la moindre compromission mettrait tout le cluster en péril.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

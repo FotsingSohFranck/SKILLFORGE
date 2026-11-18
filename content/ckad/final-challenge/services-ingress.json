@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "ckad-services-ingress",
+  "nodeSlug": "services-ingress",
+  "title": "Choisir le bon Service et router par Ingress",
+  "objective": "Choisir le type de Service adapté à chaque besoin, router deux applications sous un même domaine via un Ingress, et diagnostiquer des endpoints vides sans contourner le mécanisme de Service.",
+  "briefing": "Tu es développeur et tu dois rendre deux applications joignables : une API interne et deux sites à servir sous un seul domaine (/boutique et /blog). Le choix du type de Service et la mise en place d'un Ingress sont au programme, tout comme le réflexe du jour J quand un Service a des endpoints vides et renvoie des 503.",
+  "competencies": ["service-types", "ingress-rules", "selector-endpoints"],
+  "competencyWeights": { "service-types": 35, "ingress-rules": 35, "selector-endpoints": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-service-type",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "routing-broken-in-prod",
+      "description": "Le routage a été contourné par des accès directs aux IP de pods en production : le service devient instable et impossible à maintenir.",
+      "whenState": "prodHealth < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-service-type",
+      "title": "Rendre l'API joignable",
+      "context": "Une API doit être accessible par les autres services du cluster, sans exposition externe.",
+      "event": "Quel type de Service choisis-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["service-types", "selector-endpoints"],
+      "choices": [
+        {
+          "id": "clusterip-correct-selector",
+          "label": "Un Service ClusterIP avec un selector qui correspond aux labels des pods et un port/targetPort cohérents",
+          "competencyScores": { "service-types": 30, "selector-endpoints": 15 },
+          "effects": [
+            { "variable": "routeRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "ClusterIP est le type interne par défaut ; un selector correct garantit des endpoints peuplés et un routage effectif."
+        },
+        {
+          "id": "loadbalancer-local",
+          "label": "Un Service LoadBalancer, même en local sans fournisseur cloud",
+          "competencyScores": { "service-types": 10, "selector-endpoints": 0 },
+          "effects": [
+            { "variable": "routeRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Sans cloud, l'IP externe reste en pending : on attend une adresse qui n'arrive jamais pour un besoin purement interne."
+        },
+        {
+          "id": "nodeport-random",
+          "label": "Un Service NodePort exposé à l'extérieur pour une API qui doit rester interne",
+          "competencyScores": { "service-types": 0, "selector-endpoints": 0 },
+          "effects": [
+            { "variable": "routeRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Exposer sur chaque nœud une API interne élargit inutilement la surface : mauvais type pour le besoin."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-ingress" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-ingress",
+      "title": "Servir deux apps sous un domaine",
+      "context": "La boutique et le blog, déjà exposés par des Services ClusterIP, doivent répondre sous app.exemple.fr via /boutique et /blog.",
+      "event": "Comment mets-tu en place le routage externe ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["ingress-rules", "service-types"],
+      "choices": [
+        {
+          "id": "single-ingress-paths",
+          "label": "Un seul Ingress, un host unique, deux paths en Prefix pointant vers les deux Services (avec un Ingress controller installé)",
+          "competencyScores": { "ingress-rules": 35, "service-types": 15 },
+          "effects": [
+            { "variable": "routeRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Un Ingress route par chemin vers le bon Service, en une seule entrée externe ; le controller est le prérequis indispensable."
+        },
+        {
+          "id": "two-nodeports",
+          "label": "Exposer chaque application par un NodePort distinct plutôt qu'un Ingress",
+          "competencyScores": { "ingress-rules": 10, "service-types": 8 },
+          "effects": [
+            { "variable": "routeRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Deux NodePorts ne donnent ni domaine unique ni routage par chemin : on perd tout l'intérêt de l'Ingress."
+        },
+        {
+          "id": "ingress-without-controller",
+          "label": "Créer l'objet Ingress et considérer le travail terminé, sans controller dans le cluster",
+          "competencyScores": { "ingress-rules": 0, "service-types": 0 },
+          "effects": [
+            { "variable": "routeRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans Ingress controller, l'objet reste inerte et ne route rien : le trafic n'atteint jamais les Services."
+        }
+      ],
+      "transitions": [
+        { "whenState": "routeRisk >= 3", "nextNodeId": "route-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "route-incident",
+      "title": "Incident : endpoints vides, erreurs 503",
+      "context": "Le Service ne renvoie rien et ses endpoints sont vides malgré des pods qui tournent.",
+      "event": "Comment réagis-tu ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["selector-endpoints", "ingress-rules"],
+      "choices": [
+        {
+          "id": "check-endpoints-fix-selector",
+          "label": "kubectl get endpoints, aligner le selector du Service sur les labels réels des pods et vérifier le targetPort",
+          "competencyScores": { "selector-endpoints": 25, "ingress-rules": 5 },
+          "effects": [
+            { "variable": "routeRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Des endpoints vides signalent un selector qui ne correspond à aucun pod : on l'aligne et le routage se rétablit."
+        },
+        {
+          "id": "bypass-with-pod-ip",
+          "label": "Contourner en tapant directement l'IP d'un pod depuis les clients",
+          "competencyScores": { "selector-endpoints": 0, "ingress-rules": 0 },
+          "effects": [
+            { "variable": "prodHealth", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Câbler une IP de pod contourne le Service et casse au premier redémarrage : la production devient instable (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "prodHealth < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'API est exposée par le bon type de Service et les deux sites sont routés sous un domaine unique via un Ingress.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le routage a été contourné par des accès directs aux IP de pods : le service est instable et impossible à maintenir.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
