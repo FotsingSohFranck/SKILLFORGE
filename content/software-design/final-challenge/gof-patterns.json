@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-gof-patterns",
+  "nodeSlug": "gof-patterns",
+  "title": "Sortir la bonne lame au bon moment",
+  "objective": "Rendre extensible un moteur de calcul de frais en appliquant le pattern qui encapsule ce qui varie, sans transformer un problème simple en cathédrale de patterns ni en spaghetti de conditions.",
+  "briefing": "Tu travailles sur le moteur de frais de port d'une boutique : les règles de calcul changent selon le transporteur et des promotions saisonnières, et le code est devenu un labyrinthe de if/else édité à chaque campagne. Un collègue propose d'empiler Abstract Factory, Singleton et Observer partout ; un autre veut ajouter encore un if. Ta mission : choisir le pattern juste, celui qui encapsule ce qui varie.",
+  "competencies": ["pattern-selection", "strategy-pattern", "over-engineering-restraint"],
+  "competencyWeights": { "pattern-selection": 35, "strategy-pattern": 35, "over-engineering-restraint": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-variation-point",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "pattern-cathedral",
+      "description": "Des patterns ont été empilés sans nécessité au point de masquer le flux : la complexité accidentelle dépasse le problème initial et le code devient illisible.",
+      "whenState": "clarity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-variation-point",
+      "title": "Encapsuler ce qui varie",
+      "context": "Le vrai axe de variation est la règle de calcul des frais selon le transporteur. Le reste du moteur (lecture du panier, totalisation) est stable.",
+      "event": "Comment rendre le calcul des frais extensible ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["pattern-selection", "strategy-pattern"],
+      "choices": [
+        {
+          "id": "strategy-per-carrier",
+          "label": "Un pattern Strategy : une interface ShippingCost et une implémentation par transporteur, injectée dans le moteur stable",
+          "competencyScores": { "pattern-selection": 35, "strategy-pattern": 20 },
+          "effects": [
+            { "variable": "tangle", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Strategy encapsule précisément ce qui varie : ajouter un transporteur, c'est fournir une stratégie, sans toucher au moteur éprouvé."
+        },
+        {
+          "id": "template-method",
+          "label": "Un Template Method : une classe abstraite fixe le squelette et chaque transporteur remplit les trous par héritage",
+          "competencyScores": { "pattern-selection": 20, "strategy-pattern": 10 },
+          "effects": [
+            { "variable": "tangle", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Template Method résout aussi la variation, mais par héritage : plus rigide que Strategy ici, où l'on voudrait composer et tester les règles isolément."
+        },
+        {
+          "id": "more-ifelse",
+          "label": "Ajouter un if/else de plus par transporteur dans la méthode de calcul existante",
+          "competencyScores": { "pattern-selection": 0, "strategy-pattern": 0 },
+          "effects": [
+            { "variable": "tangle", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le labyrinthe de conditions est précisément le problème : chaque campagne rouvre le même code et menace les cas existants."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-restraint" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-restraint",
+      "title": "Doser les patterns",
+      "context": "Le collègue veut aussi un Singleton pour la config, une Abstract Factory pour instancier les stratégies et un Observer pour notifier chaque calcul, alors qu'il n'y a qu'un cas d'usage simple.",
+      "event": "Jusqu'où aller dans les patterns ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["over-engineering-restraint", "pattern-selection"],
+      "choices": [
+        {
+          "id": "only-what-serves",
+          "label": "Garder la seule Strategy nécessaire, câbler les stratégies par simple injection, et n'ajouter un autre pattern que si un besoin réel l'exige",
+          "competencyScores": { "over-engineering-restraint": 30, "pattern-selection": 15 },
+          "effects": [
+            { "variable": "tangle", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On applique les patterns avec discernement : un problème simple ne devient pas une cathédrale d'abstractions. Chaque pattern doit gagner sa place."
+        },
+        {
+          "id": "add-factory",
+          "label": "Ajouter une Abstract Factory pour choisir la stratégie, même si un simple map suffirait",
+          "competencyScores": { "over-engineering-restraint": 10, "pattern-selection": 5 },
+          "effects": [
+            { "variable": "tangle", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une factory lourde pour une sélection triviale ajoute de l'indirection sans bénéfice : un pattern utilisé là où il ne sert pas."
+        },
+        {
+          "id": "all-the-patterns",
+          "label": "Empiler Singleton, Abstract Factory et Observer partout, pour un code « très design pattern »",
+          "competencyScores": { "over-engineering-restraint": 0, "pattern-selection": 0 },
+          "effects": [
+            { "variable": "tangle", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Empiler des patterns sans nécessité noie le flux sous la complexité accidentelle : le remède devient pire que le mal."
+        }
+      ],
+      "transitions": [
+        { "whenState": "tangle >= 3", "nextNodeId": "complexity-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "complexity-incident",
+      "title": "Incident : plus personne ne comprend le moteur",
+      "context": "Entre les if empilés et les patterns surnuméraires, une revue révèle que personne dans l'équipe ne sait plus où une règle de frais est réellement calculée.",
+      "event": "Comment rétablir la lisibilité ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["over-engineering-restraint", "strategy-pattern"],
+      "choices": [
+        {
+          "id": "simplify-to-strategy",
+          "label": "Retirer les patterns inutiles, ramener la variation à une seule Strategy claire par transporteur, et supprimer les conditions résiduelles",
+          "competencyScores": { "over-engineering-restraint": 25, "strategy-pattern": 10 },
+          "effects": [
+            { "variable": "tangle", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On revient à l'essentiel : un seul pattern qui encapsule ce qui varie, un flux lisible, chaque règle localisée et testable."
+        },
+        {
+          "id": "add-docs-only",
+          "label": "Laisser l'empilement en place et compenser par un long document d'architecture qui explique où tout se trouve",
+          "competencyScores": { "over-engineering-restraint": 0, "strategy-pattern": 0 },
+          "effects": [
+            { "variable": "clarity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "La documentation ne réduit pas la complexité accidentelle du code : la cathédrale de patterns reste, illisible et coûteuse à changer (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "clarity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Une seule Strategy encapsule la règle variable par transporteur ; le moteur stable reste simple et lisible. Les patterns servent le problème, pas l'inverse.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le moteur croule sous des patterns empilés sans nécessité : personne ne sait plus où une règle est calculée. La complexité accidentelle a dépassé le problème.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

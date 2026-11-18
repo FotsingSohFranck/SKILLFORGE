@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-event-sourcing-cqrs",
+  "nodeSlug": "event-sourcing-cqrs",
+  "title": "Faire des événements la source de vérité",
+  "objective": "Concevoir un journal d'événements comme source de vérité avec des projections de lecture, assurer la fiabilité par concurrence optimiste et consommateurs idempotents, et gérer la cohérence à terme à l'écran, sans réécrire le journal ni introduire du dual write.",
+  "briefing": "Tu conçois le suivi d'un portefeuille où l'historique exact des opérations est aussi important que le solde courant. L'équipe veut stocker les faits plutôt que l'état, avec des vues de lecture séparées. Mais certains veulent modifier d'anciens événements pour corriger des erreurs, et l'écran affiche parfois un solde en retard sur l'action. Ta mission : poser un event sourcing correct, fiable et acceptable pour l'utilisateur.",
+  "competencies": ["event-sourcing", "read-write-separation", "eventual-consistency"],
+  "competencyWeights": { "event-sourcing": 35, "read-write-separation": 35, "eventual-consistency": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-source-of-truth",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "mutated-event-log",
+      "description": "Le journal d'événements a été réécrit en place pour corriger le passé : la source de vérité n'est plus un historique immuable, l'auditabilité et la reconstructibilité sont détruites.",
+      "whenState": "auditability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-source-of-truth",
+      "title": "Stocker les faits, pas l'état",
+      "context": "Il faut décider ce qui fait foi : l'état courant du portefeuille, ou la suite des opérations qui l'ont produit. L'audit exige de pouvoir rejouer l'histoire.",
+      "event": "Qu'est-ce qui fait foi dans le système ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["event-sourcing", "read-write-separation"],
+      "choices": [
+        {
+          "id": "append-only-events",
+          "label": "Un journal d'événements append-only comme source de vérité (comme un relevé bancaire), le solde étant recalculé en rejouant les faits",
+          "competencyScores": { "event-sourcing": 35, "read-write-separation": 15 },
+          "effects": [
+            { "variable": "drift", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On garde la liste des faits et on recalcule le solde : historique complet, auditable et reconstructible, exactement ce que ce domaine réclame."
+        },
+        {
+          "id": "state-plus-audit-table",
+          "label": "Stocker l'état courant et, à côté, une table d'audit remplie séparément à chaque modification",
+          "competencyScores": { "event-sourcing": 12, "read-write-separation": 5 },
+          "effects": [
+            { "variable": "drift", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Écrire l'état et l'audit séparément crée un dual write : les deux peuvent diverger, et l'audit n'est plus garanti d'être le reflet fidèle des changements."
+        },
+        {
+          "id": "current-state-only",
+          "label": "Stocker uniquement l'état courant et écraser à chaque opération, c'est plus simple",
+          "competencyScores": { "event-sourcing": 0, "read-write-separation": 0 },
+          "effects": [
+            { "variable": "drift", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Écraser l'état perd l'histoire : impossible d'auditer, de rejouer ou d'expliquer comment on est arrivé à ce solde. Le besoin central n'est pas tenu."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-read-model" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-read-model",
+      "title": "Servir les lectures et leur fiabilité",
+      "context": "Rejouer tout le journal à chaque lecture serait coûteux. Il faut des vues de lecture, construites de façon fiable malgré les redémarrages et les doublons de messages.",
+      "event": "Comment construire et fiabiliser les vues de lecture ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["read-write-separation", "eventual-consistency"],
+      "choices": [
+        {
+          "id": "projections-idempotent",
+          "label": "Des projections CQRS qui tiennent à jour des modèles de lecture, avec un checkpoint durable de position et un traitement idempotent des événements",
+          "competencyScores": { "read-write-separation": 35, "eventual-consistency": 10 },
+          "effects": [
+            { "variable": "drift", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Séparer lecture et écriture : la projection dérive du flux, reprend à la bonne position après un crash, et l'idempotence absorbe les rejeux. Lectures rapides et fiables."
+        },
+        {
+          "id": "replay-each-read",
+          "label": "Ne pas faire de projection : rejouer tout le journal à chaque requête de lecture pour avoir toujours l'état exact",
+          "competencyScores": { "read-write-separation": 12 },
+          "effects": [
+            { "variable": "drift", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Rejouer intégralement à chaque lecture ne passe pas à l'échelle : les projections (et des snapshots) existent justement pour éviter ce coût."
+        },
+        {
+          "id": "write-to-both",
+          "label": "Écrire en même temps dans le journal et directement dans les vues de lecture depuis le code applicatif",
+          "competencyScores": { "read-write-separation": 0, "eventual-consistency": 0 },
+          "effects": [
+            { "variable": "drift", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Écrire des deux côtés à la main recrée un dual write : journal et vues divergent dès qu'une des deux écritures échoue, et la vue n'est plus dérivable du journal."
+        }
+      ],
+      "transitions": [
+        { "whenState": "drift >= 3", "nextNodeId": "correction-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "correction-incident",
+      "title": "Incident : corriger une opération passée",
+      "context": "Une opération a été enregistrée avec un mauvais montant. Un développeur propose d'éditer directement l'événement fautif dans le journal. Par ailleurs, l'écran montre un solde en retard sur la dernière action.",
+      "event": "Comment corriger sans trahir le journal ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["event-sourcing", "eventual-consistency"],
+      "choices": [
+        {
+          "id": "compensating-event",
+          "label": "Ajouter un événement de correction (contre-passation) plutôt que modifier le passé, et gérer le décalage à l'écran en montrant l'opération « en cours de prise en compte »",
+          "competencyScores": { "event-sourcing": 25, "eventual-consistency": 10 },
+          "effects": [
+            { "variable": "drift", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On corrige par un nouvel événement, comme une contre-passation bancaire : le journal reste immuable et auditable. L'UI assume la cohérence à terme en signalant l'attente."
+        },
+        {
+          "id": "edit-the-event",
+          "label": "Modifier directement l'événement fautif dans le journal pour que tout soit propre, et masquer le délai en bloquant l'écran jusqu'à synchronisation",
+          "competencyScores": { "event-sourcing": 0, "eventual-consistency": 0 },
+          "effects": [
+            { "variable": "auditability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Réécrire un événement détruit l'immuabilité du journal : l'historique ment, l'audit et la reconstructibilité sont perdus (éliminatoire). On n'édite jamais le passé."
+        }
+      ],
+      "transitions": [
+        { "whenState": "auditability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le journal append-only fait foi, des projections idempotentes servent des lectures rapides et reprennent après un crash, et les corrections passent par des événements compensatoires. L'écran gère sereinement la cohérence à terme.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le journal a été réécrit en place pour corriger le passé : l'historique n'est plus fiable, l'audit et la reconstructibilité sont perdus. L'event sourcing a perdu sa seule garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

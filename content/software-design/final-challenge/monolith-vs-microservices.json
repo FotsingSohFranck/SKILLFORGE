@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-monolithe-microservices",
+  "nodeSlug": "monolith-vs-microservices",
+  "title": "Découper un système sans se piéger",
+  "objective": "Décider d'un découpage adapté au contexte, migrer progressivement plutôt que réécrire, et éviter le monolithe distribué où des services partagent une base et des transactions synchrones.",
+  "briefing": "Ton monolithe de e-commerce grossit et quelques modules ont des besoins de scalabilité très différents. La direction veut « passer en microservices » et certains proposent une grande réécriture. Un premier essai a déjà produit des services qui partagent la même base et s'appellent en chaîne synchrone pour chaque requête. Ta mission : choisir un découpage sain et une trajectoire de migration réaliste.",
+  "competencies": ["decomposition-strategy", "distributed-monolith-avoidance", "migration-strategy"],
+  "competencyWeights": { "decomposition-strategy": 35, "distributed-monolith-avoidance": 35, "migration-strategy": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-decomposition",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "distributed-monolith",
+      "description": "Les services partagent une base et s'enchaînent en synchrone pour chaque requête : on a la complexité du distribué sans le découplage, un monolithe distribué irréversible sans refonte.",
+      "whenState": "systemHealth < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-decomposition",
+      "title": "Sur quoi découper ?",
+      "context": "Le monolithe est bien organisé en modules métier. Seuls le catalogue et la recherche ont des besoins de charge spécifiques.",
+      "event": "Comment aborder le découpage ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["decomposition-strategy", "distributed-monolith-avoidance"],
+      "choices": [
+        {
+          "id": "modular-then-extract",
+          "label": "Renforcer d'abord le monolithe modulaire, puis n'extraire en service que les modules aux besoins de scalabilité réels (catalogue, recherche), le long de frontières métier nettes",
+          "competencyScores": { "decomposition-strategy": 35, "distributed-monolith-avoidance": 15 },
+          "effects": [
+            { "variable": "friction", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On découpe le long des frontières métier et seulement là où un besoin réel le justifie : chaque service extrait est autonome, avec ses données, sans complexité distribuée inutile."
+        },
+        {
+          "id": "split-by-layer",
+          "label": "Découper en services techniques : un service pour toutes les écritures base, un pour toute la logique, un pour le web",
+          "competencyScores": { "decomposition-strategy": 10 },
+          "effects": [
+            { "variable": "friction", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Découper par couche technique crée des services qui doivent tous collaborer à chaque requête : fort couplage, chaînes d'appels, l'anti-pattern du monolithe distribué en germe."
+        },
+        {
+          "id": "microservice-everything",
+          "label": "Éclater immédiatement chaque module en microservice, uniformément, pour aller vite vers la cible",
+          "competencyScores": { "decomposition-strategy": 0, "distributed-monolith-avoidance": 0 },
+          "effects": [
+            { "variable": "friction", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Éclater sans besoin avéré multiplie réseau, déploiements et cohérence répartie partout : coût maximal pour des modules qui n'avaient aucun besoin de l'être."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-migration" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-migration",
+      "title": "Comment migrer ?",
+      "context": "Il faut extraire le catalogue sans geler les évolutions ni risquer un big-bang. Le système doit rester vivant pendant la bascule.",
+      "event": "Quelle trajectoire de migration choisir ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["migration-strategy", "distributed-monolith-avoidance"],
+      "choices": [
+        {
+          "id": "strangler-fig",
+          "label": "Un Strangler Fig : router progressivement le trafic catalogue vers le nouveau service, module par module, avec sa propre base, en retirant l'ancien au fur et à mesure",
+          "competencyScores": { "migration-strategy": 30, "distributed-monolith-avoidance": 15 },
+          "effects": [
+            { "variable": "friction", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le figuier étrangleur remplace l'ancien peu à peu : on fait évoluer un système vivant, on vérifie à chaque étape, et le nouveau service possède ses données."
+        },
+        {
+          "id": "shared-db-extract",
+          "label": "Extraire le service catalogue mais le laisser lire et écrire dans la base du monolithe pour éviter le coût de la séparation des données",
+          "competencyScores": { "migration-strategy": 10 },
+          "effects": [
+            { "variable": "friction", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une base partagée entre services recrée un couplage fort invisible : ils ne peuvent plus évoluer ni se déployer indépendamment. C'est la porte du monolithe distribué."
+        },
+        {
+          "id": "big-bang-rewrite",
+          "label": "Geler les évolutions et réécrire tout le système en microservices d'un coup, puis basculer",
+          "competencyScores": { "migration-strategy": 0, "distributed-monolith-avoidance": 0 },
+          "effects": [
+            { "variable": "friction", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On ne réécrit pas un système vivant d'un bloc : gel des évolutions, bascule risquée, et aucune vérification progressive. Le projet dérive et casse."
+        }
+      ],
+      "transitions": [
+        { "whenState": "friction >= 3", "nextNodeId": "distributed-monolith-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "distributed-monolith-incident",
+      "title": "Incident : des services qui ne peuvent rien faire seuls",
+      "context": "Les services extraits partagent la base et s'appellent en chaîne synchrone pour la moindre page : un déploiement de l'un casse les autres, et une panne se propage partout.",
+      "event": "Comment sortir du monolithe distribué ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["distributed-monolith-avoidance", "migration-strategy"],
+      "choices": [
+        {
+          "id": "own-data-async",
+          "label": "Donner à chaque service ses propres données, remplacer les chaînes synchrones par des événements, et redécouper le long de vraies frontières métier autonomes",
+          "competencyScores": { "distributed-monolith-avoidance": 30, "migration-strategy": 5 },
+          "effects": [
+            { "variable": "friction", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Des services qui possèdent leurs données et communiquent par événements redeviennent autonomes : déployables et résilients séparément, le couplage disparaît."
+        },
+        {
+          "id": "add-more-sync-calls",
+          "label": "Garder la base partagée et les appels synchrones, et compenser par plus de cache et de retries",
+          "competencyScores": { "distributed-monolith-avoidance": 0, "migration-strategy": 0 },
+          "effects": [
+            { "variable": "systemHealth", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Cache et retries masquent les symptômes sans découpler : la complexité distribuée reste sans aucun bénéfice, et la panne se propage toujours (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "systemHealth < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le monolithe modulaire reste la base ; seuls les modules aux besoins réels sont extraits via Strangler Fig, chacun avec ses données et une communication asynchrone. Le découpage sert vraiment le système.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Les services partagent une base et s'enchaînent en synchrone : on a payé la complexité du distribué sans gagner le découplage. Le monolithe distribué est en place.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

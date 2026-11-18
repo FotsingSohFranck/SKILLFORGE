@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-ddd",
+  "nodeSlug": "ddd",
+  "title": "Modéliser un domaine sans le trahir",
+  "objective": "Modéliser un domaine de réservation avec un langage ubiquitaire, des agrégats qui protègent leurs invariants et des contextes bornés nets, sans modèle anémique ni agrégat géant qui fige la base.",
+  "briefing": "Tu modélises le domaine d'une plateforme de réservation. Les développeurs disent « booking », le métier dit « réservation » et parfois « dossier » pour des choses différentes, et une seule énorme entité Reservation porte le client, le paiement, l'hôtel et les avis. Les invariants (pas de surréservation) sont vérifiés un peu partout. Ta mission : poser un modèle fidèle au métier et des frontières qui tiennent.",
+  "competencies": ["ubiquitous-language", "aggregate-design", "bounded-context"],
+  "competencyWeights": { "ubiquitous-language": 30, "aggregate-design": 35, "bounded-context": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-language",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "invariant-outside-aggregate",
+      "description": "L'invariant de non-surréservation est vérifié hors de tout agrégat, par des lectures concurrentes : deux réservations passent sur le même créneau et la cohérence du domaine est rompue.",
+      "whenState": "domainIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-language",
+      "title": "Fixer le langage du domaine",
+      "context": "Les mêmes mots désignent des choses différentes selon les équipes, et le code invente ses propres termes. La communication métier/dev est confuse.",
+      "event": "Comment ancrer le vocabulaire ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["ubiquitous-language", "bounded-context"],
+      "choices": [
+        {
+          "id": "ubiquitous-language",
+          "label": "Construire avec le métier un langage ubiquitaire précis et l'employer tel quel dans le code (noms de classes, méthodes), par contexte",
+          "competencyScores": { "ubiquitous-language": 30, "bounded-context": 15 },
+          "effects": [
+            { "variable": "confusion", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le langage ubiquitaire est un glossaire commun partagé entre métier et code : les mêmes mots, le même sens, et chaque contexte fixe ses propres définitions."
+        },
+        {
+          "id": "glossary-doc",
+          "label": "Rédiger un glossaire dans un wiki mais garder les noms techniques existants dans le code",
+          "competencyScores": { "ubiquitous-language": 12, "bounded-context": 5 },
+          "effects": [
+            { "variable": "confusion", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un glossaire déconnecté du code se périme vite : si le code parle une autre langue que le métier, la traduction permanente réintroduit les malentendus."
+        },
+        {
+          "id": "keep-tech-names",
+          "label": "Laisser chacun nommer comme il veut, « les devs et le métier finiront par se comprendre »",
+          "competencyScores": { "ubiquitous-language": 0, "bounded-context": 0 },
+          "effects": [
+            { "variable": "confusion", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans langage partagé, chaque conversation recommence la traduction : malentendus, bugs de compréhension et modèle qui dérive du métier."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-aggregate" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-aggregate",
+      "title": "Concevoir les agrégats",
+      "context": "Une seule entité Reservation porte tout : client, paiement, chambre, avis. Charger une réservation charge tout, et l'invariant de disponibilité se vérifie à l'extérieur.",
+      "event": "Comment découper les agrégats ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["aggregate-design", "bounded-context"],
+      "choices": [
+        {
+          "id": "small-aggregates",
+          "label": "De petits agrégats cohérents autour d'un invariant (Reservation protège sa disponibilité), référencés par identité, pas par objet imbriqué",
+          "competencyScores": { "aggregate-design": 35, "bounded-context": 10 },
+          "effects": [
+            { "variable": "confusion", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Un petit agrégat est un carton scellé qui garde son invariant : on le charge sans traîner tout le reste, et la frontière de cohérence est nette."
+        },
+        {
+          "id": "medium-aggregate",
+          "label": "Garder Reservation et Paiement dans le même agrégat, séparer seulement les avis",
+          "competencyScores": { "aggregate-design": 12 },
+          "effects": [
+            { "variable": "confusion", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Réunir réservation et paiement dans une même frontière de cohérence élargit le verrou et mélange deux invariants qui pourraient vivre et scaler séparément."
+        },
+        {
+          "id": "one-giant-aggregate",
+          "label": "Conserver une seule grosse entité qui contient tout, c'est plus simple à charger en une requête",
+          "competencyScores": { "aggregate-design": 0, "bounded-context": 0 },
+          "effects": [
+            { "variable": "confusion", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un agrégat géant verrouille tout ensemble, bloque l'allée et mêle des invariants sans rapport : contention, chargements lourds et cohérence douteuse."
+        }
+      ],
+      "transitions": [
+        { "whenState": "confusion >= 3", "nextNodeId": "overbooking-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "overbooking-incident",
+      "title": "Incident : une surréservation en production",
+      "context": "Deux clients réservent le dernier créneau en même temps : l'invariant de disponibilité était vérifié par deux lectures concurrentes hors de tout agrégat.",
+      "event": "Comment rendre l'invariant structurel ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["aggregate-design", "ubiquitous-language"],
+      "choices": [
+        {
+          "id": "invariant-in-aggregate",
+          "label": "Faire porter l'invariant de disponibilité par l'agrégat Reservation, modifié dans une seule transaction, avec concurrence optimiste sur sa version",
+          "competencyScores": { "aggregate-design": 30, "ubiquitous-language": 5 },
+          "effects": [
+            { "variable": "confusion", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'agrégat est la frontière de cohérence transactionnelle : l'invariant appliqué en son sein, sous verrou optimiste, rend la surréservation impossible."
+        },
+        {
+          "id": "app-level-check",
+          "label": "Garder la vérification applicative avant insertion et espérer que les deux requêtes ne tombent jamais exactement en même temps",
+          "competencyScores": { "aggregate-design": 0, "ubiquitous-language": 0 },
+          "effects": [
+            { "variable": "domainIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un contrôle applicatif hors agrégat lit un état périmé sous concurrence : la surréservation reste possible, l'invariant n'est pas garanti (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "domainIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le domaine parle le langage du métier, les agrégats restent petits et protègent chacun leur invariant, et les contextes bornés donnent à chaque mot un sens unique. La surréservation est structurellement exclue.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "L'invariant de disponibilité reste vérifié hors de tout agrégat : une surréservation est passée. Le modèle ressemble au métier de loin, mais ne protège pas ses règles.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-couplage-cohesion",
+  "nodeSlug": "coupling-cohesion",
+  "title": "Desserrer deux modules trop liés",
+  "objective": "Réduire le couplage entre un module de commande et un module d'expédition en remplaçant un partage d'état par un contrat minimal, tout en renforçant la cohésion interne de chaque module.",
+  "briefing": "Dans ton système, le module Commande et le module Expédition sont si liés qu'on ne peut plus toucher l'un sans casser l'autre : ils partagent une même classe mutable et s'appellent par positions d'arguments devinées. Une refonte est demandée, mais l'équipe craint l'effet domino. Ta mission : nommer précisément ce couplage et le réduire, sans disperser la cohésion.",
+  "competencies": ["loose-coupling", "high-cohesion", "connascence-management"],
+  "competencyWeights": { "loose-coupling": 35, "connascence-management": 35, "high-cohesion": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-contract",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "shared-mutable-contract",
+      "description": "Les deux modules partagent toujours une structure mutable comme contrat implicite : une connascence forte et non localisée subsiste, un changement de l'un corrompt l'état de l'autre.",
+      "whenState": "modularity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-contract",
+      "title": "Remplacer le partage d'état par un contrat",
+      "context": "Commande et Expédition échangent une même instance mutable OrderData que chacun modifie. Le couplage est de contenu : chacun connaît et change l'intérieur de l'autre.",
+      "event": "Comment les faire communiquer ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["loose-coupling", "connascence-management"],
+      "choices": [
+        {
+          "id": "minimal-message",
+          "label": "Définir un message immuable minimal (ShippingRequest) passé d'un module à l'autre, chacun gardant son état privé",
+          "competencyScores": { "loose-coupling": 35, "connascence-management": 15 },
+          "effects": [
+            { "variable": "coupling", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On passe au couplage de données via un guichet où ne transite que le strict nécessaire : le plus faible des couplages, et la connascence tombe à son degré le plus léger."
+        },
+        {
+          "id": "shared-readonly-view",
+          "label": "Garder la classe partagée mais l'exposer en lecture seule à l'un des deux modules",
+          "competencyScores": { "loose-coupling": 12, "connascence-management": 8 },
+          "effects": [
+            { "variable": "coupling", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La lecture seule limite les dégâts mais les deux restent couplés à la structure interne partagée : tout changement de forme les impacte encore."
+        },
+        {
+          "id": "positional-args",
+          "label": "Garder les appels par position d'arguments et la structure mutable partagée, c'est déjà en place",
+          "competencyScores": { "loose-coupling": 0, "connascence-management": 0 },
+          "effects": [
+            { "variable": "coupling", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Connascence de position et couplage de contenu cumulés : un simple réordonnancement ou un champ modifié casse l'autre module en silence."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-cohesion" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-cohesion",
+      "title": "Renforcer la cohésion interne",
+      "context": "Le module Expédition mélange calcul de tarif, impression d'étiquettes et appels à la base : une cohésion faible, de type « coïncidentale ».",
+      "event": "Comment réorganiser l'intérieur du module ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["high-cohesion", "loose-coupling"],
+      "choices": [
+        {
+          "id": "functional-cohesion",
+          "label": "Regrouper les éléments qui concourent à une même tâche (cohésion fonctionnelle), séparer l'impression et l'accès base dans leurs propres unités",
+          "competencyScores": { "high-cohesion": 30, "loose-coupling": 15 },
+          "effects": [
+            { "variable": "coupling", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Une forte cohésion met ensemble ce qui sert le même but : le module devient mono-tâche, lisible, et son couplage externe diminue naturellement."
+        },
+        {
+          "id": "group-by-utility",
+          "label": "Regrouper les fonctions par ressemblance technique (toutes celles qui font de l'I/O ensemble)",
+          "competencyScores": { "high-cohesion": 10 },
+          "effects": [
+            { "variable": "coupling", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Grouper par similarité technique ne donne qu'une cohésion faible : les éléments d'une même tâche métier restent dispersés."
+        },
+        {
+          "id": "one-big-class",
+          "label": "Tout laisser dans une seule grande classe Expedition qui fait tout, c'est plus simple à trouver",
+          "competencyScores": { "high-cohesion": 0, "loose-coupling": 0 },
+          "effects": [
+            { "variable": "coupling", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une classe fourre-tout a la pire cohésion et attire un couplage maximal : tout le monde en dépend, elle change pour toutes les raisons."
+        }
+      ],
+      "transitions": [
+        { "whenState": "coupling >= 3", "nextNodeId": "domino-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "domino-incident",
+      "title": "Incident : l'effet domino se déclenche",
+      "context": "Un champ de la structure partagée change de type et six modules cassent en cascade. La connascence forte était disséminée dans tout le code.",
+      "event": "Comment stopper la propagation ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["connascence-management", "loose-coupling"],
+      "choices": [
+        {
+          "id": "localize-connascence",
+          "label": "Localiser la connascence forte à l'intérieur d'un seul module (règle de Weirich) et n'exposer entre modules qu'un contrat stable et faible",
+          "competencyScores": { "connascence-management": 30, "loose-coupling": 5 },
+          "effects": [
+            { "variable": "coupling", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On garde les liens forts entre proches et on affaiblit ceux qui franchissent les frontières : un changement interne cesse de traverser tout le système."
+        },
+        {
+          "id": "sync-and-pray",
+          "label": "Garder la structure partagée et imposer une règle d'équipe : prévenir tout le monde avant de changer un champ",
+          "competencyScores": { "connascence-management": 0, "loose-coupling": 0 },
+          "effects": [
+            { "variable": "modularity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "La discipline humaine ne supprime pas la connascence forte et dispersée : l'effet domino reviendra au premier oubli (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "modularity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les deux modules ne partagent plus qu'un message immuable minimal, chacun est fortement cohésif, et la connascence forte reste localisée. On peut changer l'un sans craindre l'autre.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Les modules partagent encore une structure mutable comme contrat implicite : la connascence forte traverse tout le code et l'effet domino reste possible au moindre changement.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

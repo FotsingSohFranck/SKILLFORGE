@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-hexagonal",
+  "nodeSlug": "layered-hexagonal",
+  "title": "Brancher le monde sur un domaine pur",
+  "objective": "Isoler un domaine d'inscription derrière des ports, câbler les adaptateurs dans une composition root par injection de constructeur, et traduire les modèles externes via un ACL, sans laisser le framework ni un service tiers contaminer le cœur.",
+  "briefing": "Tu refonds le module d'inscription en architecture hexagonale. Aujourd'hui, le use case instancie lui-même le repository Postgres et le client d'un CRM externe, et il manipule directement les objets biscornus renvoyés par ce CRM. Les tests exigent une vraie base et un vrai CRM. Ta mission : poser des ports, câbler proprement les adaptateurs et protéger le domaine du modèle étranger.",
+  "competencies": ["ports-and-adapters", "dependency-inversion", "composition-root"],
+  "competencyWeights": { "ports-and-adapters": 35, "dependency-inversion": 35, "composition-root": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-ports",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "foreign-model-leak",
+      "description": "Le modèle étranger du CRM a fui jusque dans le domaine : le cœur dépend d'un format externe instable et ne peut plus évoluer ni se tester seul, la frontière est irréversiblement percée.",
+      "whenState": "domainPurity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-ports",
+      "title": "Définir les ports du domaine",
+      "context": "Le use case EnrollLearner a besoin de persister l'inscription et de notifier le CRM. Il instancie aujourd'hui lui-même les implémentations concrètes.",
+      "event": "Comment le domaine exprime-t-il ses besoins ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["ports-and-adapters", "dependency-inversion"],
+      "choices": [
+        {
+          "id": "domain-defines-ports",
+          "label": "Le domaine définit des ports (EnrollmentRepository, CrmNotifier) en termes métier ; les adaptateurs Postgres et CRM les implémentent à l'extérieur",
+          "competencyScores": { "ports-and-adapters": 35, "dependency-inversion": 15 },
+          "effects": [
+            { "variable": "leak", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un port est une prise définie par le métier : le domaine dit ce dont il a besoin, les détails viennent s'y brancher. Les dépendances pointent vers le centre."
+        },
+        {
+          "id": "interfaces-in-infra",
+          "label": "Définir les interfaces dans le package infrastructure, à côté des implémentations, et les faire importer par le domaine",
+          "competencyScores": { "ports-and-adapters": 12, "dependency-inversion": 8 },
+          "effects": [
+            { "variable": "leak", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Si le port appartient à l'infrastructure, le domaine dépend encore de l'extérieur : l'inversion est incomplète, le port doit être possédé par le métier."
+        },
+        {
+          "id": "new-in-usecase",
+          "label": "Garder new PostgresRepository() et new CrmClient() dans le use case, c'est direct",
+          "competencyScores": { "ports-and-adapters": 0, "dependency-inversion": 0 },
+          "effects": [
+            { "variable": "leak", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le domaine est soudé aux détails concrets : non testable sans base ni CRM, et impossible à faire évoluer indépendamment. C'est le problème de départ."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-composition-root" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-composition-root",
+      "title": "Câbler les adaptateurs",
+      "context": "Il faut relier les ports à leurs implémentations concrètes quelque part. La question est où et comment injecter ces dépendances.",
+      "event": "Comment câbler les adaptateurs sur les ports ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["composition-root", "dependency-inversion"],
+      "choices": [
+        {
+          "id": "constructor-injection-root",
+          "label": "Une composition root unique au démarrage, qui instancie les adaptateurs et les injecte par constructeur dans les use cases",
+          "competencyScores": { "composition-root": 30, "dependency-inversion": 15 },
+          "effects": [
+            { "variable": "leak", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "La composition root est le tableau électrique unique ; l'injection par constructeur liste explicitement les dépendances et les rend immuables et testables."
+        },
+        {
+          "id": "service-locator",
+          "label": "Un Service Locator global que chaque use case interroge pour obtenir ses dépendances au besoin",
+          "competencyScores": { "composition-root": 10 },
+          "effects": [
+            { "variable": "leak", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le Service Locator cache les dépendances au lieu de les déclarer : couplage implicite au localisateur et tests plus difficiles qu'avec l'injection par constructeur."
+        },
+        {
+          "id": "static-singletons",
+          "label": "Des singletons statiques accédés directement depuis les use cases pour éviter de passer des paramètres",
+          "competencyScores": { "composition-root": 0, "dependency-inversion": 0 },
+          "effects": [
+            { "variable": "leak", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Les singletons statiques resoudent le domaine aux détails concrets globaux : dépendances cachées, état partagé, tests ingérables."
+        }
+      ],
+      "transitions": [
+        { "whenState": "leak >= 3", "nextNodeId": "leak-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "leak-incident",
+      "title": "Incident : le modèle du CRM envahit le domaine",
+      "context": "Le use case manipule directement les objets du CRM (champs obscurs, nulls, codes maison). Un changement de version du CRM casse le cœur métier.",
+      "event": "Comment protéger le domaine du modèle étranger ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["ports-and-adapters", "composition-root"],
+      "choices": [
+        {
+          "id": "anti-corruption-layer",
+          "label": "Insérer un Anti-Corruption Layer dans l'adaptateur CRM qui traduit le modèle étranger en objets de domaine propres, derrière le port",
+          "competencyScores": { "ports-and-adapters": 25, "composition-root": 10 },
+          "effects": [
+            { "variable": "leak", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'ACL traduit le modèle étranger pour qu'il ne contamine jamais le cœur : le domaine ne connaît que ses propres objets, le CRM redevient un détail remplaçable."
+        },
+        {
+          "id": "spread-crm-types",
+          "label": "Laisser les types du CRM circuler dans le domaine et adapter le cœur à chaque nouvelle version du CRM",
+          "competencyScores": { "ports-and-adapters": 0, "composition-root": 0 },
+          "effects": [
+            { "variable": "domainPurity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Le modèle étranger devient le modèle du domaine : le cœur suit les soubresauts d'un système externe et perd toute pureté et testabilité (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "domainPurity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le domaine d'inscription définit ses ports, une composition root injecte les adaptateurs par constructeur, et un ACL protège le cœur du modèle du CRM. Le domaine se teste en millisecondes, base et CRM sont remplaçables.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le modèle du CRM a envahi le domaine : le cœur dépend d'un format externe instable et ne se teste plus seul. La frontière hexagonale n'a jamais vraiment protégé le métier.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-styles-structurels",
+  "nodeSlug": "structural-styles",
+  "title": "Choisir et faire tenir un style structurel",
+  "objective": "Choisir un style structurel adapté à une petite équipe et faire respecter la modularité par des tests d'architecture, en évitant l'anti-pattern sinkhole et l'érosion des couches.",
+  "briefing": "Une petite équipe démarre une application de gestion. Un architecte veut d'emblée des microservices ; un autre propose un monolithe en couches. Les couches existantes, elles, laissent déjà le web appeler directement la base en sautant le métier, et une partie des couches ne font que transmettre sans rien apporter. Ta mission : choisir un style structurel sain et le faire tenir dans le temps.",
+  "competencies": ["style-selection", "layering-discipline", "modularity-enforcement"],
+  "competencyWeights": { "style-selection": 35, "layering-discipline": 35, "modularity-enforcement": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-style",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "eroded-modularity",
+      "description": "La modularité n'est contrôlée par rien : les couches sont court-circuitées à volonté et la structure s'érode jusqu'à la boule de boue, sans possibilité de retour.",
+      "whenState": "structureHealth < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-style",
+      "title": "Quel style pour cette équipe ?",
+      "context": "L'équipe est petite, le domaine encore flou, le besoin de livrer vite réel. On débat entre microservices d'emblée et monolithe modulaire.",
+      "event": "Quel style structurel adopter au départ ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["style-selection", "layering-discipline"],
+      "choices": [
+        {
+          "id": "modular-monolith",
+          "label": "Un monolithe modulaire : un seul déployable, mais des modules aux frontières nettes, prêt à être découpé plus tard si besoin",
+          "competencyScores": { "style-selection": 35, "layering-discipline": 15 },
+          "effects": [
+            { "variable": "friction", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Pour une petite équipe et un domaine flou, le monolithe modulaire donne la simplicité d'un bloc et des frontières franches : on garde l'option de découper sans payer tout de suite la complexité distribuée."
+        },
+        {
+          "id": "component-based",
+          "label": "Un style à base de composants bien isolés dans un même déployable, avec des interfaces explicites entre eux",
+          "competencyScores": { "style-selection": 20, "layering-discipline": 10 },
+          "effects": [
+            { "variable": "friction", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Des composants clipsables sont un choix raisonnable et proche du monolithe modulaire, mais imposent plus de cérémonie d'interfaces que nécessaire à ce stade."
+        },
+        {
+          "id": "microservices-first",
+          "label": "Des microservices dès le départ, pour « être prêt à scaler » avant même d'avoir des utilisateurs",
+          "competencyScores": { "style-selection": 0, "layering-discipline": 0 },
+          "effects": [
+            { "variable": "friction", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Distribuer un domaine encore flou pour une petite équipe ajoute réseau, déploiement et cohérence répartie sans bénéfice : la complexité tue la vélocité."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-layering" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-layering",
+      "title": "Discipliner les couches",
+      "context": "Aujourd'hui le web appelle parfois la base en sautant le métier, et certaines couches ne font que relayer l'appel sans logique (anti-pattern sinkhole).",
+      "event": "Comment organiser les couches ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["layering-discipline", "modularity-enforcement"],
+      "choices": [
+        {
+          "id": "closed-layers-meaningful",
+          "label": "Des couches fermées où chacune ne parle qu'à la suivante, et fusionner les couches qui ne font que transmettre pour éviter le sinkhole",
+          "competencyScores": { "layering-discipline": 30, "modularity-enforcement": 15 },
+          "effects": [
+            { "variable": "friction", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Des couches fermées et porteuses de valeur empêchent les court-circuits et le relais stérile : on s'adresse à son responsable direct, qui apporte vraiment quelque chose."
+        },
+        {
+          "id": "open-layers-shortcut",
+          "label": "Ouvrir les couches pour autoriser le web à appeler la base directement quand c'est plus rapide",
+          "competencyScores": { "layering-discipline": 10 },
+          "effects": [
+            { "variable": "friction", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Autoriser les raccourcis érode la séparation : le métier est contournable, et la structure dérive vers l'absence de frontières."
+        },
+        {
+          "id": "passthrough-layers",
+          "label": "Garder toutes les couches de relais même vides, « pour respecter l'architecture en couches »",
+          "competencyScores": { "layering-discipline": 0, "modularity-enforcement": 0 },
+          "effects": [
+            { "variable": "friction", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Des couches qui tamponnent sans rien ajouter sont l'anti-pattern sinkhole : coût et indirection pour zéro valeur, et les devs finiront par les contourner."
+        }
+      ],
+      "transitions": [
+        { "whenState": "friction >= 3", "nextNodeId": "erosion-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "erosion-incident",
+      "title": "Incident : la structure part en boule de boue",
+      "context": "Faute de contrôle, les dépendances interdites se multiplient : le web appelle la base, des modules se référencent en cercle. Les bonnes intentions ne tiennent pas.",
+      "event": "Comment empêcher l'érosion de continuer ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["modularity-enforcement", "layering-discipline"],
+      "choices": [
+        {
+          "id": "architecture-tests",
+          "label": "Ajouter des tests d'architecture (type ArchUnit) qui échouent la CI dès qu'une dépendance interdite ou un cycle apparaît",
+          "competencyScores": { "modularity-enforcement": 30, "layering-discipline": 5 },
+          "effects": [
+            { "variable": "friction", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un portique automatique sonne à chaque entorse : la modularité devient une règle vérifiée à chaque commit, pas un vœu qui s'érode."
+        },
+        {
+          "id": "code-review-only",
+          "label": "Compter uniquement sur la revue de code et des conventions écrites pour faire respecter les frontières",
+          "competencyScores": { "modularity-enforcement": 0, "layering-discipline": 0 },
+          "effects": [
+            { "variable": "structureHealth", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Sans contrôle automatique, la modularité s'érode au fil des oublis et des urgences : la structure glisse vers la boule de boue (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "structureHealth < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'équipe part sur un monolithe modulaire, les couches fermées portent de la valeur sans sinkhole, et des tests d'architecture font respecter les frontières à chaque commit.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Rien ne contrôle la modularité : les couches sont court-circuitées à volonté et la structure dérive vers la boule de boue. Le style choisi n'a pas tenu.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

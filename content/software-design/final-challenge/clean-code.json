@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-clean-code-lisibilite",
+  "nodeSlug": "clean-code",
+  "title": "Sauver un module que personne n'ose plus toucher",
+  "objective": "Rendre lisible et modifiable un module de facturation illisible, en nommant par l'intention et en découpant par petits pas sûrs, sans provoquer de régression en production.",
+  "briefing": "Tu reprends le module de facturation d'une équipe qui vient de partir. Une seule fonction de trois cents lignes, des variables nommées a, tmp2, data, et aucun test : tout le monde a peur d'y toucher. Le métier réclame une correction simple sur le calcul des remises, mais la moindre modification semble pouvoir tout casser. Ta mission : rendre ce code relisible et sûr avant d'y poser la main.",
+  "competencies": ["naming-clarity", "function-decomposition", "refactoring-discipline"],
+  "competencyWeights": { "naming-clarity": 35, "function-decomposition": 35, "refactoring-discipline": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-naming",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "regression-shipped",
+      "description": "Une régression a été livrée en production sur un code encore sans filet : le comportement de facturation n'est plus garanti.",
+      "whenState": "regression < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-naming",
+      "title": "Dompter les noms avant tout",
+      "context": "La fonction manipule a, tmp2, data et flag sans qu'on sache ce qu'ils représentent. On devine à peine qu'il s'agit d'un total, d'une remise et d'un type de client.",
+      "event": "Par quoi commencer pour rendre ce code compréhensible ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["naming-clarity"],
+      "choices": [
+        {
+          "id": "rename-by-intent",
+          "label": "Renommer chaque variable et fonction par son intention (grossAmount, discountRate, customerType), un renommage sûr à la fois",
+          "competencyScores": { "naming-clarity": 35 },
+          "effects": [
+            { "variable": "confusion", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un bon nom remplace un commentaire et rend le reste du refactoring évident : on lit l'intention au lieu de la deviner."
+        },
+        {
+          "id": "add-comments",
+          "label": "Laisser les noms courts mais ajouter un gros commentaire au-dessus de chaque bloc pour expliquer ce qu'il fait",
+          "competencyScores": { "naming-clarity": 15 },
+          "effects": [
+            { "variable": "confusion", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Le commentaire se périme dès la première modification et ne corrige pas la cause : le nom reste muet. Mieux que rien, mais fragile."
+        },
+        {
+          "id": "keep-short-names",
+          "label": "Garder les noms courts pour aller vite, on s'y fera à l'usage",
+          "competencyScores": { "naming-clarity": 0 },
+          "effects": [
+            { "variable": "confusion", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On conserve exactement la cause de l'illisibilité : chaque lecture future recoûtera le même effort de décodage."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-decomposition" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-decomposition",
+      "title": "Découper la fonction géante",
+      "context": "La fonction mélange le calcul du total, l'application des remises et la mise en forme. Il faut l'ouvrir pour corriger la remise sans casser le reste.",
+      "event": "Comment découper sans introduire de régression ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["function-decomposition", "refactoring-discipline"],
+      "choices": [
+        {
+          "id": "characterize-then-extract",
+          "label": "Écrire d'abord des tests de caractérisation qui figent le comportement actuel, puis extraire de petites fonctions cohérentes une par une",
+          "competencyScores": { "function-decomposition": 35, "refactoring-discipline": 15 },
+          "effects": [
+            { "variable": "confusion", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le filet de tests rend chaque extraction vérifiable : on découpe par petits pas réversibles, sans jamais marcher à l'aveugle."
+        },
+        {
+          "id": "big-blocks-no-tests",
+          "label": "Découper tout de suite en gros blocs à l'œil, sans écrire de test, pour gagner du temps",
+          "competencyScores": { "function-decomposition": 15 },
+          "effects": [
+            { "variable": "confusion", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le découpage va dans le bon sens mais sans filet : rien ne prouve que le comportement est préservé à chaque pas."
+        },
+        {
+          "id": "big-bang-rewrite",
+          "label": "Tout réécrire d'un coup proprement et pousser directement, c'est plus rapide que des petits pas",
+          "competencyScores": { "function-decomposition": 0, "refactoring-discipline": 0 },
+          "effects": [
+            { "variable": "confusion", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "La refonte big-bang sans tests change tout en même temps : impossible de localiser ce qui casse, c'est le chemin le plus risqué."
+        }
+      ],
+      "transitions": [
+        { "whenState": "confusion >= 3", "nextNodeId": "regression-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "regression-incident",
+      "title": "Incident : une facture fausse en production",
+      "context": "Une modification est passée sans filet et un client est facturé deux fois la remise. Le support remonte l'anomalie.",
+      "event": "Comment réagir sans aggraver la situation ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["refactoring-discipline", "function-decomposition"],
+      "choices": [
+        {
+          "id": "revert-and-net",
+          "label": "Revenir au dernier commit stable, ajouter un test de caractérisation qui reproduit le bug, puis refactorer par petits pas vérifiés",
+          "competencyScores": { "refactoring-discipline": 30, "function-decomposition": 5 },
+          "effects": [
+            { "variable": "confusion", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On restaure un état sain, on capture le défaut par un test, puis on repart avec un filet : la discipline de refactoring reprend la main."
+        },
+        {
+          "id": "hotfix-no-test",
+          "label": "Patcher à chaud directement en production sans test, il faut corriger vite",
+          "competencyScores": { "refactoring-discipline": 0, "function-decomposition": 0 },
+          "effects": [
+            { "variable": "regression", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On modifie à l'aveugle un code déjà fragile : rien ne garantit la correction et on sème la prochaine régression (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "regression < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le module se lit comme un texte : noms parlants, petites fonctions cohérentes, tests qui figent le comportement. La correction des remises a été posée sans peur et sans casse.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le code est peut-être plus court, mais une régression de facturation est partie en production sans filet : la confiance dans le module est entamée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

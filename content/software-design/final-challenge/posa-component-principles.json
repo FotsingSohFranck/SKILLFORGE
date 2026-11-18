@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-posa-composants",
+  "nodeSlug": "posa-component-principles",
+  "title": "Découper un monolithe en composants sains",
+  "objective": "Organiser un code en composants cohésifs et stablement dépendants, en respectant le sens des dépendances (du détail vers la policy) et en évitant la zone de douleur de la Main Sequence.",
+  "briefing": "Tu dois découper un gros module en composants livrables indépendamment. Aujourd'hui, tout dépend d'un composant central « commons » bourré d'utilitaires instables, et des cycles de dépendances empêchent de compiler les modules séparément. Ta mission : appliquer les principes de cohésion et de couplage des composants pour obtenir un découpage sain.",
+  "competencies": ["component-cohesion", "dependency-direction", "stability-abstraction"],
+  "competencyWeights": { "component-cohesion": 35, "dependency-direction": 35, "stability-abstraction": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-cohesion",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "pain-zone-central",
+      "description": "Un composant central à la fois très dépendu, instable et concret s'installe dans la zone de douleur : le moindre changement se propage partout et rien ne peut évoluer.",
+      "whenState": "architectureHealth < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-cohesion",
+      "title": "Regrouper ce qui change ensemble",
+      "context": "Le composant commons mélange des utilitaires sans rapport : formatage de dates, règles de TVA, helpers HTTP. Chacun change pour des raisons et des acteurs différents.",
+      "event": "Comment répartir ces éléments en composants ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["component-cohesion", "dependency-direction"],
+      "choices": [
+        {
+          "id": "group-by-closure",
+          "label": "Appliquer REP/CCP/CRP : regrouper ce qui change ensemble et pour le même acteur, séparer ce qui n'a aucun lien, versionner chaque composant",
+          "competencyScores": { "component-cohesion": 35, "dependency-direction": 10 },
+          "effects": [
+            { "variable": "entropyC", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La cohésion de composants regroupe ce qui va ensemble, livré d'un bloc versionné : un changement d'acteur reste confiné à un composant."
+        },
+        {
+          "id": "split-by-tech-layer",
+          "label": "Découper par couche technique (tous les DTO ensemble, tous les helpers ensemble), indépendamment des raisons de changer",
+          "competencyScores": { "component-cohesion": 12 },
+          "effects": [
+            { "variable": "entropyC", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Grouper par nature technique disperse ce qui change ensemble : une évolution métier touche plusieurs composants à la fois."
+        },
+        {
+          "id": "keep-commons",
+          "label": "Garder un gros commons fourre-tout dont tout le monde dépend, c'est pratique",
+          "competencyScores": { "component-cohesion": 0, "dependency-direction": 0 },
+          "effects": [
+            { "variable": "entropyC", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un fourre-tout central maximise le couplage : tout dépend de tout, et chaque changement d'un utilitaire fait recompiler le monde."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-dependency-direction" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-dependency-direction",
+      "title": "Orienter et acyclifier les dépendances",
+      "context": "Il existe des cycles : A dépend de B qui dépend de A. Et des composants stables dépendent de composants qui changent souvent.",
+      "event": "Comment organiser le sens des dépendances ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["dependency-direction", "stability-abstraction"],
+      "choices": [
+        {
+          "id": "sdp-adp",
+          "label": "Casser les cycles (ADP) et faire dépendre chaque composant vers des composants plus stables (SDP), en inversant via des abstractions si besoin (SAP)",
+          "competencyScores": { "dependency-direction": 30, "stability-abstraction": 15 },
+          "effects": [
+            { "variable": "entropyC", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On accroche le cadre léger au mur solide : les dépendances pointent vers le stable et l'abstrait, sans cycle, donc tout compile séparément."
+        },
+        {
+          "id": "break-cycle-with-util",
+          "label": "Casser le cycle en déplaçant le code partagé dans un nouveau composant utilitaire dont les deux dépendent",
+          "competencyScores": { "dependency-direction": 12 },
+          "effects": [
+            { "variable": "entropyC", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "On supprime un cycle mais on recrée un centre très dépendu : si cet utilitaire est instable, on prépare une nouvelle zone de douleur."
+        },
+        {
+          "id": "stable-depends-unstable",
+          "label": "Laisser les composants stables dépendre des composants qui changent souvent, tant que ça compile aujourd'hui",
+          "competencyScores": { "dependency-direction": 0, "stability-abstraction": 0 },
+          "effects": [
+            { "variable": "entropyC", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Dépendre vers l'instable contredit le SDP : le composant censé être stable sera déstabilisé à chaque changement en aval."
+        }
+      ],
+      "transitions": [
+        { "whenState": "entropyC >= 3", "nextNodeId": "pain-zone-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "pain-zone-incident",
+      "title": "Incident : un composant central bloque tout",
+      "context": "Un composant très dépendu est à la fois instable et entièrement concret : il est dans la zone de douleur de la Main Sequence. Chaque changement casse des dizaines de modules.",
+      "event": "Comment sortir ce composant de la zone de douleur ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["stability-abstraction", "component-cohesion"],
+      "choices": [
+        {
+          "id": "abstract-or-stabilize",
+          "label": "Extraire une abstraction stable dont dépendent les autres (le rendre abstrait et stable), et pousser l'implémentation volatile dans un composant peu dépendu",
+          "competencyScores": { "stability-abstraction": 30, "component-cohesion": 5 },
+          "effects": [
+            { "variable": "entropyC", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On rapproche le composant de la Main Sequence : très dépendu donc stable et abstrait d'un côté, volatile et peu dépendu de l'autre. Les changements cessent de se propager."
+        },
+        {
+          "id": "add-more-deps",
+          "label": "Laisser le composant central concret et instable, et demander aux équipes de se coordonner avant chaque changement",
+          "competencyScores": { "stability-abstraction": 0, "component-cohesion": 0 },
+          "effects": [
+            { "variable": "architectureHealth", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "La coordination humaine ne corrige pas la structure : le composant reste dans la zone de douleur et fige toute évolution (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "architectureHealth < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les composants regroupent ce qui change ensemble, sans cycle, et dépendent vers des composants plus stables et abstraits. Chacun compile, se teste et se livre indépendamment.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un composant central instable et concret reste au cœur du système, dans la zone de douleur : le moindre changement se propage partout. Le découpage n'a pas assaini l'architecture.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

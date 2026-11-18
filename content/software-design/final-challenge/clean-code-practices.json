@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-clean-code-pratiques",
+  "nodeSlug": "clean-code-practices",
+  "title": "Rendre un service prévisible et testable",
+  "objective": "Transformer un service de panier imprévisible en code pur, testable et indépendant du framework, sans mélanger lecture et écriture ni laisser fuir les nulls.",
+  "briefing": "Tu rejoins l'équipe d'un service de panier dont les bugs sont impossibles à reproduire : les mêmes entrées donnent parfois des résultats différents, et les tests mettent plusieurs minutes car ils démarrent tout le framework. Une méthode getTotal() modifie au passage l'état du panier, et des null traînent partout. Ta mission : rendre ce code prévisible et vérifiable rapidement.",
+  "competencies": ["pure-functions", "command-query-separation", "framework-isolation"],
+  "competencyWeights": { "pure-functions": 35, "command-query-separation": 35, "framework-isolation": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-purity",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "hidden-mutation-shipped",
+      "description": "Une requête continue de modifier l'état en douce : le résultat dépend de l'ordre des appels, l'invariant de prévisibilité est rompu.",
+      "whenState": "predictability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-purity",
+      "title": "Rendre le calcul prévisible",
+      "context": "getTotal() lit le panier mais recalcule et réécrit aussi des champs au passage. Selon le nombre d'appels, le total change.",
+      "event": "Comment rendre le calcul du total prévisible ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["pure-functions", "command-query-separation"],
+      "choices": [
+        {
+          "id": "pure-total",
+          "label": "Faire de computeTotal une fonction pure (mêmes entrées, même sortie, aucun effet de bord) qui ne lit que les lignes du panier",
+          "competencyScores": { "pure-functions": 35, "command-query-separation": 10 },
+          "effects": [
+            { "variable": "instability", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Une fonction pure est déterministe et triviale à tester : le même panier donne toujours le même total, sans dépendre de l'ordre des appels."
+        },
+        {
+          "id": "memoize-field",
+          "label": "Garder getTotal qui met en cache le résultat dans un champ du panier à chaque appel",
+          "competencyScores": { "pure-functions": 10 },
+          "effects": [
+            { "variable": "instability", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Écrire dans un champ depuis une lecture est précisément la source du non-déterminisme : on déplace le problème au lieu de le supprimer."
+        },
+        {
+          "id": "random-rounding",
+          "label": "Laisser le calcul tel quel et arrondir différemment selon un flag global muté ailleurs",
+          "competencyScores": { "pure-functions": 0, "command-query-separation": 0 },
+          "effects": [
+            { "variable": "instability", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le résultat dépend d'un état global mutable : impossible à reproduire ni à tester, c'est le cœur du bug."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-cqs" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-cqs",
+      "title": "Séparer commandes et requêtes",
+      "context": "Plusieurs méthodes qui ressemblent à des consultations (getDiscount, checkStock) modifient en réalité l'état. Les appelants ne s'y attendent pas.",
+      "event": "Comment clarifier ce que chaque méthode fait ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["command-query-separation", "framework-isolation"],
+      "choices": [
+        {
+          "id": "split-command-query",
+          "label": "Séparer strictement les requêtes (qui renvoient sans rien changer) des commandes (qui modifient sans rien renvoyer), avec des noms explicites",
+          "competencyScores": { "command-query-separation": 35, "framework-isolation": 10 },
+          "effects": [
+            { "variable": "instability", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "CQS rend chaque appel honnête : consulter ne modifie jamais, agir ne renvoie rien. On supprime les surprises et on teste chaque rôle isolément."
+        },
+        {
+          "id": "document-side-effects",
+          "label": "Garder les méthodes mixtes mais documenter dans le Javadoc qu'elles ont des effets de bord",
+          "competencyScores": { "command-query-separation": 12 },
+          "effects": [
+            { "variable": "instability", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La documentation ne contraint rien : un appelant qui consulte déclenchera toujours l'effet caché. Le piège reste armé."
+        },
+        {
+          "id": "framework-everywhere",
+          "label": "Déplacer la logique dans les contrôleurs du framework pour « tout centraliser », avec des annotations partout",
+          "competencyScores": { "command-query-separation": 0, "framework-isolation": 0 },
+          "effects": [
+            { "variable": "instability", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On soude la logique métier au framework : les tests redeviennent lents et lourds, et les effets de bord se multiplient dans la plomberie web."
+        }
+      ],
+      "transitions": [
+        { "whenState": "instability >= 3", "nextNodeId": "flaky-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "flaky-incident",
+      "title": "Incident : des tests qui sautent au hasard",
+      "context": "La CI vire au rouge par intermittence : un test de total passe une fois sur deux selon l'ordre d'exécution. Les nulls provoquent aussi des NullPointerException en prod.",
+      "event": "Comment stabiliser le comportement et les tests ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["framework-isolation", "pure-functions"],
+      "choices": [
+        {
+          "id": "isolate-and-nonull",
+          "label": "Isoler la logique derrière un adaptateur, la tester en pur sans démarrer le framework, et remplacer les null par des Optional ou des objets Null Object",
+          "competencyScores": { "framework-isolation": 30, "pure-functions": 5 },
+          "effects": [
+            { "variable": "instability", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La logique pure et isolée se teste en millisecondes et de façon déterministe ; supprimer les null retire la cause des NPE."
+        },
+        {
+          "id": "retry-flaky",
+          "label": "Marquer les tests instables en « retry trois fois » et avaler les NullPointerException avec un try/catch global",
+          "competencyScores": { "framework-isolation": 0, "pure-functions": 0 },
+          "effects": [
+            { "variable": "predictability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On masque le symptôme : la mutation cachée et les null restent, le comportement demeure imprévisible en production (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "predictability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le total est une fonction pure, les requêtes ne modifient plus rien, la logique se teste sans framework en quelques millisecondes et les null ont disparu.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le service tourne mais reste imprévisible : une consultation modifie encore l'état et les tests sautent au hasard. La confiance dans le panier n'est pas rétablie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

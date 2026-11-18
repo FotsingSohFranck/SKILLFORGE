@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-mvc",
+  "nodeSlug": "mvc",
+  "title": "Séparer l'IHM sans spaghetti d'état",
+  "objective": "Organiser un écran de formulaire en séparant modèle, vue et coordination, puis dompter l'état d'un front riche par un flux unidirectionnel, sans mettre la logique métier dans le contrôleur ni laisser le client faire foi.",
+  "briefing": "Tu reprends un écran de gestion où le contrôleur fait tout : règles métier, accès base, mise en forme HTML, le tout mêlé. Côté front, un composant riche mute son état depuis dix endroits et plus personne ne sait d'où vient une valeur affichée. En plus, une partie de la logique s'est installée dans le navigateur comme source de vérité. Ta mission : remettre de l'ordre dans les préoccupations de l'IHM.",
+  "competencies": ["separation-of-concerns", "state-ownership", "presentation-pattern"],
+  "competencyWeights": { "separation-of-concerns": 35, "state-ownership": 35, "presentation-pattern": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-separation",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "client-is-truth",
+      "description": "La logique métier et la vérité de l'état ont migré dans le navigateur : le serveur ne fait plus foi, l'invariant de cohérence (le serveur est la source de vérité) est violé.",
+      "whenState": "serverAuthority < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-separation",
+      "title": "Séparer les préoccupations du bord web",
+      "context": "Le contrôleur calcule les règles métier, interroge la base et génère le HTML. Tout changement d'affichage risque de casser une règle.",
+      "event": "Comment répartir les responsabilités ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["separation-of-concerns", "presentation-pattern"],
+      "choices": [
+        {
+          "id": "thin-controller",
+          "label": "Un contrôleur mince qui coordonne : il délègue les règles au modèle/au métier, et ne s'occupe que de traduire requête et réponse pour la vue",
+          "competencyScores": { "separation-of-concerns": 35, "presentation-pattern": 15 },
+          "effects": [
+            { "variable": "tangle", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "MVC organise le bord web, pas toute l'application : le contrôleur coordonne, le modèle porte les règles, la vue affiche. Chaque préoccupation évolue seule."
+        },
+        {
+          "id": "controller-plus-service",
+          "label": "Garder les règles dans le contrôleur mais en extraire l'accès base dans une classe à part",
+          "competencyScores": { "separation-of-concerns": 12, "presentation-pattern": 5 },
+          "effects": [
+            { "variable": "tangle", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Sortir l'accès base aide un peu, mais tant que les règles métier vivent dans le contrôleur, présentation et métier restent couplés au bord web."
+        },
+        {
+          "id": "fat-controller",
+          "label": "Laisser le contrôleur tout faire, c'est plus rapide à écrire pour cet écran",
+          "competencyScores": { "separation-of-concerns": 0, "presentation-pattern": 0 },
+          "effects": [
+            { "variable": "tangle", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le contrôleur obèse mêle métier, données et rendu : chaque changement d'affichage menace les règles, et rien n'est testable isolément."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-state-flow" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-state-flow",
+      "title": "Dompter l'état du front riche",
+      "context": "Le composant front mute son état depuis des callbacks éparpillés : l'ordre des mises à jour décide du résultat, et les bugs d'affichage sont imprévisibles.",
+      "event": "Comment organiser l'état côté client ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["state-ownership", "presentation-pattern"],
+      "choices": [
+        {
+          "id": "unidirectional-flow",
+          "label": "Un flux unidirectionnel : vue, action, reducer, store ; l'état ne change que par des actions explicites, dans un seul sens",
+          "competencyScores": { "state-ownership": 30, "presentation-pattern": 15 },
+          "effects": [
+            { "variable": "tangle", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le flux à sens unique supprime le spaghetti d'état : une seule source de vérité locale, des transitions traçables, un affichage déterministe."
+        },
+        {
+          "id": "two-way-binding",
+          "label": "Garder du two-way binding partout, chaque champ synchronisant librement plusieurs morceaux d'état",
+          "competencyScores": { "state-ownership": 10 },
+          "effects": [
+            { "variable": "tangle", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le two-way binding généralisé recrée les flux qui partent dans tous les sens : difficile de savoir qui a changé quoi, et quand."
+        },
+        {
+          "id": "mutate-everywhere",
+          "label": "Continuer à muter l'état depuis n'importe quel callback, c'est souple",
+          "competencyScores": { "state-ownership": 0, "presentation-pattern": 0 },
+          "effects": [
+            { "variable": "tangle", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Des mutations dispersées rendent le résultat dépendant de l'ordre exact des événements : bugs d'affichage non reproductibles garantis."
+        }
+      ],
+      "transitions": [
+        { "whenState": "tangle >= 3", "nextNodeId": "truth-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "truth-incident",
+      "title": "Incident : le navigateur décide des règles",
+      "context": "Des règles de validation et de calcul de prix ont été recopiées dans le front et divergent du serveur. Un utilisateur contourne une règle en manipulant l'état local.",
+      "event": "Comment rétablir la source de vérité ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["state-ownership", "separation-of-concerns"],
+      "choices": [
+        {
+          "id": "server-is-truth",
+          "label": "Faire du serveur la source de vérité : les règles et l'état validé vivent côté serveur, le front n'est qu'une vue qui propose et reflète",
+          "competencyScores": { "state-ownership": 30, "separation-of-concerns": 5 },
+          "effects": [
+            { "variable": "tangle", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le serveur fait foi : le métier reste au centre, le front affiche et soumet. Impossible de contourner une règle en bricolant l'état du navigateur."
+        },
+        {
+          "id": "trust-client",
+          "label": "Laisser le front valider et décider pour la réactivité, et ne vérifier côté serveur que de temps en temps",
+          "competencyScores": { "state-ownership": 0, "separation-of-concerns": 0 },
+          "effects": [
+            { "variable": "serverAuthority", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Confier la vérité au client laisse les règles contournables et divergentes : le serveur ne fait plus foi, la cohérence et la sécurité sont compromises (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "serverAuthority < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le contrôleur ne fait que coordonner, le modèle porte les règles, la vue affiche ; le front gère son état par un flux unidirectionnel et le serveur reste la source de vérité.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "La logique et la vérité de l'état ont migré dans le navigateur : les règles sont contournables et divergent du serveur. La séparation des préoccupations n'a pas protégé le métier.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

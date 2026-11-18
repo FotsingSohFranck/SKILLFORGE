@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-dry-yagni-kiss",
+  "nodeSlug": "dry-yagni-kiss",
+  "title": "Doser la simplicité sans sur-concevoir",
+  "objective": "Livrer une fonctionnalité d'export en factorisant la vraie connaissance dupliquée, sans inventer d'abstraction prématurée ni de généricité dont personne n'a besoin.",
+  "briefing": "Ton équipe doit livrer un export de commandes. Un développeur veut d'emblée un framework d'export générique, configurable, prêt pour dix formats hypothétiques ; un autre copie-colle le même bloc de validation dans trois endroits. Le délai est court et une seule chose est sûre : le besoin d'aujourd'hui. Ta mission : trouver le juste milieu entre DRY, YAGNI et KISS.",
+  "competencies": ["dry-principle", "yagni-restraint", "kiss-simplicity"],
+  "competencyWeights": { "dry-principle": 35, "yagni-restraint": 35, "kiss-simplicity": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-abstraction-level",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "premature-framework-locked",
+      "description": "Une abstraction prématurée et fausse a été imposée partout : le code est verrouillé sur des besoins imaginaires et plus coûteux à défaire qu'une simple duplication.",
+      "whenState": "maintainability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-abstraction-level",
+      "title": "Quel niveau d'abstraction viser ?",
+      "context": "Le besoin réel : exporter les commandes en CSV. Rien d'autre n'est demandé ni prévu au backlog à court terme.",
+      "event": "Comment attaquer la fonctionnalité ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["yagni-restraint", "kiss-simplicity"],
+      "choices": [
+        {
+          "id": "simplest-that-works",
+          "label": "Écrire la solution la plus simple qui résout le besoin CSV d'aujourd'hui, lisible et facile à faire évoluer plus tard",
+          "competencyScores": { "yagni-restraint": 30, "kiss-simplicity": 20 },
+          "effects": [
+            { "variable": "overbuild", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "YAGNI et KISS convergent : on résout le problème avéré, simplement. On garde la liberté d'abstraire quand un vrai second cas apparaîtra."
+        },
+        {
+          "id": "small-seam",
+          "label": "Faire simple pour le CSV mais isoler l'écriture derrière une petite fonction, au cas où un autre format viendrait",
+          "competencyScores": { "yagni-restraint": 15, "kiss-simplicity": 10 },
+          "effects": [
+            { "variable": "overbuild", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une couture légère reste acceptable, mais commence déjà à anticiper un besoin non avéré : à surveiller pour ne pas glisser vers la sur-ingénierie."
+        },
+        {
+          "id": "generic-framework",
+          "label": "Construire tout de suite un moteur d'export générique configurable, prêt pour dix formats futurs",
+          "competencyScores": { "yagni-restraint": 0, "kiss-simplicity": 0 },
+          "effects": [
+            { "variable": "overbuild", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Généraliser pour des besoins imaginaires viole YAGNI et KISS : complexité immédiate, risque d'abstraction fausse, et délai mis en danger."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-dedup" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-dedup",
+      "title": "Traiter la vraie duplication",
+      "context": "Le même bloc de validation des commandes est copié dans trois endroits. Ailleurs, deux fonctions se ressemblent par hasard mais répondent à des besoins qui évolueront séparément.",
+      "event": "Que factoriser, et que laisser dupliqué ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["dry-principle", "yagni-restraint"],
+      "choices": [
+        {
+          "id": "dry-real-knowledge",
+          "label": "Factoriser la validation (une seule connaissance métier) en un endroit, et laisser les deux fonctions qui ne se ressemblent que par coïncidence séparées",
+          "competencyScores": { "dry-principle": 35, "yagni-restraint": 10 },
+          "effects": [
+            { "variable": "overbuild", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "DRY parle de connaissance, pas de texte : on unifie la vraie règle unique et on évite la fausse abstraction (AHA) sur la ressemblance accidentelle."
+        },
+        {
+          "id": "dedup-everything",
+          "label": "Fusionner tout ce qui se ressemble, y compris les deux fonctions coïncidentes, sous une abstraction commune paramétrée",
+          "competencyScores": { "dry-principle": 10 },
+          "effects": [
+            { "variable": "overbuild", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Unifier une ressemblance accidentelle crée un couplage trompeur : quand les deux besoins divergeront, l'abstraction imposée coûtera plus que la duplication."
+        },
+        {
+          "id": "copy-paste-all",
+          "label": "Tout laisser copié-collé, y compris la validation, « on verra plus tard »",
+          "competencyScores": { "dry-principle": 0, "yagni-restraint": 0 },
+          "effects": [
+            { "variable": "overbuild", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Dupliquer une vraie connaissance métier garantit des corrections oubliées à un endroit sur trois : la règle divergera et des bugs apparaîtront."
+        }
+      ],
+      "transitions": [
+        { "whenState": "overbuild >= 3", "nextNodeId": "overengineering-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "overengineering-incident",
+      "title": "Incident : le framework maison freine l'équipe",
+      "context": "L'abstraction générique imposée trop tôt s'avère fausse : le seul format réel ne rentre pas dans le moule, et chaque changement exige de combattre la configuration.",
+      "event": "Comment sortir de la sur-ingénierie ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["kiss-simplicity", "yagni-restraint"],
+      "choices": [
+        {
+          "id": "inline-and-simplify",
+          "label": "Démonter l'abstraction prématurée, revenir à la solution simple qui marche, et ne ré-abstraire que lorsqu'un vrai second cas l'exigera",
+          "competencyScores": { "kiss-simplicity": 30, "yagni-restraint": 5 },
+          "effects": [
+            { "variable": "overbuild", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Préférer un peu de duplication à une mauvaise abstraction (AHA) : on restaure la simplicité et on laisse la vraie structure émerger du besoin réel."
+        },
+        {
+          "id": "add-more-config",
+          "label": "Garder le framework et ajouter encore des options de configuration pour couvrir le cas qui coince",
+          "competencyScores": { "kiss-simplicity": 0, "yagni-restraint": 0 },
+          "effects": [
+            { "variable": "maintainability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Empiler de la configuration sur une abstraction fausse aggrave la complexité accidentelle : le code se verrouille sur des besoins imaginaires (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "maintainability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'export CSV est livré simplement et à temps, la seule vraie connaissance dupliquée est factorisée, et aucune abstraction n'a été inventée pour des besoins qui n'existent pas.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un framework générique imposé trop tôt verrouille le code sur des besoins imaginaires, plus coûteux à défaire qu'une simple duplication. La simplicité a été sacrifiée à une fausse anticipation.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

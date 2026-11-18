@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "software-design-paradigmes",
+  "nodeSlug": "programming-paradigms",
+  "title": "Choisir la bonne discipline pour un moteur de calcul",
+  "objective": "Concevoir un moteur de tarification en choisissant le paradigme qui contraint le mieux l'état et le flot de contrôle, plutôt qu'en empilant mutations globales et sauts imprévisibles.",
+  "briefing": "Tu dois concevoir le cœur de calcul d'un moteur de tarification : des règles pures qui, à partir d'un devis, produisent un prix. L'équipe hésite entre tout mettre dans un gros flot impératif plein de variables globales et adopter une approche plus disciplinée. Les erreurs de prix coûtent cher et doivent être reproductibles. Ta mission : choisir la discipline qui rend ce moteur prévisible et sûr.",
+  "competencies": ["paradigm-selection", "state-discipline", "control-flow-discipline"],
+  "competencyWeights": { "paradigm-selection": 35, "state-discipline": 35, "control-flow-discipline": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-paradigm",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "shared-mutable-core",
+      "description": "Le cœur de calcul repose sur un état global mutable partagé entre threads : un même devis peut produire deux prix différents, l'invariant de déterminisme est violé.",
+      "whenState": "determinism < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-paradigm",
+      "title": "Quelle discipline pour le cœur de calcul ?",
+      "context": "Le moteur transforme un devis en prix via une suite de règles. On veut pouvoir rejouer un calcul à l'identique et le paralléliser.",
+      "event": "Quel paradigme adopter pour le cœur ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["paradigm-selection", "state-discipline"],
+      "choices": [
+        {
+          "id": "functional-core",
+          "label": "Un cœur fonctionnel : des fonctions pures sans effet de bord, l'état traversé en paramètre, aucune variable globale mutable",
+          "competencyScores": { "paradigm-selection": 35, "state-discipline": 20 },
+          "effects": [
+            { "variable": "entropy", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La discipline fonctionnelle supprime l'état partagé : chaque calcul est déterministe, rejouable et parallélisable sans risque. C'est ce que ce problème réclame."
+        },
+        {
+          "id": "oop-encapsulated",
+          "label": "Un cœur orienté objet où chaque règle encapsule son état interne derrière des méthodes, sans variable globale",
+          "competencyScores": { "paradigm-selection": 20, "state-discipline": 15 },
+          "effects": [
+            { "variable": "entropy", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "L'encapsulation discipline l'indirection et vaut mieux que le global, mais l'état mutable interne rend le rejeu et la parallélisation moins évidents que le pur."
+        },
+        {
+          "id": "imperative-globals",
+          "label": "Un gros flot impératif avec des variables globales partagées que chaque règle lit et modifie au passage",
+          "competencyScores": { "paradigm-selection": 0, "state-discipline": 0 },
+          "effects": [
+            { "variable": "entropy", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "L'état global mutable est exactement ce qu'un paradigme discipliné cherche à interdire : résultats non reproductibles et concurrence impossible à maîtriser."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-control-flow" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-control-flow",
+      "title": "Dompter le flot de contrôle",
+      "context": "L'enchaînement des règles comporte des cas particuliers. Une première version utilisait des goto simulés et des drapeaux pour sauter d'une étape à l'autre.",
+      "event": "Comment structurer l'enchaînement des règles ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["control-flow-discipline", "state-discipline"],
+      "choices": [
+        {
+          "id": "structured-pipeline",
+          "label": "Composer les règles en un pipeline structuré de petites fonctions, chaque étape prenant un état et renvoyant le suivant, sans saut arbitraire",
+          "competencyScores": { "control-flow-discipline": 30, "state-discipline": 15 },
+          "effects": [
+            { "variable": "entropy", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "La programmation structurée impose un flot lisible page après page : la composition rend l'enchaînement traçable et testable étape par étape."
+        },
+        {
+          "id": "flags-and-jumps",
+          "label": "Garder des drapeaux booléens et des branchements qui sautent en arrière selon l'état, c'est plus souple",
+          "competencyScores": { "control-flow-discipline": 10 },
+          "effects": [
+            { "variable": "entropy", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Les sauts pilotés par drapeaux recréent le labyrinthe que la programmation structurée a justement banni : flot imprévisible, bugs difficiles à situer."
+        },
+        {
+          "id": "mutate-in-branches",
+          "label": "Laisser chaque branche modifier l'état global au passage pour éviter de repasser les données",
+          "competencyScores": { "control-flow-discipline": 0, "state-discipline": 0 },
+          "effects": [
+            { "variable": "entropy", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On combine saut arbitraire et mutation globale : le résultat dépend du chemin exact pris, impossible à reproduire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "entropy >= 3", "nextNodeId": "nondeterminism-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "nondeterminism-incident",
+      "title": "Incident : deux prix pour le même devis",
+      "context": "En production multi-thread, le même devis renvoie parfois deux prix différents. La cause : un état partagé muté pendant le calcul.",
+      "event": "Comment rétablir le déterminisme ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["state-discipline", "paradigm-selection"],
+      "choices": [
+        {
+          "id": "immutable-isolate",
+          "label": "Rendre l'état traversé immuable, supprimer tout partage mutable entre threads et isoler le calcul comme une fonction pure",
+          "competencyScores": { "state-discipline": 30, "paradigm-selection": 5 },
+          "effects": [
+            { "variable": "entropy", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Sans état mutable partagé, deux threads ne peuvent plus se marcher dessus : le calcul redevient déterministe et rejouable."
+        },
+        {
+          "id": "add-locks-everywhere",
+          "label": "Garder l'état global mutable mais l'entourer de verrous un peu partout pour sérialiser les accès",
+          "competencyScores": { "state-discipline": 0, "paradigm-selection": 0 },
+          "effects": [
+            { "variable": "determinism", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Les verrous masquent le symptôme sans traiter la cause : l'état partagé mutable demeure, le non-déterminisme et les deadlocks guettent (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "determinism < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le cœur de tarification est un pipeline de fonctions pures sur un état immuable : chaque calcul est déterministe, rejouable et parallélisable sans surprise.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le moteur tourne mais repose encore sur un état mutable partagé : un même devis peut donner deux prix. La discipline attendue n'est pas au rendez-vous.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
