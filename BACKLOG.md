@@ -1794,15 +1794,16 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
     Décision à acter : où stocker `introConcept` (au `ScenarioDefinition`, non notant) — à confirmer
     avant 93a.
 
-- 🚧 **SF-94 — Épic : un Final Challenge (exercice de fin de nœud) + intro pour TOUS les nœuds**
+- ✅ **SF-94 — Épic : un Final Challenge (exercice de fin de nœud) + intro pour TOUS les nœuds** (311/311 ; décision gating en attente)
   - **But** : couvrir chaque nœud de chaque parcours (~311) par un scénario de décisions scoré,
     précédé de son intro (briefing). Généré par agents parallèles, ancré dans le contenu du nœud.
   - ✅ **SF-94a — Infra d'ingestion** : Final Challenges câblés dans le pipeline de contenu
     (`content/<parcours>/final-challenge/<node>.json`, `nodeSlug` résolu → UUID, import via
     `/api/v1/final-challenges/scenarios/import`, validation miroir du backend). GABARIT +
     exemple de référence (`backend/transactions-acid`) prouvés de bout en bout.
-  - 🔄 **SF-94b — Génération par parcours** : suivi détaillé dans `content/challenge/PROGRESSION-FC.md`.
-    Boucle : author (agents) → `validate.mjs` → `ingest.mjs` → commit par parcours.
+  - ✅ **SF-94b — Génération par parcours** — **TERMINÉ** : **311 Final Challenges** générés
+    (agents parallèles), un par nœud des **17 parcours**, validés (`validate.mjs` 17/17) et ingérés
+    (`:8090`). Disponibilité vérifiée via l'API. Détail : `content/challenge/PROGRESSION-FC.md`.
   - **Décision en attente** : gating `requires_challenge` (défi bloquant la complétion) vs défi
     disponible non bloquant. Choix courant : **disponible, non bloquant** (zéro régression).
 

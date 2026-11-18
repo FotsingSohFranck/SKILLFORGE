@@ -1,5 +1,8 @@
 # Progression — Final Challenges par nœud (SF-94)
 
+> ✅ **TERMINÉ — 311 Final Challenges sur 17 parcours** (un par nœud). Tous validés
+> (`validate.mjs` : 17/17 parcours valides) et ingérés (`:8090`). Disponibilité vérifiée via l'API.
+
 > Objectif : **un Final Challenge (exercice de fin de nœud) par nœud, pour tous les parcours**.
 > Infra & gabarit : voir `GABARIT.md`. Boucle : author (agents) → `validate.mjs` → `ingest.mjs`
 > (`--api http://localhost:8090`) → commit par parcours.

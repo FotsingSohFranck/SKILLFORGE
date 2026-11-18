@@ -33,6 +33,9 @@ export function listParcours(contentRoot, only) {
   return readdirSync(contentRoot)
     .map((name) => join(contentRoot, name))
     .filter((p) => statSync(p).isDirectory())
+    // Un parcours a forcément un roadmap.json : on ignore les dossiers utilitaires
+    // (p. ex. content/challenge : GABARIT, schéma de référence, pivot d'exemple).
+    .filter((p) => existsSync(join(p, 'roadmap.json')))
     .filter((p) => !only || basename(p) === only)
 }
 
