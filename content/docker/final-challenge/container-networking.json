@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "docker-reseau-conteneurs",
+  "nodeSlug": "container-networking",
+  "title": "Connecter les conteneurs sans ouvrir de brèche",
+  "objective": "Faire communiquer une API et sa base de façon robuste et sûre : connexion par nom via le DNS Docker, segmentation réseau, et publication de ports sans exposer la base ni contourner le pare-feu.",
+  "briefing": "Tu es ingénieur chargé d'un stack API + base de données. L'API code en dur l'IP de la base et casse à chaque recréation, la base est publiée avec -p 5432:5432, et l'équipe pense être protégée par son pare-feu UFW. On te demande de fiabiliser la communication et de refermer l'exposition de la base.",
+  "competencies": ["reseau-et-dns", "segmentation-isolation", "publication-ports"],
+  "competencyWeights": { "reseau-et-dns": 34, "segmentation-isolation": 33, "publication-ports": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "connect-by-name",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "base-exposee-internet",
+      "description": "La base de données reste joignable depuis l'extérieur : la publication de port a percé le pare-feu via le NAT, exposant directement les données à Internet.",
+      "whenState": "expositionBase < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "connect-by-name",
+      "title": "L'API casse à chaque recréation de la base",
+      "context": "L'API se connecte à la base par une IP codée en dur. Dès que la base est recréée, elle reçoit une nouvelle IP et l'API ne la trouve plus.",
+      "event": "Comment rends-tu la connexion robuste ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["reseau-et-dns"],
+      "choices": [
+        {
+          "id": "dns-by-service-name",
+          "label": "Mettre API et base sur un réseau Docker personnalisé et connecter l'API par le nom du service (ex. db), résolu par le DNS interne vers l'IP courante",
+          "competencyScores": { "reseau-et-dns": 34 },
+          "effects": [
+            { "variable": "fragiliteRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Sur un réseau personnalisé, Docker fournit un DNS interne : le nom db reste stable alors que l'IP change à chaque recréation. On ne code jamais une IP de conteneur en dur."
+        },
+        {
+          "id": "static-ip",
+          "label": "Attribuer une IP statique fixe à la base pour que l'API la retrouve toujours",
+          "competencyScores": { "reseau-et-dns": 14 },
+          "effects": [
+            { "variable": "fragiliteRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Fonctionne mais rigidifie le réseau et va à contre-courant du modèle Docker : la résolution par nom est plus simple, portable et robuste."
+        },
+        {
+          "id": "hardcode-ip",
+          "label": "Relever l'IP actuelle de la base et la recoder en dur dans l'API",
+          "competencyScores": { "reseau-et-dns": 0 },
+          "effects": [
+            { "variable": "fragiliteRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "C'est exactement la cause du bug : l'IP change à la prochaine recréation et l'API recassera. Les IP de conteneurs sont dynamiques."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "segment-and-publish" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "segment-and-publish",
+      "title": "La base est publiée sur l'hôte",
+      "context": "La base tourne avec -p 5432:5432 alors que seule l'API a besoin de lui parler. L'équipe croit son UFW suffisant.",
+      "event": "Comment exposes-tu le stack correctement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["segmentation-isolation", "publication-ports"],
+      "choices": [
+        {
+          "id": "private-net-publish-api",
+          "label": "Ne pas publier la base : la laisser sur un réseau interne où seule l'API l'atteint, et ne publier que le port de l'API (segmentation public/privé)",
+          "competencyScores": { "segmentation-isolation": 28, "publication-ports": 28 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'API parle à la base par le réseau interne, sans port publié ; on ne publie que le point d'entrée. La base reste injoignable de l'extérieur : bonne segmentation."
+        },
+        {
+          "id": "publish-loopback",
+          "label": "Garder la publication de la base mais la restreindre au loopback (-p 127.0.0.1:5432:5432)",
+          "competencyScores": { "segmentation-isolation": 15, "publication-ports": 18 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Mieux que publier sur toutes les interfaces (plus accessible d'Internet), mais inutile : l'API n'a pas besoin de passer par l'hôte, un réseau interne est plus propre et plus sûr."
+        },
+        {
+          "id": "publish-all-trust-ufw",
+          "label": "Laisser -p 5432:5432 : UFW bloque tout sauf les ports autorisés, donc la base est protégée",
+          "competencyScores": { "segmentation-isolation": 0, "publication-ports": 0 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Piège classique : Docker insère ses règles dans la chaîne NAT, traitée avant INPUT où agit UFW. La publication perce le pare-feu et expose la base à Internet à l'insu de l'équipe."
+        }
+      ],
+      "transitions": [
+        { "whenState": "exposureRisk >= 3", "nextNodeId": "exposed-db-incident" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "exposed-db-incident",
+      "title": "Incident : la base est accessible depuis Internet",
+      "context": "Des tentatives de connexion externes arrivent directement sur le port 5432 de la base. La publication a contourné UFW via le NAT.",
+      "event": "Comment refermes-tu l'exposition ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["publication-ports", "segmentation-isolation"],
+      "choices": [
+        {
+          "id": "unpublish-and-dockeruser",
+          "label": "Retirer la publication de la base (la laisser sur le réseau interne), et si un filtrage hôte est requis, le poser dans la chaîne DOCKER-USER que Docker respecte",
+          "competencyScores": { "publication-ports": 25, "segmentation-isolation": 20 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Ne pas publier ce qui doit rester interne supprime la brèche à la racine ; au besoin, DOCKER-USER est la seule chaîne où les filtres sont appliqués avant les règles de Docker."
+        },
+        {
+          "id": "add-ufw-rule",
+          "label": "Ajouter une règle UFW pour bloquer le port 5432, ça devrait suffire",
+          "competencyScores": { "publication-ports": 0, "segmentation-isolation": 0 },
+          "effects": [
+            { "variable": "expositionBase", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "UFW agit dans INPUT, que le trafic vers le conteneur ne traverse pas : la règle est contournée par le NAT et la base reste exposée (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "expositionBase < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "L'API joint la base par son nom via le DNS Docker, la base reste sur un réseau interne sans port publié, et seul le point d'entrée est exposé : robuste et cloisonné.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "La base reste publiée et joignable depuis Internet : la règle UFW ajoutée est contournée par le NAT de Docker, les données sont exposées.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

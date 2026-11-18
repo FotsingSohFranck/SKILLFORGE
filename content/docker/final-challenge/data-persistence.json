@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "docker-persistance-donnees",
+  "nodeSlug": "data-persistence",
+  "title": "Faire survivre les données aux conteneurs",
+  "objective": "Garantir la persistance des données d'une base conteneurisée : choisir volume plutôt que couche éphémère, distinguer volume nommé et bind mount, et savoir sauvegarder et restaurer.",
+  "briefing": "Tu es ingénieur chargé d'une base conteneurisée. Après un simple docker rm, toutes les données ont disparu. L'équipe ne sait pas distinguer volumes et bind mounts, aucune sauvegarde n'existe, et un développeur bute sur des « permission denied » sur ses fichiers montés. On te demande de rendre les données durables et récupérables.",
+  "competencies": ["persistance-donnees", "volumes-vs-bind", "backup-restore"],
+  "competencyWeights": { "persistance-donnees": 34, "volumes-vs-bind": 33, "backup-restore": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "where-data-lives",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "aucune-sauvegarde-recuperable",
+      "description": "Les données persistent peut-être, mais aucune sauvegarde testée n'existe : à la première corruption ou suppression du volume, la perte est définitive.",
+      "whenState": "recuperabilite < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "where-data-lives",
+      "title": "Un docker rm a tout effacé",
+      "context": "La base écrivait dans la couche d'écriture du conteneur. Un docker rm l'a recréé et toutes les données ont disparu.",
+      "event": "Où doivent vivre les données de la base ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["persistance-donnees"],
+      "choices": [
+        {
+          "id": "named-volume",
+          "label": "Stocker les données dans un volume nommé géré par Docker, indépendant du conteneur et qui survit à sa suppression",
+          "competencyScores": { "persistance-donnees": 34 },
+          "effects": [
+            { "variable": "perteRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La couche d'écriture d'un conteneur est éphémère : supprimer le conteneur l'efface. Un volume nommé vit en dehors du cycle de vie du conteneur et conserve les données."
+        },
+        {
+          "id": "commit-image",
+          "label": "Faire un docker commit régulier du conteneur en image pour « sauvegarder » l'état",
+          "competencyScores": { "persistance-donnees": 12 },
+          "effects": [
+            { "variable": "perteRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "commit fige un instantané lourd et non prévu pour des données vivantes : ce n'est pas un mécanisme de persistance, juste un contournement fragile."
+        },
+        {
+          "id": "no-restart",
+          "label": "Ne jamais supprimer le conteneur : tant qu'il vit, les données restent",
+          "competencyScores": { "persistance-donnees": 0 },
+          "effects": [
+            { "variable": "perteRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Illusoire : un conteneur est jetable par nature (crash, mise à jour, reboot). Compter dessus pour la durabilité garantit une perte tôt ou tard."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "volume-vs-bind" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "volume-vs-bind",
+      "title": "Volume nommé ou bind mount ?",
+      "context": "En prod il faut des données gérées et portables ; en dev un développeur veut éditer du code vu en direct dans le conteneur, mais se heurte à des permission denied sur un bind mount.",
+      "event": "Comment choisis-tu et règles-tu les permissions ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["volumes-vs-bind", "persistance-donnees"],
+      "choices": [
+        {
+          "id": "volume-prod-bind-dev",
+          "label": "Volume nommé pour les données de prod (géré, portable), bind mount pour le code en dev, et aligner l'utilisateur/les permissions entre hôte et conteneur",
+          "competencyScores": { "volumes-vs-bind": 28, "persistance-donnees": 28 },
+          "effects": [
+            { "variable": "confusionRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Chaque mécanisme à sa place : volume nommé pour des données gérées, bind mount pour le dev. Les permission denied viennent d'un décalage d'uid/permissions entre les deux côtés, qu'on aligne."
+        },
+        {
+          "id": "bind-everywhere",
+          "label": "Utiliser des bind mounts partout, y compris pour les données de prod",
+          "competencyScores": { "volumes-vs-bind": 12, "persistance-donnees": 15 },
+          "effects": [
+            { "variable": "confusionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un bind mount lie les données à un chemin précis de l'hôte : moins portable, dépendant de l'arborescence et des permissions de la machine. Les volumes nommés sont préférables en prod."
+        },
+        {
+          "id": "chmod-777-mount",
+          "label": "Régler les permission denied avec un chmod 777 sur les dossiers montés",
+          "competencyScores": { "volumes-vs-bind": 0, "persistance-donnees": 0 },
+          "effects": [
+            { "variable": "confusionRisk", "op": "INCREASE", "value": 2 }
+          ],
+          "rationale": "Ouvre tous les droits sur des données au lieu de corriger le mapping d'utilisateur : faille de sécurité et cause réelle (uid non aligné) non traitée."
+        }
+      ],
+      "transitions": [
+        { "whenState": "confusionRisk >= 2", "nextNodeId": "no-backup-incident" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "no-backup-incident",
+      "title": "Incident : un volume corrompu, pas de sauvegarde",
+      "context": "Les données vivent désormais dans un volume, mais celui-ci s'est corrompu et aucune sauvegarde testée n'existe.",
+      "event": "Comment rends-tu les données récupérables ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["backup-restore", "persistance-donnees"],
+      "choices": [
+        {
+          "id": "backup-and-test-restore",
+          "label": "Mettre en place des sauvegardes régulières du volume (dump/archive) et surtout tester la restauration, puis documenter la procédure",
+          "competencyScores": { "backup-restore": 25, "persistance-donnees": 20 },
+          "effects": [
+            { "variable": "perteRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Une sauvegarde n'a de valeur que si la restauration est prouvée : des dumps réguliers testés permettent de repartir après corruption ou suppression du volume."
+        },
+        {
+          "id": "assume-volume-safe",
+          "label": "Considérer qu'un volume est fiable par nature et se passer de sauvegarde",
+          "competencyScores": { "backup-restore": 0, "persistance-donnees": 0 },
+          "effects": [
+            { "variable": "recuperabilite", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un volume persiste mais n'est pas à l'abri d'une corruption, d'une erreur humaine ou d'une suppression : sans sauvegarde testée, la perte devient définitive (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "recuperabilite < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Les données vivent dans un volume nommé qui survit aux conteneurs, volumes et bind mounts sont utilisés à bon escient, et des sauvegardes restaurables protègent la base.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Les données persistent dans un volume, mais sans aucune sauvegarde testée : la première corruption ou suppression les perd définitivement.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

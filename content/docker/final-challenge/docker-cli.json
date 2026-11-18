@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "docker-cli-maitrise",
+  "nodeSlug": "docker-cli",
+  "title": "Piloter Docker en ligne de commande, proprement",
+  "objective": "Exploiter la CLI Docker avec méthode : inspection ciblée par format et filtres, nettoyage sans casse, et automatisation sûre plutôt que commandes destructrices à l'aveugle.",
+  "briefing": "Tu es ingénieur d'astreinte. Le disque de l'hôte de prod est presque plein à cause d'images, conteneurs arrêtés et volumes accumulés. Un collègue propose un docker system prune -a --volumes « pour nettoyer un grand coup ». On te demande de récupérer de l'espace et d'extraire des informations précises, sans détruire de données en service.",
+  "competencies": ["nettoyage-hygiene", "automatisation-format", "structure-cli"],
+  "competencyWeights": { "nettoyage-hygiene": 34, "automatisation-format": 33, "structure-cli": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "reclaim-space",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "volume-de-prod-detruit",
+      "description": "Un prune agressif a supprimé un volume contenant des données de production encore utilisées : la perte est irréversible.",
+      "whenState": "donneesProd < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "reclaim-space",
+      "title": "Le disque de prod est presque plein",
+      "context": "Images obsolètes, conteneurs arrêtés et volumes traînent sur l'hôte. Un collègue veut lancer docker system prune -a --volumes sans regarder.",
+      "event": "Comment récupères-tu de l'espace en sécurité ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["nettoyage-hygiene"],
+      "choices": [
+        {
+          "id": "scoped-prune",
+          "label": "Faire le point avec docker system df, puis nettoyer de façon ciblée (images dangling, conteneurs arrêtés identifiés) en laissant les volumes de côté tant qu'ils ne sont pas confirmés inutilisés",
+          "competencyScores": { "nettoyage-hygiene": 34 },
+          "effects": [
+            { "variable": "casseRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On mesure d'abord (system df), puis on nettoie ce qui est sûrement jetable. On ne touche pas aux volumes à l'aveugle, car ils portent souvent des données vivantes."
+        },
+        {
+          "id": "prune-images-only",
+          "label": "Lancer docker image prune -a pour supprimer toutes les images non utilisées",
+          "competencyScores": { "nettoyage-hygiene": 16 },
+          "effects": [
+            { "variable": "casseRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Récupère de l'espace mais -a supprime aussi des images qu'aucun conteneur n'utilise à l'instant T alors qu'elles servent au redéploiement : à cibler davantage."
+        },
+        {
+          "id": "prune-all-volumes",
+          "label": "Lancer docker system prune -a --volumes comme proposé, pour tout nettoyer d'un coup",
+          "competencyScores": { "nettoyage-hygiene": 0 },
+          "effects": [
+            { "variable": "casseRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "prune --volumes est puissant et dangereux : il peut effacer des volumes portant des données de production. Jamais à l'aveugle sur un hôte de prod."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "inspect-and-automate" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "inspect-and-automate",
+      "title": "Extraire une info précise et automatiser",
+      "context": "Il faut lister les conteneurs d'un service avec leur IP et leur état de santé, puis automatiser une alerte. La CLI est organisée en docker <objet> <action>.",
+      "event": "Comment récupères-tu l'information et l'automatises-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["automatisation-format", "structure-cli"],
+      "choices": [
+        {
+          "id": "format-and-filter",
+          "label": "Utiliser docker ps avec --filter et docker inspect avec --format (templates) pour extraire exactement les champs voulus, et scripter à partir de cette sortie stable",
+          "competencyScores": { "automatisation-format": 28, "structure-cli": 28 },
+          "effects": [
+            { "variable": "fragiliteRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "--format et --filter donnent une sortie machine ciblée et stable (objet + action), idéale pour l'automatisation, sans dépendre de l'affichage humain."
+        },
+        {
+          "id": "grep-awk",
+          "label": "Parser la sortie texte par défaut de docker ps avec grep et awk sur les colonnes",
+          "competencyScores": { "automatisation-format": 12, "structure-cli": 14 },
+          "effects": [
+            { "variable": "fragiliteRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Fragile : l'affichage humain peut changer d'ordre ou de largeur de colonne et casser le script. --format expose les champs de façon fiable."
+        },
+        {
+          "id": "manual-read",
+          "label": "Lire les informations à l'œil dans la sortie et les recopier à la main dans l'alerte",
+          "competencyScores": { "automatisation-format": 0, "structure-cli": 0 },
+          "effects": [
+            { "variable": "fragiliteRisk", "op": "INCREASE", "value": 2 }
+          ],
+          "rationale": "Non automatisable et source d'erreurs : on ignore les capacités d'extraction de la CLI qui rendent justement le traitement reproductible."
+        }
+      ],
+      "transitions": [
+        { "whenState": "casseRisk >= 3", "nextNodeId": "prune-incident" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "prune-incident",
+      "title": "Incident : un prune a emporté un volume vivant",
+      "context": "Un nettoyage trop large a supprimé un volume encore utilisé par un service de production. Il faut limiter les dégâts et éviter que ça se reproduise.",
+      "event": "Comment réagis-tu ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["nettoyage-hygiene", "structure-cli"],
+      "choices": [
+        {
+          "id": "restore-and-guardrails",
+          "label": "Restaurer depuis la dernière sauvegarde du volume, puis instaurer des garde-fous (labels de conservation, nettoyage ciblé par filtres, jamais de prune --volumes automatique en prod)",
+          "competencyScores": { "nettoyage-hygiene": 25, "structure-cli": 20 },
+          "effects": [
+            { "variable": "casseRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On rétablit les données via la sauvegarde et on empêche la récidive par des filtres et conventions : le nettoyage redevient précis et non destructeur."
+        },
+        {
+          "id": "keep-blind-prune",
+          "label": "Continuer les prune larges à chaque alerte disque, c'est efficace",
+          "competencyScores": { "nettoyage-hygiene": 0, "structure-cli": 0 },
+          "effects": [
+            { "variable": "donneesProd", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On reproduit la cause : le prochain prune aveugle détruira d'autres données de production encore utilisées (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "donneesProd < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "L'espace a été récupéré par un nettoyage ciblé sans toucher aux volumes vivants, et l'information est extraite et automatisée via --format et --filter de façon fiable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Des nettoyages agressifs restent la norme : un volume de production a été détruit et rien n'empêche que cela recommence.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

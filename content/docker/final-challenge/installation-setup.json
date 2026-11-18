@@ -1,0 +1,157 @@
+{
+  "scenarioKey": "docker-installation-configuration",
+  "nodeSlug": "installation-setup",
+  "title": "Installer et configurer sans se tirer une balle dans le pied",
+  "objective": "Mettre en place un environnement Docker sain : comprendre le modèle client/daemon, maîtriser le risque du groupe docker, limiter les logs et gérer plusieurs daemons et les rate limits de registre.",
+  "briefing": "Tu es ingénieur chargé de préparer les postes et un serveur de build. Un disque s'est rempli à cause de logs de conteneurs non bornés, les développeurs se heurtent à des rate limits au pull d'images, et quelqu'un propose d'ajouter tout le monde au groupe docker « pour éviter sudo ». On te demande de configurer proprement l'ensemble, sans ouvrir de trou de sécurité.",
+  "competencies": ["securite-daemon", "contexts-registres", "desktop-vs-engine"],
+  "competencyWeights": { "securite-daemon": 34, "contexts-registres": 33, "desktop-vs-engine": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "docker-group-request",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "root-implicite-generalise",
+      "description": "Un accès root implicite à l'hôte a été distribué à tout le monde via le groupe docker, sans contrôle : n'importe qui peut compromettre la machine.",
+      "whenState": "surfaceRoot < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "docker-group-request",
+      "title": "« Ajoutons tout le monde au groupe docker »",
+      "context": "Fatigués de taper sudo, des développeurs veulent que l'équipe entière rejoigne le groupe docker sur un serveur partagé.",
+      "event": "Comment réponds-tu à cette demande ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["securite-daemon"],
+      "choices": [
+        {
+          "id": "explain-and-rootless",
+          "label": "Expliquer que le groupe docker équivaut à root sur l'hôte (le daemon tourne en root et un conteneur peut monter le système de fichiers de l'hôte), et déployer plutôt Docker rootless pour les postes dev",
+          "competencyScores": { "securite-daemon": 34 },
+          "effects": [
+            { "variable": "surfaceRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Appartenir au groupe docker permet de lancer un conteneur qui monte / de l'hôte en écriture : c'est un root implicite. Le mode rootless supprime ce privilège sans sacrifier le confort."
+        },
+        {
+          "id": "add-but-audit",
+          "label": "Ajouter les développeurs au groupe docker mais activer l'audit des commandes pour garder une trace",
+          "competencyScores": { "securite-daemon": 15 },
+          "effects": [
+            { "variable": "surfaceRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'audit constate les abus après coup mais ne retire pas le privilège root implicite : la porte reste grande ouverte."
+        },
+        {
+          "id": "add-everyone",
+          "label": "Ajouter tout le monde au groupe docker, c'est juste une commodité",
+          "competencyScores": { "securite-daemon": 0 },
+          "effects": [
+            { "variable": "surfaceRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On distribue un root implicite sur un serveur partagé : n'importe quel compte compromis devient une compromission de l'hôte entier."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "fix-logs-and-pulls" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "fix-logs-and-pulls",
+      "title": "Disque plein et rate limits au pull",
+      "context": "Un disque a été saturé par des logs de conteneurs non bornés, et les builds échouent par intermittence sur des limites de débit au pull d'images publiques.",
+      "event": "Comment règles-tu ces deux problèmes d'exploitation ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["contexts-registres", "desktop-vs-engine"],
+      "choices": [
+        {
+          "id": "log-rotation-and-mirror",
+          "label": "Configurer la rotation des logs dans daemon.json (max-size/max-file) et mettre en place un miroir de registre (pull-through cache) pour absorber les rate limits",
+          "competencyScores": { "contexts-registres": 28, "desktop-vs-engine": 28 },
+          "effects": [
+            { "variable": "exploitRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La rotation borne l'espace disque pris par les logs, et un miroir met en cache les images publiques : moins de pulls sortants, donc fini les blocages par rate limit."
+        },
+        {
+          "id": "clear-logs-cron",
+          "label": "Vider les fichiers de logs avec une tâche planifiée et réessayer les pulls en boucle jusqu'à ce que ça passe",
+          "competencyScores": { "contexts-registres": 12, "desktop-vs-engine": 12 },
+          "effects": [
+            { "variable": "exploitRisk", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Bricolage qui masque les symptômes : les logs regonflent entre deux purges et les retries agressifs aggravent le rate limit au lieu de le contourner."
+        },
+        {
+          "id": "ignore-config",
+          "label": "Ne rien configurer : agrandir le disque et retenter les builds plus tard",
+          "competencyScores": { "contexts-registres": 0, "desktop-vs-engine": 0 },
+          "effects": [
+            { "variable": "exploitRisk", "op": "INCREASE", "value": 3 },
+            { "variable": "surfaceRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "On ignore les deux vrais leviers (daemon.json et miroir) ; le disque se re-remplira et les rate limits continueront de casser les builds."
+        }
+      ],
+      "transitions": [
+        { "whenState": "surfaceRisk >= 3", "nextNodeId": "root-access-incident" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "root-access-incident",
+      "title": "Incident : un compte dev compromis sur le serveur",
+      "context": "Un poste de développeur membre du groupe docker a été compromis. Via le daemon, l'attaquant peut monter le système de fichiers de l'hôte.",
+      "event": "Comment refermes-tu durablement cette surface ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["securite-daemon", "contexts-registres"],
+      "choices": [
+        {
+          "id": "rootless-and-contexts",
+          "label": "Retirer le groupe docker, passer les postes en rootless, et piloter le daemon partagé via docker context avec accès restreint plutôt qu'un socket root local pour tous",
+          "competencyScores": { "securite-daemon": 25, "contexts-registres": 20 },
+          "effects": [
+            { "variable": "surfaceRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On supprime le root implicite (rootless) et on cadre l'accès aux daemons distants par contexte : la compromission d'un poste ne donne plus les clés de l'hôte."
+        },
+        {
+          "id": "keep-group",
+          "label": "Garder le groupe docker pour tous : changer d'organisation serait trop pénible",
+          "competencyScores": { "securite-daemon": 0, "contexts-registres": 0 },
+          "effects": [
+            { "variable": "surfaceRoot", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On laisse un root implicite généralisé après une compromission avérée : la prochaine intrusion emportera l'hôte entier (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "surfaceRoot < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Les postes tournent en rootless (plus de root implicite), les logs sont bornés par daemon.json, un miroir absorbe les rate limits, et les daemons distants sont pilotés par contexte.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le groupe docker a été distribué largement : un accès root implicite à l'hôte reste ouvert à tous, prêt à transformer la moindre intrusion en compromission totale.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

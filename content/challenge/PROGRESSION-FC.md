@@ -8,13 +8,13 @@
 | Parcours | Nœuds | Statut | Notes |
 |---|---:|:--:|---|
 | backend | 26 | 🔄 | `transactions-acid` fait (exemple de référence) ; 25 restants |
-| docker | 16 | 🔄 | vague 1 |
+| docker | 16 | ✅ | 16 défis, ingéré + commité |
 | kubernetes | 20 | 🔄 | vague 1 |
-| terraform | 19 | 🔄 | vague 1 |
-| java-17-21 | 26 | ⬜ | |
-| rust | 20 | ⬜ | |
-| software-design | 22 | ⬜ | |
-| software-architect | 23 | ⬜ | |
+| terraform | 19 | ✅ | 19 défis, ingéré + commité |
+| java-17-21 | 26 | 🔄 | vague 2 |
+| rust | 20 | 🔄 | vague 2 |
+| software-design | 22 | 🔄 | vague 2 |
+| software-architect | 23 | 🔄 | vague 2 |
 | api-security | 18 | ⬜ | |
 | backend-performance | 18 | ⬜ | |
 | aws | 18 | ⬜ | |

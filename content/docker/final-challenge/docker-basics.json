@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "docker-bases-cycle-de-vie",
+  "nodeSlug": "docker-basics",
+  "title": "Premiers conteneurs : run, cycle de vie, diagnostic",
+  "objective": "Lancer, exposer et diagnostiquer un conteneur en maîtrisant le cycle de vie, la publication de ports et la lecture des codes de sortie, sans recourir à des bricolages non durables.",
+  "briefing": "Tu es développeur et tu mets en route un petit service web conteneurisé. Le conteneur « tourne » mais reste injoignable depuis le navigateur, puis il se met à redémarrer en boucle avec un code de sortie. On te demande de le rendre accessible et de diagnostiquer proprement la panne, sans modifier le conteneur à la main.",
+  "competencies": ["publication-ports", "diagnostic-conteneur", "cycle-de-vie"],
+  "competencyWeights": { "publication-ports": 34, "diagnostic-conteneur": 33, "cycle-de-vie": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "unreachable-container",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "correctif-non-durable",
+      "description": "Le correctif n'existe que dans un conteneur modifié à la main : il disparaît à la prochaine recréation et la panne revient, sans trace reproductible.",
+      "whenState": "durabiliteCorrectif < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "unreachable-container",
+      "title": "Le conteneur tourne mais reste injoignable",
+      "context": "docker ps montre le service en état Running, mais http://localhost ne répond pas. L'application écoute bien sur le port 8080 dans le conteneur.",
+      "event": "Comment rends-tu le service accessible depuis l'hôte ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["publication-ports"],
+      "choices": [
+        {
+          "id": "publish-port",
+          "label": "Publier le port avec -p 8080:8080 au docker run : un conteneur n'est pas accessible depuis l'hôte tant qu'aucun port n'est publié",
+          "competencyScores": { "publication-ports": 34 },
+          "effects": [
+            { "variable": "accesRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Par défaut, le conteneur vit sur son réseau privé : il faut publier un port (-p hôte:conteneur) pour créer le pont vers l'hôte. Running ne veut pas dire exposé."
+        },
+        {
+          "id": "expose-dockerfile",
+          "label": "Ajouter EXPOSE 8080 dans le Dockerfile et reconstruire l'image",
+          "competencyScores": { "publication-ports": 12 },
+          "effects": [
+            { "variable": "accesRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "EXPOSE est purement documentaire : il n'ouvre aucun port. Le service restera injoignable tant qu'on ne publie pas réellement avec -p."
+        },
+        {
+          "id": "disable-firewall",
+          "label": "Désactiver le pare-feu de l'hôte, c'est sûrement lui qui bloque",
+          "competencyScores": { "publication-ports": 0 },
+          "effects": [
+            { "variable": "accesRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On ouvre tout l'hôte sans traiter la cause : aucune règle ne route le trafic vers le conteneur faute de port publié. Risque de sécurité pour rien."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "crash-loop-diagnosis" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "crash-loop-diagnosis",
+      "title": "Le conteneur redémarre en boucle",
+      "context": "Une fois exposé, le conteneur passe son temps à démarrer puis s'arrêter. docker ps -a montre un code de sortie non nul.",
+      "event": "Comment diagnostiques-tu la cause ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["diagnostic-conteneur", "cycle-de-vie"],
+      "choices": [
+        {
+          "id": "logs-and-exit-code",
+          "label": "Lire docker logs et le code de sortie, puis ouvrir un shell de debug (docker exec sur une instance qui tient, ou un conteneur jetable) pour inspecter la config",
+          "competencyScores": { "diagnostic-conteneur": 28, "cycle-de-vie": 28 },
+          "effects": [
+            { "variable": "diagRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Les logs du PID 1 et le code de sortie disent pourquoi le conteneur meurt (config manquante, port occupé, exception) ; on remonte à la cause au lieu de deviner."
+        },
+        {
+          "id": "always-restart",
+          "label": "Mettre --restart always pour que Docker le relance jusqu'à ce que ça finisse par marcher",
+          "competencyScores": { "diagnostic-conteneur": 10, "cycle-de-vie": 12 },
+          "effects": [
+            { "variable": "diagRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La politique de redémarrage ne corrige pas un bug déterministe : le conteneur rebootera en boucle sans fin tant que la cause (dans les logs) n'est pas traitée."
+        },
+        {
+          "id": "exec-hotfix",
+          "label": "Entrer dans le conteneur (docker exec) et corriger les fichiers à la main pour qu'il tienne",
+          "competencyScores": { "diagnostic-conteneur": 0, "cycle-de-vie": 0 },
+          "effects": [
+            { "variable": "diagRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "docker exec n'est pas une modification durable : le correctif saute à la recréation, et on n'a toujours pas compris la cause. Anti-pattern."
+        }
+      ],
+      "transitions": [
+        { "whenState": "diagRisk >= 3", "nextNodeId": "hotfix-incident" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "hotfix-incident",
+      "title": "Incident : le correctif à chaud a disparu",
+      "context": "Le conteneur a été recréé et le patch manuel s'est évaporé : la panne est de retour et rien n'est reproductible.",
+      "event": "Comment stabiliser durablement ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["cycle-de-vie", "diagnostic-conteneur"],
+      "choices": [
+        {
+          "id": "fix-in-image",
+          "label": "Reporter la correction dans le Dockerfile ou la config d'exécution (variables d'env), reconstruire l'image et redéployer un conteneur propre",
+          "competencyScores": { "cycle-de-vie": 25, "diagnostic-conteneur": 20 },
+          "effects": [
+            { "variable": "diagRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le correctif vit dans l'image versionnée : il survit à toute recréation et respecte le cycle de vie created → running → stopped → removed sans bricolage."
+        },
+        {
+          "id": "keep-exec-hotfix",
+          "label": "Refaire le docker exec à la main après chaque recréation, c'est plus rapide",
+          "competencyScores": { "cycle-de-vie": 0, "diagnostic-conteneur": 0 },
+          "effects": [
+            { "variable": "durabiliteCorrectif", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Le correctif reste non durable et non tracé : il saute à chaque redémarrage et la panne revient en boucle (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "durabiliteCorrectif < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Le service est publié et joignable, la panne a été diagnostiquée par les logs et le code de sortie, et le correctif vit dans l'image versionnée, reproductible à la recréation.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le seul correctif existe dans un conteneur bricolé à la main : il disparaît à chaque recréation et la panne resurgit, sans rien de reproductible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
