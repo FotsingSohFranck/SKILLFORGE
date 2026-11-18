@@ -102,7 +102,7 @@ async function ingestParcours(opts, dir, token, state) {
   if (errs.length) {
     throw new Error(`validation échouée (${errs.length}) :\n    ${errs.join('\n    ')}`)
   }
-  const { roadmap, contents, quizzes, challenges, exams, practicals } = loadParcoursDocs(dir)
+  const { roadmap, contents, quizzes, challenges, finalChallenges, exams, practicals } = loadParcoursDocs(dir)
   const base = opts.api
 
   const step = async (key, payload, fn) => {
@@ -185,6 +185,19 @@ async function ingestParcours(opts, dir, token, state) {
     }
     await step(`challenge:${basename(file)}`, body, () =>
       api(base, 'POST', '/api/v1/challenges/import', { token, body }),
+    )
+  }
+
+  // 5bis. Final Challenges (exercices de fin de nœud, SF-92/93). Le pivot est authoré avec
+  // `nodeSlug` ; on le résout en UUID puis on importe (chaque import crée une version immuable ;
+  // la plus récente publiée fait foi). Rend le Final Challenge disponible sur le nœud.
+  for (const { file, data } of finalChallenges ?? []) {
+    const nodeId = nodeIdBySlug.get(data.nodeSlug)
+    if (!nodeId) throw new Error(`final challenge ${basename(file)} : nœud « ${data.nodeSlug} » absent du graphe`)
+    const { nodeSlug, ...rest } = data
+    const body = { ...rest, nodeId }
+    await step(`final-challenge:${data.nodeSlug}`, body, () =>
+      api(base, 'POST', '/api/v1/final-challenges/scenarios/import', { token, body }),
     )
   }
 
