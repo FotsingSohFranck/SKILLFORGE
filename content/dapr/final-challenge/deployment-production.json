@@ -1,0 +1,158 @@
+{
+  "scenarioKey": "dapr-production",
+  "nodeSlug": "deployment-production",
+  "title": "Dapr prêt pour la production",
+  "objective": "Rendre un déploiement Dapr prêt pour la production : control plane hautement disponible, ressources de sidecar dimensionnées, et mises à jour maîtrisées sans interruption.",
+  "briefing": "Tu prépares la mise en production d'une plateforme Dapr. Le control plane tourne en instance unique, les sidecars n'ont aucune limite de ressources, et une mise à jour de Dapr est prévue sans plan. Un incident de certificats a déjà coupé des appels. Ton rôle : durcir le déploiement pour la prod. Contraintes : haute disponibilité, ressources maîtrisées, mises à jour sans coupure, pas de SPOF.",
+  "competencies": ["control-plane-ha", "sidecar-resourcing", "safe-upgrades"],
+  "competencyWeights": { "control-plane-ha": 34, "sidecar-resourcing": 33, "safe-upgrades": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "ha-control-plane",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "controlplane-spof-outage",
+      "description": "Le control plane en point unique de défaillance est tombé (Sentry), les certificats n'ont pas pu être renouvelés et le mTLS a cassé : l'ensemble des communications sécurisées est à l'arrêt.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ha-control-plane",
+      "title": "Rendre le control plane hautement disponible",
+      "context": "Les services du control plane (Sentry, Placement, Operator, Injector) tournent chacun en une seule réplique.",
+      "event": "Comment fiabiliser le control plane pour la prod ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["control-plane-ha", "safe-upgrades"],
+      "choices": [
+        {
+          "id": "ha-mode",
+          "label": "Déployer le control plane en mode HA (plusieurs répliques par service, Placement en quorum) réparti sur plusieurs nœuds, pour supprimer les points uniques de défaillance",
+          "competencyScores": { "control-plane-ha": 34, "safe-upgrades": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le mode HA réplique chaque composant du control plane : la perte d'un nœud ne coupe ni l'émission de certificats ni le placement des acteurs."
+        },
+        {
+          "id": "single-bigger",
+          "label": "Garder une seule réplique par composant mais lui donner beaucoup plus de CPU et de mémoire",
+          "competencyScores": { "control-plane-ha": 12, "safe-upgrades": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Médiocre : plus de ressources ne protège pas d'une panne de nœud ou de pod ; le point unique de défaillance demeure."
+        },
+        {
+          "id": "ignore-ha",
+          "label": "Laisser le control plane en instance unique, il n'est pas sur le chemin critique des requêtes",
+          "competencyScores": { "control-plane-ha": 0, "safe-upgrades": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le control plane gère certificats et placement : sa panne casse le mTLS et les acteurs. C'est bien critique."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "size-and-upgrade" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "size-and-upgrade",
+      "title": "Dimensionner les sidecars et planifier les upgrades",
+      "context": "Les sidecars n'ont ni requests ni limits, et la montée de version de Dapr est imminente.",
+      "event": "Comment régler ressources et mises à jour ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["sidecar-resourcing", "safe-upgrades"],
+      "choices": [
+        {
+          "id": "resources-and-rolling",
+          "label": "Fixer requests/limits réalistes sur les sidecars (daprd), et faire les montées de version control plane puis data plane de façon progressive, en rolling, avec vérification à chaque étape",
+          "competencyScores": { "sidecar-resourcing": 33, "safe-upgrades": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Des ressources bornées évitent l'éviction et la contention ; une mise à jour progressive control plane puis sidecars préserve la continuité."
+        },
+        {
+          "id": "no-limits",
+          "label": "Laisser les sidecars sans limites de ressources pour ne jamais les brider",
+          "competencyScores": { "sidecar-resourcing": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Partiel : sans limits, un sidecar peut consommer tout le nœud et provoquer des évictions en cascade."
+        },
+        {
+          "id": "upgrade-all-at-once",
+          "label": "Mettre à jour tout Dapr d'un coup, control plane et tous les sidecars simultanément, en pleine charge",
+          "competencyScores": { "sidecar-resourcing": 0, "safe-upgrades": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un upgrade simultané et non progressif risque une incompatibilité de versions et une coupure généralisée."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "outage-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "outage-incident",
+      "title": "Incident : le mTLS cassé en pleine nuit",
+      "context": "Sentry, en instance unique, est tombé avec son nœud. Les certificats n'ont pas été renouvelés et les appels mTLS entre sidecars échouent partout.",
+      "event": "Comment rétablir et éviter la récidive ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["control-plane-ha", "safe-upgrades"],
+      "choices": [
+        {
+          "id": "ha-and-spread",
+          "label": "Rétablir Sentry, passer le control plane en HA réparti sur plusieurs nœuds avec anti-affinité, et surveiller l'expiration des certificats",
+          "competencyScores": { "control-plane-ha": 34, "safe-upgrades": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le control plane répliqué et réparti survit à la perte d'un nœud ; le suivi des certificats prévient les expirations silencieuses."
+        },
+        {
+          "id": "restart-and-hope",
+          "label": "Redémarrer Sentry en instance unique et espérer que le nœud ne retombera pas",
+          "competencyScores": { "control-plane-ha": 0, "safe-upgrades": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On garde un point unique de défaillance : à la prochaine panne de nœud, le mTLS retombe et toutes les communications sécurisées s'arrêtent (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le control plane est en HA réparti sur plusieurs nœuds, les sidecars ont des ressources bornées, et les montées de version se font en rolling vérifié : plus de point unique de défaillance ni de coupure d'upgrade.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le control plane est resté en point unique de défaillance : sa panne a cassé le renouvellement des certificats et le mTLS, arrêtant les communications sécurisées de toute la plateforme.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

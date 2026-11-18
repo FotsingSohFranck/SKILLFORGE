@@ -1,0 +1,158 @@
+{
+  "scenarioKey": "dapr-state",
+  "nodeSlug": "state-management",
+  "title": "Un état cohérent sous concurrence",
+  "objective": "Stocker l'état d'un panier de façon portable et cohérente : concurrence optimiste par ETags, bon niveau de consistance et transactions, sans perdre d'écriture ni corrompre l'état.",
+  "briefing": "Tu gères l'état d'un panier via le state management de Dapr. En soldes, plusieurs requêtes modifient le même panier en même temps et des articles disparaissent : des écritures s'écrasent. Ton rôle : rendre les mises à jour sûres sous concurrence et garantir la cohérence, sans te coupler à un store précis. Contraintes : store pluggable, forte concurrence, pas de perte d'écriture.",
+  "competencies": ["optimistic-concurrency", "consistency-model", "state-transactions"],
+  "competencyWeights": { "optimistic-concurrency": 34, "consistency-model": 33, "state-transactions": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-concurrency",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "lost-update",
+      "description": "Des écritures concurrentes se sont écrasées sans détection : l'état du panier ne reflète plus les opérations réelles, données perdues et incohérentes.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-concurrency",
+      "title": "Protéger les mises à jour concurrentes",
+      "context": "Le code lit le panier, ajoute un article, puis réécrit l'objet entier. Deux requêtes lisent la même version avant que l'une n'écrive.",
+      "event": "Comment empêcher une écriture d'en écraser une autre ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["optimistic-concurrency", "consistency-model"],
+      "choices": [
+        {
+          "id": "etag-first-write-wins",
+          "label": "Lire l'ETag renvoyé avec la valeur et le renvoyer à l'écriture (first-write-wins) : Dapr rejette l'écriture si l'ETag a changé, et on relit puis réessaie",
+          "competencyScores": { "optimistic-concurrency": 34, "consistency-model": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La concurrence optimiste par ETag détecte le conflit : la seconde écriture échoue au lieu d'écraser, on relit l'état à jour et on rejoue."
+        },
+        {
+          "id": "last-write-wins",
+          "label": "Écrire sans ETag en last-write-wins, la dernière requête l'emporte, c'est plus simple",
+          "competencyScores": { "optimistic-concurrency": 12, "consistency-model": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Médiocre : sans ETag, la dernière écriture écrase silencieusement les autres ; les articles ajoutés entre-temps disparaissent."
+        },
+        {
+          "id": "read-modify-no-guard",
+          "label": "Garder le lire-modifier-écrire tel quel, les collisions sont trop rares pour s'en soucier",
+          "competencyScores": { "optimistic-concurrency": 0, "consistency-model": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "C'est exactement la cause du bug : sous charge, les lectures périmées mènent à des pertes d'écriture systématiques."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "atomic-multiwrite" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "atomic-multiwrite",
+      "title": "Écrire plusieurs clés de façon atomique",
+      "context": "Valider une commande doit mettre à jour le panier et créer un enregistrement de commande ensemble. Si l'un passe et pas l'autre, l'état devient incohérent.",
+      "event": "Comment garantir l'atomicité et la bonne consistance ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["state-transactions", "consistency-model"],
+      "choices": [
+        {
+          "id": "state-transaction-strong",
+          "label": "Utiliser l'API transactionnelle du state (/v1.0/state/<store>/transaction) pour grouper les écritures, avec consistance forte sur un store qui la supporte",
+          "competencyScores": { "state-transactions": 33, "consistency-model": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La transaction d'état applique les opérations tout-ou-rien ; la consistance forte garantit une relecture à jour. L'invariant tient."
+        },
+        {
+          "id": "two-separate-writes",
+          "label": "Faire deux écritures séparées à la suite et espérer qu'elles réussissent toutes les deux",
+          "competencyScores": { "state-transactions": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Partiel : sans transaction, une panne entre les deux écritures laisse un panier validé sans commande, ou l'inverse."
+        },
+        {
+          "id": "eventual-for-money",
+          "label": "Tout écrire séparément en consistance éventuelle, c'est plus rapide et on rattrapera plus tard",
+          "competencyScores": { "state-transactions": 0, "consistency-model": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Éventuel et non atomique sur une validation de commande ouvre une fenêtre d'incohérence durable entre panier et commande."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "lostupdate-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "lostupdate-incident",
+      "title": "Incident : des articles disparus",
+      "context": "Des clients signalent des articles ajoutés puis disparus de leur panier. Les logs montrent des écritures concurrentes sans ETag qui se sont écrasées.",
+      "event": "Comment réparer et empêcher la récidive ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["optimistic-concurrency", "state-transactions"],
+      "choices": [
+        {
+          "id": "enforce-etag-retry",
+          "label": "Imposer l'ETag sur toutes les écritures de panier, rejouer sur conflit, et reconstruire les paniers corrompus à partir du journal d'événements",
+          "competencyScores": { "optimistic-concurrency": 34, "state-transactions": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'ETag obligatoire élimine les pertes d'écriture ; la reconstruction par rejeu répare les états déjà abîmés."
+        },
+        {
+          "id": "ignore-rare",
+          "label": "Considérer que c'est rare et demander aux clients de réajouter leurs articles",
+          "competencyScores": { "optimistic-concurrency": 0, "state-transactions": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On laisse des écritures s'écraser sans détection : l'état ne reflète plus les opérations réelles, données perdues (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les écritures de panier sont protégées par ETag avec rejeu, les mises à jour multi-clés passent par une transaction en consistance forte : plus aucune perte d'écriture, l'état reste cohérent et portable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des écritures concurrentes continuent de s'écraser sans ETag : des articles disparaissent et l'état du panier ne correspond plus à la réalité.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

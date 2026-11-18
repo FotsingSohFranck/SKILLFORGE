@@ -1,0 +1,158 @@
+{
+  "scenarioKey": "dapr-observability",
+  "nodeSlug": "observability",
+  "title": "Voir ce que fait le système",
+  "objective": "Rendre une application Dapr observable : traces distribuées via OpenTelemetry, métriques Prometheus et logs, en propageant correctement le contexte de trace de bout en bout.",
+  "briefing": "Une requête traverse cinq services et devient parfois très lente, sans qu'on sache où. Les traces s'arrêtent à chaque saut car le contexte n'est pas propagé, et personne ne regarde les métriques. Ton rôle : exploiter l'observabilité automatique du sidecar et garantir la continuité des traces. Contraintes : traçage bout-en-bout, échantillonnage maîtrisé, pas de donnée sensible dans les traces.",
+  "competencies": ["distributed-tracing", "metrics-collection", "trace-context-propagation"],
+  "competencyWeights": { "distributed-tracing": 33, "metrics-collection": 33, "trace-context-propagation": 34 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "enable-tracing",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "sensitive-data-in-traces",
+      "description": "Des données sensibles (secrets, données personnelles) ont été inscrites en clair dans les traces exportées vers un backend partagé : fuite via la télémétrie.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "enable-tracing",
+      "title": "Activer le traçage distribué",
+      "context": "Les sidecars peuvent générer et exporter des traces. Il faut décider comment instrumenter la chaîne.",
+      "event": "Comment obtenir des traces de bout en bout ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["distributed-tracing", "metrics-collection"],
+      "choices": [
+        {
+          "id": "sidecar-otel-export",
+          "label": "Activer le tracing dans la Configuration Dapr et exporter via OpenTelemetry/Zipkin, et exposer les métriques du sidecar à Prometheus avec un échantillonnage raisonnable",
+          "competencyScores": { "distributed-tracing": 33, "metrics-collection": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le sidecar génère traces et métriques sans instrumenter le code métier ; l'export OTel et Prometheus donne la vue bout-en-bout et les tendances."
+        },
+        {
+          "id": "logs-only",
+          "label": "Se contenter des logs applicatifs et les corréler à la main après coup",
+          "competencyScores": { "distributed-tracing": 12, "metrics-collection": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Médiocre : corréler des logs sans trace ni span rend la recherche du goulot lente et peu fiable sur une chaîne de cinq services."
+        },
+        {
+          "id": "sample-everything-always",
+          "label": "Échantillonner 100% des traces en permanence, y compris sous forte charge",
+          "competencyScores": { "distributed-tracing": 0, "metrics-collection": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Tracer tout sans mesure sature le backend de télémétrie et peut dégrader les performances qu'on cherche à observer."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "propagate-context" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "propagate-context",
+      "title": "Propager le contexte de trace",
+      "context": "Les traces se coupent à chaque service : le contexte W3C Trace Context n'est pas transmis quand le code appelle en dehors du sidecar.",
+      "event": "Comment garantir la continuité des traces ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["trace-context-propagation", "distributed-tracing"],
+      "choices": [
+        {
+          "id": "propagate-traceparent",
+          "label": "Faire transiter tous les appels par l'invocation Dapr et propager les en-têtes traceparent/tracestate quand le code appelle lui-même, pour que les spans se chaînent",
+          "competencyScores": { "trace-context-propagation": 34, "distributed-tracing": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Dapr propage le W3C Trace Context automatiquement entre sidecars ; relayer traceparent sur les appels directs recolle les traces coupées."
+        },
+        {
+          "id": "new-trace-per-service",
+          "label": "Laisser chaque service démarrer une nouvelle trace indépendante",
+          "competencyScores": { "trace-context-propagation": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Partiel : des traces déconnectées empêchent de suivre une requête bout-en-bout et de localiser le saut lent."
+        },
+        {
+          "id": "drop-headers",
+          "label": "Laisser le code supprimer les en-têtes de corrélation pour alléger les requêtes",
+          "competencyScores": { "trace-context-propagation": 0, "distributed-tracing": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Supprimer traceparent casse la continuité : chaque saut devient un trou noir, l'observabilité s'effondre."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "telemetry-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "telemetry-incident",
+      "title": "Incident : des données sensibles dans les traces",
+      "context": "Pour déboguer, quelqu'un a ajouté le corps complet des requêtes (dont des jetons et des données personnelles) dans les attributs de span, exportés vers un backend partagé.",
+      "event": "Comment corriger l'observabilité sans fuite ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["distributed-tracing", "trace-context-propagation"],
+      "choices": [
+        {
+          "id": "redact-and-keep-tracing",
+          "label": "Retirer les champs sensibles des spans, ne tracer que des métadonnées non sensibles, et conserver la propagation du contexte pour garder la vue bout-en-bout",
+          "competencyScores": { "distributed-tracing": 34, "trace-context-propagation": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On garde l'observabilité utile sans exposer de secrets : spans nettoyés, contexte propagé, traces complètes mais sûres."
+        },
+        {
+          "id": "keep-full-payloads",
+          "label": "Garder les corps complets dans les traces, c'est trop pratique pour le debug",
+          "competencyScores": { "distributed-tracing": 0, "trace-context-propagation": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Des secrets et données personnelles partent en clair dans un backend de télémétrie partagé : fuite via l'observabilité (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le sidecar exporte traces OTel et métriques Prometheus, le contexte de trace est propagé de bout en bout, et aucune donnée sensible ne figure dans les spans : le goulot se localise d'un coup d'œil.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des corps de requêtes avec secrets et données personnelles ont été inscrits dans les traces d'un backend partagé : l'observabilité est devenue un canal de fuite.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

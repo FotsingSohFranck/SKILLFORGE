@@ -1,0 +1,158 @@
+{
+  "scenarioKey": "dapr-configuration-api",
+  "nodeSlug": "configuration-api",
+  "title": "Configuration dynamique sans redéploiement",
+  "objective": "Lire et s'abonner à la configuration applicative via l'API de configuration de Dapr, pour propager feature flags et réglages à chaud sans redémarrer les services ni figer les valeurs.",
+  "briefing": "Tu gères des feature flags et des réglages d'un service que le métier veut ajuster en direct. Aujourd'hui chaque changement impose un redéploiement, et une valeur mise en cache au démarrage ne bouge plus. Ton rôle : exploiter l'API de configuration de Dapr pour lire et surtout s'abonner aux changements. Contraintes : propagation à chaud, pas de confusion avec les secrets, cohérence des réglages.",
+  "competencies": ["configuration-read", "config-subscription", "config-vs-secret"],
+  "competencyWeights": { "configuration-read": 33, "config-subscription": 34, "config-vs-secret": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "read-config",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "secret-in-config",
+      "description": "Des secrets ont été placés dans le configuration store applicatif (diffusé largement) au lieu du secret store : secret exposé à tous les abonnés.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "read-config",
+      "title": "Lire la configuration",
+      "context": "Le service a besoin de feature flags et de réglages ajustables. Il faut décider comment il les obtient.",
+      "event": "Comment le service récupère-t-il sa configuration ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["configuration-read", "config-vs-secret"],
+      "choices": [
+        {
+          "id": "config-api-read",
+          "label": "Lire les clés via l'API de configuration de Dapr (/v1.0-alpha1/configuration/<store>) depuis un configuration store dédié, en gardant les secrets dans le secret store",
+          "competencyScores": { "configuration-read": 33, "config-vs-secret": 34 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'API de configuration sert les réglages non sensibles de façon portable ; les secrets restent dans le secret store. Chaque donnée à sa place."
+        },
+        {
+          "id": "config-in-code",
+          "label": "Coder les valeurs dans un fichier embarqué et lire ce fichier au démarrage",
+          "competencyScores": { "configuration-read": 12, "config-vs-secret": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Médiocre : une config figée dans l'image impose un redéploiement à chaque changement, ce qu'on cherche à éviter."
+        },
+        {
+          "id": "secrets-as-config",
+          "label": "Mettre aussi les mots de passe et clés dans le configuration store pour tout centraliser au même endroit",
+          "competencyScores": { "configuration-read": 0, "config-vs-secret": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le configuration store n'est pas fait pour les secrets : on expose des données sensibles à large diffusion."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "subscribe-config" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "subscribe-config",
+      "title": "Propager les changements à chaud",
+      "context": "Le métier change un feature flag en production. Le service l'a lu une fois au démarrage et ne voit pas la nouvelle valeur.",
+      "event": "Comment refléter les changements sans redéployer ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["config-subscription", "configuration-read"],
+      "choices": [
+        {
+          "id": "subscribe-updates",
+          "label": "S'abonner aux changements via l'API de subscription : Dapr pousse les mises à jour au service, qui applique la nouvelle valeur à chaud",
+          "competencyScores": { "config-subscription": 34, "configuration-read": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La subscription fait le dynamisme : Dapr notifie le service à chaque changement, la valeur se propage sans redémarrage."
+        },
+        {
+          "id": "poll-periodically",
+          "label": "Relire la configuration en boucle toutes les quelques minutes",
+          "competencyScores": { "config-subscription": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Partiel : le polling ajoute de la latence et de la charge, et laisse une fenêtre où la valeur est périmée."
+        },
+        {
+          "id": "cache-forever",
+          "label": "Garder la valeur lue au démarrage en cache définitif pour la performance",
+          "competencyScores": { "config-subscription": 0, "configuration-read": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une valeur figée au démarrage ne reflète jamais les changements : le feature flag reste bloqué, objectif manqué."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "config-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "config-incident",
+      "title": "Incident : un secret diffusé à tous",
+      "context": "Pour aller vite, une clé d'API a été ajoutée au configuration store et poussée à tous les abonnés. Elle apparaît désormais dans plusieurs services.",
+      "event": "Comment corriger le traitement de la configuration ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["config-vs-secret", "config-subscription"],
+      "choices": [
+        {
+          "id": "move-to-secretstore",
+          "label": "Révoquer et faire tourner la clé, la déplacer dans le secret store, et ne garder dans le configuration store que des réglages non sensibles diffusables",
+          "competencyScores": { "config-vs-secret": 34, "config-subscription": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La séparation config/secret est rétablie : les secrets passent par le secret store, la configuration ne porte que du non sensible."
+        },
+        {
+          "id": "keep-secret-in-config",
+          "label": "Laisser la clé dans le configuration store puisque la diffusion fonctionne bien",
+          "competencyScores": { "config-vs-secret": 0, "config-subscription": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un secret reste dans un store diffusé largement à tous les abonnés : secret exposé (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le service lit sa configuration via l'API dédiée et s'abonne aux changements pour les appliquer à chaud, tandis que les secrets restent dans le secret store : réglages dynamiques, rien de sensible diffusé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des secrets ont été placés dans le configuration store diffusé à tous les abonnés : un secret est exposé largement, et les réglages restaient mal maîtrisés.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

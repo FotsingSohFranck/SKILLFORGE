@@ -1,0 +1,158 @@
+{
+  "scenarioKey": "dapr-pubsub",
+  "nodeSlug": "pubsub-messaging",
+  "title": "Des messages livrés sans doublon fatal",
+  "objective": "Découpler les services par pub/sub avec des abonnements fiables, en tenant compte de la livraison au moins une fois : traiter les messages de façon idempotente et router correctement les échecs.",
+  "briefing": "Tu découples le service commandes de l'expédition par pub/sub. En production, des colis partent en double : le broker livre au moins une fois et le consommateur n'est pas idempotent. Par ailleurs, des messages en échec repartent en boucle. Ton rôle : fiabiliser l'abonnement et le traitement. Contraintes : broker pluggable, CloudEvents, livraison at-least-once, pas d'effet de bord dupliqué.",
+  "competencies": ["pubsub-decoupling", "delivery-guarantees", "idempotent-consumption"],
+  "competencyWeights": { "pubsub-decoupling": 33, "delivery-guarantees": 34, "idempotent-consumption": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "wire-subscription",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "duplicate-side-effect",
+      "description": "Un message livré en double a déclenché deux fois un effet de bord non idempotent (double expédition, double débit) : conséquence irréversible côté métier.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "wire-subscription",
+      "title": "Câbler publication et abonnement",
+      "context": "commandes publie sur le topic commande-validee, expedition doit le consommer. Il faut choisir comment publier et s'abonner.",
+      "event": "Comment relier les deux services par messages ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["pubsub-decoupling", "delivery-guarantees"],
+      "choices": [
+        {
+          "id": "publish-and-subscribe",
+          "label": "Publier via /v1.0/publish/<pubsub>/commande-validee et déclarer un abonnement (déclaratif ou programmatique) côté expedition, en messages CloudEvents via le composant pub/sub",
+          "competencyScores": { "pubsub-decoupling": 33, "delivery-guarantees": 34 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'émetteur ne connaît pas les consommateurs : il publie un topic, Dapr enveloppe en CloudEvents et route vers les abonnés. Découplage total."
+        },
+        {
+          "id": "direct-invoke-instead",
+          "label": "Faire appeler expedition directement par commandes en invocation de service plutôt qu'en pub/sub",
+          "competencyScores": { "pubsub-decoupling": 12, "delivery-guarantees": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Médiocre : l'invocation recouple l'émetteur au consommateur et perd le découplage temporel et la diffusion à plusieurs abonnés."
+        },
+        {
+          "id": "shared-db-polling",
+          "label": "Faire écrire commandes dans une table et expedition la scruter en boucle",
+          "competencyScores": { "pubsub-decoupling": 0, "delivery-guarantees": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le polling d'une base partagée recouple les services et réintroduit le problème que le pub/sub résout."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "handle-delivery" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "handle-delivery",
+      "title": "Traiter la livraison at-least-once",
+      "context": "Le broker garantit une livraison au moins une fois : un même message peut arriver plusieurs fois. L'expédition déclenche un effet de bord irréversible.",
+      "event": "Comment traiter les messages sans effet double ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["delivery-guarantees", "idempotent-consumption"],
+      "choices": [
+        {
+          "id": "idempotent-with-dedup",
+          "label": "Rendre le handler idempotent via l'id du CloudEvent : enregistrer les ids traités et ignorer les redondants, et répondre SUCCESS/RETRY/DROP selon le cas",
+          "competencyScores": { "delivery-guarantees": 34, "idempotent-consumption": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "At-least-once impose l'idempotence : dédupliquer sur l'id du message rend un doublon inoffensif ; les statuts de réponse pilotent retry et abandon."
+        },
+        {
+          "id": "assume-once",
+          "label": "Supposer une livraison exactement-une-fois et traiter chaque message sans déduplication",
+          "competencyScores": { "delivery-guarantees": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Partiel : l'exactly-once n'est pas garanti ; un redelivery déclenchera un second effet de bord."
+        },
+        {
+          "id": "retry-forever",
+          "label": "Sur échec, répondre RETRY indéfiniment sans dead-letter ni idempotence",
+          "competencyScores": { "delivery-guarantees": 0, "idempotent-consumption": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un message empoisonné boucle sans fin et sature le topic ; sans idempotence, chaque retry réussi peut dupliquer l'effet."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "duplicate-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "duplicate-incident",
+      "title": "Incident : des colis expédiés en double",
+      "context": "Des clients reçoivent deux fois le même colis. Le handler d'expédition n'est pas idempotent et le broker a redélivré des messages après un timeout.",
+      "event": "Comment stopper les doublons ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["idempotent-consumption", "delivery-guarantees"],
+      "choices": [
+        {
+          "id": "dedup-and-deadletter",
+          "label": "Déduplicer sur l'id du CloudEvent avant tout effet de bord, et router les échecs vers un topic dead-letter au lieu de boucler",
+          "competencyScores": { "idempotent-consumption": 34, "delivery-guarantees": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La déduplication neutralise les redeliveries ; le dead-letter sort les messages empoisonnés de la boucle. Plus de double expédition."
+        },
+        {
+          "id": "keep-nonidempotent",
+          "label": "Garder le handler non idempotent et demander au broker de ne jamais redélivrer",
+          "competencyScores": { "idempotent-consumption": 0, "delivery-guarantees": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On ne peut pas supprimer l'at-least-once : un doublon déclenchera une seconde expédition irréversible (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "commandes et expedition sont découplés par pub/sub en CloudEvents, le handler est idempotent sur l'id du message et les échecs partent en dead-letter : plus aucun effet de bord dupliqué.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le consommateur reste non idempotent face à une livraison at-least-once : des messages redélivrés déclenchent des expéditions en double, aux conséquences irréversibles.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

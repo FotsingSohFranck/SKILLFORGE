@@ -1,0 +1,158 @@
+{
+  "scenarioKey": "dapr-setup",
+  "nodeSlug": "installation-setup",
+  "title": "Installer Dapr proprement",
+  "objective": "Mettre en place Dapr dans le bon mode d'hébergement selon l'environnement, sans confondre self-hosted et Kubernetes ni laisser traîner des composants de dev en production.",
+  "briefing": "Tu dois préparer l'environnement d'une équipe : des postes de dev locaux et un cluster Kubernetes de production. Un collègue a lancé des commandes au hasard et le cluster se comporte bizarrement. Ton rôle : installer Dapr correctement dans chaque contexte et comprendre ce que dapr init pose réellement. Contraintes : dev reproductible, prod sur Kubernetes, pas de composants jouets en prod.",
+  "competencies": ["hosting-modes", "dapr-init", "cli-operations"],
+  "competencyWeights": { "hosting-modes": 34, "dapr-init": 33, "cli-operations": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-mode",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "dev-redis-in-prod",
+      "description": "Le composant Redis de développement posé par dapr init a été laissé actif en production comme store d'état : données volatiles non sécurisées, état incohérent et perdable.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-mode",
+      "title": "Choisir le mode d'installation",
+      "context": "Il faut initialiser Dapr sur les postes de dev et sur le cluster. Les deux ne s'installent pas de la même façon.",
+      "event": "Comment initialiser Dapr dans chaque environnement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["hosting-modes", "dapr-init"],
+      "choices": [
+        {
+          "id": "init-per-context",
+          "label": "En local : dapr init (self-hosted) qui installe runtime, conteneurs Redis/Zipkin et composants par défaut ; sur le cluster : dapr init -k pour déployer le control plane dans le namespace dapr-system",
+          "competencyScores": { "hosting-modes": 34, "dapr-init": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Chaque mode a sa commande : self-hosted pose un environnement local jouable, -k installe le control plane Kubernetes. On n'installe pas l'un pour l'autre."
+        },
+        {
+          "id": "init-everywhere-same",
+          "label": "Lancer le même dapr init sur les postes et sur le cluster, c'est la même chose",
+          "competencyScores": { "hosting-modes": 12, "dapr-init": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Médiocre : dapr init sans -k ne déploie pas le control plane sur le cluster ; on confond self-hosted et Kubernetes."
+        },
+        {
+          "id": "manual-random",
+          "label": "Installer les binaires à la main et lancer des conteneurs au hasard jusqu'à ce que ça réponde",
+          "competencyScores": { "hosting-modes": 0, "dapr-init": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans comprendre ce que pose dapr init, l'installation est non reproductible et laisse des restes incontrôlés."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "verify-install" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "verify-install",
+      "title": "Vérifier et outiller l'installation",
+      "context": "Après init, il faut confirmer que tout est en place et savoir piloter Dapr avec la CLI.",
+      "event": "Comment valider et opérer l'installation ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["dapr-init", "cli-operations"],
+      "choices": [
+        {
+          "id": "status-and-cli",
+          "label": "Contrôler avec dapr --version et dapr status -k, lister les composants, et utiliser la CLI pour gérer runtime, dashboard et mises à jour",
+          "competencyScores": { "dapr-init": 33, "cli-operations": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "dapr status -k confirme que les pods du control plane tournent ; la CLI est l'outil standard pour opérer et faire évoluer Dapr."
+        },
+        {
+          "id": "assume-ok",
+          "label": "Supposer que c'est bon puisque dapr init s'est terminé sans erreur",
+          "competencyScores": { "cli-operations": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Partiel : sans vérifier l'état réel du control plane et des composants, on avance à l'aveugle."
+        },
+        {
+          "id": "edit-system-by-hand",
+          "label": "Modifier directement les pods du namespace dapr-system à la main plutôt que via la CLI ou les manifests",
+          "competencyScores": { "dapr-init": 0, "cli-operations": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Bricoler le control plane hors outillage le rend ingérable et casse les futures mises à jour."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "prod-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "prod-incident",
+      "title": "Incident : des données de prod volatiles",
+      "context": "En production, le service perd son état après chaque redémarrage. Le store utilisé est le composant Redis par défaut posé pour le développement, non persistant et non sécurisé.",
+      "event": "Comment corriger l'environnement de production ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["hosting-modes", "cli-operations"],
+      "choices": [
+        {
+          "id": "replace-dev-components",
+          "label": "Retirer les composants de dev du cluster et déclarer en production un store managé, persistant et sécurisé, versionné dans les manifests",
+          "competencyScores": { "hosting-modes": 34, "cli-operations": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Les composants par défaut de dapr init sont faits pour le dev : la prod exige des composants explicites, persistants et sécurisés."
+        },
+        {
+          "id": "keep-dev-redis",
+          "label": "Garder le Redis de dev en prod et augmenter sa mémoire pour qu'il tienne la charge",
+          "competencyScores": { "hosting-modes": 0, "cli-operations": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On conserve un composant jouet comme store de prod : données volatiles, non sécurisées, état perdable (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Dapr est installé en self-hosted en local et via le control plane sur Kubernetes, l'installation est vérifiée à la CLI, et la production n'embarque que des composants adaptés.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des composants de développement sont restés en production : l'état est volatile et non sécurisé, et l'installation n'est ni reproductible ni fiable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

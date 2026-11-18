@@ -19,7 +19,7 @@
 | backend-performance | 18 | ✅ | 18 défis, ingéré + commité |
 | aws | 18 | ✅ | 18 défis, ingéré + commité |
 | prompt-engineering | 18 | ✅ | 18 défis, ingéré + commité |
-| dapr | 20 | ⬜ | |
+| dapr | 20 | ✅ | 20 défis, ingéré + commité |
 | kcna | 15 | ✅ | 15 défis, ingéré + commité |
 | cka | 15 | ✅ | 15 défis, ingéré + commité |
 | ckad | 15 | ✅ | 15 défis, ingéré + commité |

@@ -1,0 +1,158 @@
+{
+  "scenarioKey": "dapr-bindings",
+  "nodeSlug": "bindings",
+  "title": "Brancher l'externe sans SDK",
+  "objective": "Connecter l'application à des systèmes externes via des bindings d'entrée et de sortie, en choisissant le bon sens de binding et en traitant les événements entrants de façon fiable.",
+  "briefing": "Tu dois relier ton service à deux systèmes externes : réagir à des fichiers déposés sur une file externe, et envoyer des notifications vers un SaaS. Un collègue veut importer trois SDK propriétaires dans le code. Ton rôle : utiliser des bindings Dapr, du bon côté, et fiabiliser le binding d'entrée. Contraintes : pas de SDK propriétaire dans l'app, systèmes externes changeants, pas de perte d'événement.",
+  "competencies": ["binding-direction", "external-integration", "input-reliability"],
+  "competencyWeights": { "binding-direction": 34, "external-integration": 33, "input-reliability": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-binding",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "dropped-input-event",
+      "description": "Des événements d'un binding d'entrée ont été acquittés sans traitement fiable : des messages externes sont perdus sans trace, état aval incohérent.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-binding",
+      "title": "Choisir le sens des bindings",
+      "context": "Deux besoins : recevoir des événements d'une file externe, et déclencher un envoi vers un SaaS. Les bindings existent en entrée et en sortie.",
+      "event": "Comment connecter ces systèmes externes ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["binding-direction", "external-integration"],
+      "choices": [
+        {
+          "id": "input-and-output",
+          "label": "Déclarer un binding d'entrée pour la file (Dapr invoque mon app sur chaque événement reçu) et un binding de sortie pour le SaaS (POST /v1.0/bindings/<nom> pour déclencher l'action)",
+          "competencyScores": { "binding-direction": 34, "external-integration": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Entrée = événements poussés vers l'app ; sortie = actions déclenchées par l'app. Chaque besoin prend le bon sens, sans SDK dans le code."
+        },
+        {
+          "id": "output-for-input",
+          "label": "Utiliser un binding de sortie pour tout, y compris pour lire la file externe en la sollicitant régulièrement",
+          "competencyScores": { "binding-direction": 12, "external-integration": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Médiocre : détourner un binding de sortie en polling ignore le binding d'entrée prévu pour recevoir les événements proprement."
+        },
+        {
+          "id": "import-sdks",
+          "label": "Importer les SDK propriétaires de la file et du SaaS directement dans l'application",
+          "competencyScores": { "binding-direction": 0, "external-integration": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On recouple l'app à chaque techno externe : c'est précisément ce que les bindings évitent."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "handle-input" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "handle-input",
+      "title": "Fiabiliser le binding d'entrée",
+      "context": "Dapr appelle l'app sur chaque événement de la file. Le sens de la réponse décide si l'événement est acquitté ou redélivré.",
+      "event": "Comment traiter les événements entrants sans en perdre ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["input-reliability", "external-integration"],
+      "choices": [
+        {
+          "id": "ack-after-success",
+          "label": "Ne répondre 200 (acquittement) qu'après traitement réussi et idempotent, et renvoyer une erreur pour forcer la redélivraison en cas d'échec",
+          "competencyScores": { "input-reliability": 33, "external-integration": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'acquittement conditionné au succès garantit qu'un événement non traité est rejoué ; l'idempotence absorbe les redeliveries."
+        },
+        {
+          "id": "ack-then-process",
+          "label": "Acquitter immédiatement puis traiter en tâche de fond pour répondre vite",
+          "competencyScores": { "input-reliability": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Partiel : si le traitement en fond échoue après l'acquittement, l'événement est perdu sans possibilité de rejeu."
+        },
+        {
+          "id": "ignore-errors",
+          "label": "Toujours répondre 200 même en cas d'erreur, pour ne pas voir de redélivraisons",
+          "competencyScores": { "input-reliability": 0, "external-integration": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Acquitter des échecs jette silencieusement les événements : perte de données garantie."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "lostevent-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "lostevent-incident",
+      "title": "Incident : des fichiers jamais traités",
+      "context": "Des fichiers déposés sur la file externe n'apparaissent jamais en aval. Le binding d'entrée acquitte tout, y compris les traitements qui ont échoué.",
+      "event": "Comment récupérer et empêcher la perte ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["input-reliability", "binding-direction"],
+      "choices": [
+        {
+          "id": "ack-on-success-only",
+          "label": "N'acquitter qu'après succès, forcer la redélivraison sur erreur, rendre le handler idempotent et rejouer les fichiers encore disponibles sur la file",
+          "competencyScores": { "input-reliability": 34, "binding-direction": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "En liant l'acquittement au succès, un échec rejoue l'événement au lieu de le perdre ; les fichiers encore en file sont retraités."
+        },
+        {
+          "id": "keep-acking-failures",
+          "label": "Continuer à tout acquitter et considérer les fichiers manquants comme des anomalies rares",
+          "competencyScores": { "input-reliability": 0, "binding-direction": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On acquitte des événements non traités : ils sont perdus sans trace et l'état aval reste incohérent (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Un binding d'entrée reçoit les événements et un binding de sortie déclenche les actions, l'app ignore les SDK propriétaires, et l'acquittement conditionné au succès garantit qu'aucun événement n'est perdu.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le binding d'entrée acquitte des traitements en échec : des événements externes sont perdus sans trace, et l'état aval ne reflète plus les fichiers reçus.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+{
+  "scenarioKey": "dapr-patterns",
+  "nodeSlug": "patterns-ecosystem",
+  "title": "Utiliser Dapr à bon escient",
+  "objective": "Décider quand utiliser Dapr et quand s'en passer, choisir le bon niveau d'intégration (API ou SDK) et appliquer les patterns adaptés, sans sur-ingénierie ni dépendance injustifiée.",
+  "briefing": "On te demande d'arbitrer l'usage de Dapr sur plusieurs projets : un gros système distribué polyglotte, et un petit service isolé monolingue sans besoin distribué. Un enthousiaste veut imposer Dapr partout, SDK obligatoire. Ton rôle : juger la pertinence de Dapr au cas par cas et choisir le bon niveau d'intégration. Contraintes : pas de sur-ingénierie, pas de dépendance inutile, valeur réelle à démontrer.",
+  "competencies": ["dapr-fit-assessment", "integration-level", "architecture-patterns"],
+  "competencyWeights": { "dapr-fit-assessment": 34, "integration-level": 33, "architecture-patterns": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "assess-fit",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "forced-adoption-liability",
+      "description": "Dapr a été imposé à un service qui n'en tire aucune valeur, ajoutant un sidecar, une dépendance au control plane et de la latence inutiles : complexité et coût d'exploitation injustifiés devenus une dette critique.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "assess-fit",
+      "title": "Juger la pertinence de Dapr",
+      "context": "Deux contextes : un système distribué polyglotte avec état, messaging et résilience partout ; un petit service isolé monolingue sans appel sortant.",
+      "event": "Où Dapr apporte-t-il vraiment de la valeur ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["dapr-fit-assessment", "architecture-patterns"],
+      "choices": [
+        {
+          "id": "fit-by-need",
+          "label": "Adopter Dapr sur le système distribué polyglotte (invocation, état, pub/sub, résilience mutualisés) et s'en passer sur le petit service isolé qui n'a aucun besoin distribué",
+          "competencyScores": { "dapr-fit-assessment": 34, "architecture-patterns": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Dapr brille là où les besoins distribués transverses sont réels et répétés ; sur un service isolé, il n'ajoute que de la complexité. On juge au cas par cas."
+        },
+        {
+          "id": "dapr-everywhere",
+          "label": "Mettre Dapr partout par cohérence, même sur le service isolé, pour uniformiser la stack",
+          "competencyScores": { "dapr-fit-assessment": 12, "architecture-patterns": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Médiocre : l'uniformité ne justifie pas un sidecar et une dépendance au control plane sur un service qui n'en a aucun usage."
+        },
+        {
+          "id": "dapr-nowhere",
+          "label": "Rejeter Dapr partout et recoder la plomberie distribuée à la main sur le gros système",
+          "competencyScores": { "dapr-fit-assessment": 0, "architecture-patterns": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On se prive de Dapr précisément là où il apporte le plus, en réintroduisant la duplication qu'il élimine."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-integration" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-integration",
+      "title": "Choisir le niveau d'intégration",
+      "context": "Sur le système distribué, les équipes sont polyglottes. Il faut décider comment le code parle à Dapr.",
+      "event": "Comment intégrer Dapr dans le code ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["integration-level", "architecture-patterns"],
+      "choices": [
+        {
+          "id": "api-or-sdk-pragmatic",
+          "label": "Laisser chaque équipe appeler l'API HTTP/gRPC directement ou via le SDK de son langage quand il apporte du confort, sans imposer un unique SDK",
+          "competencyScores": { "integration-level": 33, "architecture-patterns": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Les SDK Dapr sont optionnels : ils facilitent l'usage mais l'API reste le contrat. On choisit selon le langage et le besoin, sans dépendance imposée."
+        },
+        {
+          "id": "sdk-mandatory",
+          "label": "Imposer le même SDK Dapr à tous les services, quel que soit le langage",
+          "competencyScores": { "integration-level": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Partiel : forcer un SDK unique sur une base polyglotte recrée un couplage et ignore que l'API suffit."
+        },
+        {
+          "id": "wrap-everything",
+          "label": "Construire un framework maison par-dessus Dapr que tous doivent utiliser, masquant complètement l'API",
+          "competencyScores": { "integration-level": 0, "architecture-patterns": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un sur-framework maison ajoute une couche à maintenir et annule la simplicité d'API que Dapr apporte."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "overengineering-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "overengineering-incident",
+      "title": "Incident : Dapr imposé sans valeur",
+      "context": "Le petit service isolé a finalement reçu Dapr par principe. Il traîne maintenant un sidecar, une dépendance au control plane et de la latence, pour aucun bénéfice distribué.",
+      "event": "Comment corriger cette décision ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["dapr-fit-assessment", "integration-level"],
+      "choices": [
+        {
+          "id": "remove-where-useless",
+          "label": "Retirer Dapr du service isolé qui n'en tire rien, et documenter le critère : Dapr là où les besoins distribués transverses sont réels",
+          "competencyScores": { "dapr-fit-assessment": 34, "integration-level": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On aligne l'outil sur le besoin : retirer Dapr où il n'apporte rien supprime complexité et latence inutiles, et clarifie le critère d'adoption."
+        },
+        {
+          "id": "keep-for-consistency",
+          "label": "Garder Dapr sur le service isolé par cohérence et ajouter encore d'autres building blocks inutilisés",
+          "competencyScores": { "dapr-fit-assessment": 0, "integration-level": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On empile une dépendance et une latence injustifiées sur un service qui n'en a aucun usage : dette et coût d'exploitation critiques (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Dapr est adopté là où ses besoins distribués sont réels et écarté là où il n'apporte rien, avec un niveau d'intégration (API ou SDK) choisi au cas par cas : valeur réelle, pas de sur-ingénierie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Dapr a été imposé par principe à un service qui n'en tire aucune valeur : sidecar, dépendance au control plane et latence inutiles sont devenus une dette d'exploitation injustifiée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

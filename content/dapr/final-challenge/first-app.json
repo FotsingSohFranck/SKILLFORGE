@@ -1,0 +1,158 @@
+{
+  "scenarioKey": "dapr-first-app",
+  "nodeSlug": "first-app",
+  "title": "Lancer sa première app Dapr",
+  "objective": "Démarrer une application avec dapr run en maîtrisant app-id, app-port et ports du sidecar, de façon à ce que les autres services la trouvent et que rien n'entre en collision.",
+  "briefing": "Tu lances deux services côte à côte avec dapr run pour un premier essai local. Rien ne se parle : un service n'est pas joignable, et un port semble déjà pris. Ton rôle : poser les bons paramètres de dapr run (app-id stable, app-port correct, ports sidecar sans collision) et savoir lire le dashboard. Contraintes : plusieurs apps sur la même machine, reproductibilité.",
+  "competencies": ["app-id-identity", "port-configuration", "dapr-run"],
+  "competencyWeights": { "app-id-identity": 34, "port-configuration": 33, "dapr-run": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "launch-app",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "unstable-appid",
+      "description": "L'app-id a été laissé aléatoire ou changeant à chaque lancement : les autres services ne peuvent plus l'invoquer de façon fiable, l'identité logique est incohérente.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "launch-app",
+      "title": "Composer la commande dapr run",
+      "context": "Il faut lancer le service panier. dapr run attend un app-id, l'app-port où l'app écoute, et la commande à exécuter.",
+      "event": "Comment lancer l'application avec Dapr ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["app-id-identity", "dapr-run"],
+      "choices": [
+        {
+          "id": "explicit-appid-port",
+          "label": "dapr run --app-id panier --app-port 8080 -- <commande>, avec un app-id stable et métier, et l'app-port exact où l'application écoute",
+          "competencyScores": { "app-id-identity": 34, "dapr-run": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'app-id est l'identité logique par laquelle on sera invoqué ; l'app-port indique au sidecar où joindre l'app. Les deux, explicites et stables, font tout marcher."
+        },
+        {
+          "id": "wrong-appport",
+          "label": "Lancer avec un app-id correct mais sans préciser l'app-port, le sidecar devinera",
+          "competencyScores": { "app-id-identity": 20, "dapr-run": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Médiocre : sans app-port, le sidecar ne sait pas livrer les requêtes et abonnements entrants à l'application."
+        },
+        {
+          "id": "random-appid",
+          "label": "Laisser Dapr générer un app-id aléatoire à chaque run pour ne pas se poser la question",
+          "competencyScores": { "app-id-identity": 0, "dapr-run": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un app-id instable rend le service introuvable : plus personne ne peut l'invoquer de façon fiable."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "handle-ports" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "handle-ports",
+      "title": "Gérer les ports du sidecar",
+      "context": "Deux apps tournent sur la même machine. Le second sidecar refuse de démarrer : le port HTTP 3500 est déjà pris par le premier.",
+      "event": "Comment faire cohabiter les sidecars ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["port-configuration", "dapr-run"],
+      "choices": [
+        {
+          "id": "distinct-ports",
+          "label": "Attribuer des ports distincts aux sidecars avec --dapr-http-port et --dapr-grpc-port pour chaque run, en évitant toute collision",
+          "competencyScores": { "port-configuration": 33, "dapr-run": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 },
+            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Chaque sidecar a ses propres ports : les fixer explicitement évite les collisions quand plusieurs apps partagent la machine."
+        },
+        {
+          "id": "kill-first",
+          "label": "Arrêter le premier service pour libérer 3500 et lancer les apps une par une",
+          "competencyScores": { "port-configuration": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Partiel : on contourne le symptôme mais on ne peut plus faire tourner les deux services ensemble, ce qui est le but."
+        },
+        {
+          "id": "ignore-collision",
+          "label": "Relancer en boucle le même port en espérant qu'il finisse par se libérer",
+          "competencyScores": { "port-configuration": 0, "dapr-run": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "La collision de port ne se résout pas toute seule : le second sidecar ne démarrera jamais."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "discovery-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "discovery-incident",
+      "title": "Incident : service injoignable",
+      "context": "Le service commandes n'arrive pas à invoquer panier. Dans le dashboard, panier apparaît sous un app-id différent à chaque lancement et son app-port ne correspond pas au port réel de l'app.",
+      "event": "Comment rétablir la joignabilité ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["app-id-identity", "port-configuration"],
+      "choices": [
+        {
+          "id": "stabilize-identity",
+          "label": "Fixer un app-id stable pour panier et aligner l'app-port sur le port réel de l'application, puis confirmer la découverte dans le dashboard",
+          "competencyScores": { "app-id-identity": 34, "port-configuration": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un app-id constant et un app-port correct rendent le service identifiable et livrable : l'invocation retrouve sa cible."
+        },
+        {
+          "id": "keep-changing-id",
+          "label": "Garder l'app-id changeant et demander à commandes de deviner le nouveau nom à chaque fois",
+          "competencyScores": { "app-id-identity": 0, "port-configuration": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un app-id instable détruit l'identité logique : plus aucune invocation fiable n'est possible (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les deux services tournent avec des app-id stables, des app-ports exacts et des ports de sidecar sans collision : ils se découvrent et s'invoquent, visibles dans le dashboard.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "L'app-id changeant et les ports mal gérés rendent les services introuvables : rien ne se parle, et la configuration n'est pas reproductible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
