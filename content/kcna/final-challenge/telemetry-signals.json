@@ -1,0 +1,168 @@
+{
+  "scenarioKey": "kcna-telemetrie",
+  "nodeSlug": "telemetry-signals",
+  "title": "Le bon signal pour la bonne question",
+  "objective": "Choisir le signal de télémétrie adapté à un problème de latence multi-services et instrumenter l'application avec un standard ouvert, sans s'enfermer dans un seul outil.",
+  "briefing": "Les clients se plaignent que ta boutique en ligne est lente. Une commande traverse quatre services (passerelle, panier, paiement, stock) et tu ignores lequel ralentit. L'équipe a des métriques globales et des logs éparpillés, mais rien pour suivre une commande de bout en bout. Tu dois choisir le bon signal et instrumenter proprement.",
+  "competencies": ["choix-du-signal", "prometheus-pull", "opentelemetry-standard"],
+  "competencyWeights": { "choix-du-signal": 40, "prometheus-pull": 30, "opentelemetry-standard": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choisir-signal",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "aucune-visibilite",
+      "description": "Aucun signal ne permet de localiser la latence ni de corréler les services : le diagnostic de bout en bout est impossible.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choisir-signal",
+      "title": "Localiser le service lent",
+      "context": "Chaque signal répond à une question : les métriques disent l'état global, les logs ce qui s'est passé, les traces par où est passée une requête et où elle a perdu du temps. Une trace suit une requête à travers les services, chaque étape étant un span.",
+      "event": "Quel signal choisis-tu en premier pour trouver le service lent ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["choix-du-signal", "opentelemetry-standard"],
+      "choices": [
+        {
+          "id": "tracing",
+          "label": "Une trace distribuée : elle suit la commande à travers les quatre services et mesure le temps de chaque span",
+          "competencyScores": { "choix-du-signal": 40, "opentelemetry-standard": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La trace montre le parcours bout en bout et le temps passé à chaque étape : on identifie immédiatement le service qui ralentit la commande. C'est le signal fait pour cette question."
+        },
+        {
+          "id": "metriques-globales",
+          "label": "Regarder les métriques de latence globale pour voir si c'est haut",
+          "competencyScores": { "choix-du-signal": 15, "opentelemetry-standard": 5 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Les métriques confirment que la latence est haute mais ne disent pas où : elles donnent l'état global, pas le parcours d'une commande entre services."
+        },
+        {
+          "id": "logs-service-par-service",
+          "label": "Lire les logs de chaque service un par un jusqu'à trouver l'anomalie",
+          "competencyScores": { "choix-du-signal": 0, "opentelemetry-standard": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Les logs racontent un service à la fois, sans relier les étapes d'une même commande : on ne reconstitue pas le parcours et on perd un temps fou."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "instrumenter-standard" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "instrumenter-standard",
+      "title": "Instrumenter sans s'enfermer",
+      "context": "Prometheus collecte les métriques par scraping (modèle pull) sur un endpoint /metrics, interrogé en PromQL. OpenTelemetry est un standard ouvert couvrant les trois signaux : on instrumente une fois, puis on exporte vers l'outil de son choix, évitant le vendor lock-in.",
+      "event": "Comment instrumentes-tu durablement l'application ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["opentelemetry-standard", "prometheus-pull"],
+      "choices": [
+        {
+          "id": "otel-plus-prometheus",
+          "label": "Instrumenter avec OpenTelemetry (traces, métriques, logs) et exposer les métriques pour le scraping Prometheus",
+          "competencyScores": { "opentelemetry-standard": 15, "prometheus-pull": 30 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "OpenTelemetry standardise l'instrumentation et laisse libre le choix de l'outil d'analyse ; Prometheus racle les métriques exposées en pull. On couvre les trois signaux sans se lier."
+        },
+        {
+          "id": "sdk-proprietaire",
+          "label": "Instrumenter directement avec le SDK propriétaire d'un éditeur de monitoring",
+          "competencyScores": { "opentelemetry-standard": 8, "prometheus-pull": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Ça marche, mais tout le code devient dépendant d'un fournisseur : changer d'outil imposerait de ré-instrumenter partout. Enfermement en vue."
+        },
+        {
+          "id": "push-maison",
+          "label": "Faire pousser les métriques par chaque appli vers un collecteur maison, format spécifique",
+          "competencyScores": { "opentelemetry-standard": 0, "prometheus-pull": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On ignore le modèle pull de Prometheus et le standard OpenTelemetry pour un format maison fragile : ni interopérable, ni réutilisable, à maintenir seul."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-visibilite" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-visibilite",
+      "title": "Incident : la lenteur persiste, à l'aveugle",
+      "context": "La boutique reste lente et un pic d'abandons de panier survient. Sans tracing ni instrumentation standard, l'équipe ne sait toujours pas quel service est en cause.",
+      "event": "Comment retrouves-tu la visibilité ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["choix-du-signal", "opentelemetry-standard"],
+      "choices": [
+        {
+          "id": "tracing-otel",
+          "label": "Déployer du tracing distribué via OpenTelemetry pour suivre une commande et localiser le span lent",
+          "competencyScores": { "choix-du-signal": 25, "opentelemetry-standard": 20 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le tracing bout en bout, via un standard ouvert, révèle enfin le service responsable de la latence ; on lira ensuite ses logs pour la cause précise. Problème traité."
+        },
+        {
+          "id": "plus-de-metriques",
+          "label": "Ajouter encore des métriques globales en espérant que ça pointe le coupable",
+          "competencyScores": { "choix-du-signal": 10, "opentelemetry-standard": 8 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Plus de métriques globales ne donnent toujours pas le parcours d'une commande : on reste dans le mauvais signal pour cette question."
+        },
+        {
+          "id": "renoncer-tracing",
+          "label": "Renoncer au tracing et continuer à parcourir les logs service par service à la main",
+          "competencyScores": { "choix-du-signal": 0, "opentelemetry-standard": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Sans vue de bout en bout, impossible de localiser la latence ni de corréler les services : le diagnostic reste hors d'atteinte (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Le tracing distribué, instrumenté via OpenTelemetry et complété par les métriques Prometheus en pull, révèle le service lent de bout en bout, sans dépendre d'un outil unique.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "La boutique reste lente et aucun signal ne relie les services : l'équipe ne peut toujours pas localiser la latence ni diagnostiquer de bout en bout.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

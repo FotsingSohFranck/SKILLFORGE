@@ -1,0 +1,168 @@
+{
+  "scenarioKey": "kcna-runtimes",
+  "nodeSlug": "containers-runtime",
+  "title": "Images OCI et retrait de Dockershim",
+  "objective": "Faire migrer le runtime d'un cluster de Docker vers containerd sans paniquer les équipes, en distinguant clairement le format d'image du runtime d'exécution.",
+  "briefing": "Ton cluster tourne encore avec un vieux pont Dockershim et doit passer à Kubernetes 1.24+, où ce pont a disparu. Les développeurs, qui construisent leurs images avec docker build, craignent que tout cesse de fonctionner. Tu dois mener la migration du runtime et rassurer sur les images.",
+  "competencies": ["images-oci", "runtime-cri", "isolation-conteneur"],
+  "competencyWeights": { "images-oci": 40, "runtime-cri": 30, "isolation-conteneur": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "migrer-runtime",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "cluster-sans-runtime",
+      "description": "Le cluster s'est retrouvé sans runtime conforme à la CRI après le retrait de Dockershim : les kubelets ne peuvent plus lancer de conteneurs.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "migrer-runtime",
+      "title": "Préparer le retrait de Dockershim",
+      "context": "Depuis Kubernetes 1.24, Dockershim est retiré : Docker n'est plus utilisable comme runtime branché directement sur le kubelet. Le kubelet parle CRI ; containerd et CRI-O sont des runtimes conformes.",
+      "event": "Comment prépares-tu les nœuds pour la mise à jour ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["runtime-cri", "images-oci"],
+      "choices": [
+        {
+          "id": "installer-containerd",
+          "label": "Installer containerd (conforme à la CRI) sur les nœuds et configurer le kubelet pour l'utiliser",
+          "competencyScores": { "runtime-cri": 30, "images-oci": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le kubelet a besoin d'un runtime qui parle CRI ; containerd remplit ce contrat et sait exécuter les images OCI. C'est la migration standard."
+        },
+        {
+          "id": "garder-docker-engine",
+          "label": "Garder Docker Engine et espérer que le kubelet continuera de s'y connecter",
+          "competencyScores": { "runtime-cri": 10, "images-oci": 5 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Sans Dockershim, le kubelet ne sait plus parler à Docker directement : Docker ne parle pas la CRI nativement. Le nœud ne lancera plus de conteneurs."
+        },
+        {
+          "id": "ne-rien-faire",
+          "label": "Faire la mise à jour sans changer le runtime, Docker étant « le standard »",
+          "competencyScores": { "runtime-cri": 0, "images-oci": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Après le retrait de Dockershim, un nœud sans runtime CRI ne peut plus démarrer de pods. On casse le cluster par inaction."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "rassurer-images" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "rassurer-images",
+      "title": "Les images docker build vont-elles tourner",
+      "context": "Les développeurs construisent leurs images avec docker build et les poussent dans un registre. Une image docker build est une image OCI standard ; containerd sait tirer et exécuter les images OCI.",
+      "event": "Que réponds-tu aux développeurs inquiets ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["images-oci", "isolation-conteneur"],
+      "choices": [
+        {
+          "id": "images-oci-compatibles",
+          "label": "Les images docker build sont des images OCI : containerd les tire et les exécute sans modification",
+          "competencyScores": { "images-oci": 25, "isolation-conteneur": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le retrait de Dockershim touche le runtime du nœud, pas le format d'image. Docker reste un bon outil pour construire des images OCI, même s'il ne les exécute plus."
+        },
+        {
+          "id": "reconstruire-images",
+          "label": "Faire reconstruire toutes les images avec un autre outil pour être sûr",
+          "competencyScores": { "images-oci": 10, "isolation-conteneur": 8 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Travail inutile : les images sont déjà OCI et compatibles. On confond format d'image et runtime, et on fait perdre du temps à tout le monde."
+        },
+        {
+          "id": "revenir-en-arriere",
+          "label": "Annuler la mise à jour de Kubernetes pour garder Docker comme runtime",
+          "competencyScores": { "images-oci": 0, "isolation-conteneur": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On renonce aux correctifs et au support sur une peur infondée : les images auraient tourné sans souci sur containerd. Dette de sécurité pour rien."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-runtime" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-runtime",
+      "title": "Incident : les nœuds ne démarrent plus de pods",
+      "context": "Des nœuds ont été mis à jour sans runtime CRI valide : leurs kubelets ne parviennent plus à lancer de conteneurs et les pods restent bloqués.",
+      "event": "Comment rétablis-tu l'exécution des conteneurs ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["runtime-cri", "images-oci"],
+      "choices": [
+        {
+          "id": "deployer-runtime-cri",
+          "label": "Installer containerd ou CRI-O sur les nœuds touchés et reconfigurer le kubelet pour pointer sur la CRI",
+          "competencyScores": { "runtime-cri": 25, "images-oci": 20 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On redonne au kubelet un interlocuteur CRI capable d'exécuter les images OCI : les pods repartent sans toucher aux images."
+        },
+        {
+          "id": "reinstaller-dockershim",
+          "label": "Réinstaller un adaptateur tiers pour reparler à Docker depuis le kubelet",
+          "competencyScores": { "runtime-cri": 10, "images-oci": 8 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Solution de contournement fragile et à maintenir : autant adopter directement un runtime CRI standard, c'est la voie soutenue."
+        },
+        {
+          "id": "attendre-correctif",
+          "label": "Laisser les nœuds en l'état en attendant un hypothétique correctif qui rebranche Docker",
+          "competencyScores": { "runtime-cri": 0, "images-oci": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le cluster reste sans runtime capable de lancer des pods : aucun correctif ne rebranchera Dockershim, il est retiré (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Le cluster tourne sur containerd, un runtime conforme à la CRI, et les images docker build (des images OCI) s'exécutent sans modification. La migration s'est faite sans casse.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Des nœuds restent sans runtime conforme à la CRI : leurs kubelets ne peuvent plus lancer de conteneurs, par confusion entre format d'image et runtime.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

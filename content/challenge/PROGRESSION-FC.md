@@ -20,7 +20,7 @@
 | aws | 18 | ✅ | 18 défis, ingéré + commité |
 | prompt-engineering | 18 | ✅ | 18 défis, ingéré + commité |
 | dapr | 20 | ⬜ | |
-| kcna | 15 | ⬜ | certification |
+| kcna | 15 | ✅ | 15 défis, ingéré + commité |
 | cka | 15 | ✅ | 15 défis, ingéré + commité |
 | ckad | 15 | ✅ | 15 défis, ingéré + commité |
 | demo | 2 | ✅ | 2 défis, ingéré + commité |

@@ -1,0 +1,168 @@
+{
+  "scenarioKey": "kcna-observabilite",
+  "nodeSlug": "observability",
+  "title": "Diagnostiquer une panne qu'on n'avait pas prévue",
+  "objective": "Doter un service des trois signaux d'observabilité et s'appuyer sur Prometheus pour explorer une panne inconnue, au lieu de se limiter à surveiller des seuils connus.",
+  "briefing": "Ton service se dégrade de façon inexpliquée en production : aucune alerte connue ne se déclenche, mais les utilisateurs se plaignent. L'équipe ne collecte que quelques seuils de surveillance basiques. Tu dois mettre en place une vraie observabilité pour comprendre une panne que personne n'avait anticipée.",
+  "competencies": ["piliers-observabilite", "metriques-prometheus", "surveillance-vs-observabilite"],
+  "competencyWeights": { "piliers-observabilite": 40, "metriques-prometheus": 30, "surveillance-vs-observabilite": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "instrumenter-signaux",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "systeme-opaque",
+      "description": "Le système n'émet quasiment aucun signal exploitable : impossible de diagnostiquer les pannes imprévues, on navigue à l'aveugle.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "instrumenter-signaux",
+      "title": "Poser les trois piliers",
+      "context": "L'observabilité repose sur trois signaux : les métriques (valeurs chiffrées dans le temps), les logs (événements textuels) et les traces (parcours d'une requête entre services). Ensemble, ils expliquent pourquoi un système se comporte ainsi.",
+      "event": "Que mets-tu en place pour éclairer le service ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["piliers-observabilite", "metriques-prometheus"],
+      "choices": [
+        {
+          "id": "trois-piliers",
+          "label": "Collecter les trois signaux complémentaires : métriques, logs et traces",
+          "competencyScores": { "piliers-observabilite": 40, "metriques-prometheus": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Les trois signaux se complètent : les métriques montrent l'état global, les logs disent ce qui s'est passé, les traces révèlent le parcours. C'est la base de l'observabilité."
+        },
+        {
+          "id": "logs-seuls",
+          "label": "Se contenter des logs applicatifs, qui racontent déjà ce qui se passe",
+          "competencyScores": { "piliers-observabilite": 15, "metriques-prometheus": 5 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Les logs seuls ne montrent ni l'état global dans le temps ni le parcours d'une requête entre services : on voit des événements isolés, sans vue d'ensemble."
+        },
+        {
+          "id": "rien-de-plus",
+          "label": "Garder uniquement les quelques seuils de surveillance déjà en place",
+          "competencyScores": { "piliers-observabilite": 0, "metriques-prometheus": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Des seuils figés ne répondent qu'à des questions connues : face à une panne imprévue, on reste aveugle, exactement la situation actuelle."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choisir-approche-metriques" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choisir-approche-metriques",
+      "title": "Explorer l'inconnu, pas seulement surveiller",
+      "context": "La surveillance répond à des questions connues (le CPU dépasse-t-il 80 % ?) ; l'observabilité permet d'explorer des questions inconnues à partir des signaux. Prometheus collecte les métriques en séries temporelles, interrogées en PromQL.",
+      "event": "Comment outilles-tu la métrique et l'exploration ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["metriques-prometheus", "surveillance-vs-observabilite"],
+      "choices": [
+        {
+          "id": "prometheus-exploratoire",
+          "label": "Collecter les métriques avec Prometheus et les explorer librement en PromQL pour investiguer l'inattendu",
+          "competencyScores": { "metriques-prometheus": 15, "surveillance-vs-observabilite": 30 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Prometheus, standard de fait de la métrique cloud native, stocke des séries temporelles qu'on interroge en PromQL : on peut explorer des questions qu'on n'avait pas anticipées."
+        },
+        {
+          "id": "alertes-fixes",
+          "label": "Ajouter seulement quelques alertes sur des seuils fixes déjà identifiés",
+          "competencyScores": { "metriques-prometheus": 10, "surveillance-vs-observabilite": 8 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Utile pour les cas connus, mais on reste dans la surveillance : les pannes imprévues, qui n'ont pas de seuil dédié, passeront toujours sous le radar."
+        },
+        {
+          "id": "regarder-a-la-main",
+          "label": "Renoncer à un outil de métriques et inspecter les serveurs à la main en cas de problème",
+          "competencyScores": { "metriques-prometheus": 0, "surveillance-vs-observabilite": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans collecte de métriques dans le temps, impossible de corréler ou de remonter dans l'historique : le diagnostic d'une panne inconnue devient hors de portée."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-opacite" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-opacite",
+      "title": "Incident : panne inexplicable",
+      "context": "Une dégradation sévère frappe le service. Faute de signaux suffisants, l'équipe ne peut ni localiser la cause ni remonter dans le temps : elle tâtonne pendant que l'incident dure.",
+      "event": "Comment sors-tu de l'aveuglement ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["piliers-observabilite", "surveillance-vs-observabilite"],
+      "choices": [
+        {
+          "id": "instrumenter-vraiment",
+          "label": "Instrumenter en urgence les trois signaux et explorer les métriques en PromQL pour isoler la cause",
+          "competencyScores": { "piliers-observabilite": 25, "surveillance-vs-observabilite": 20 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "En rendant le système observable, on peut enfin poser des questions imprévues à partir des signaux et localiser la cause réelle. On traite le fond du problème."
+        },
+        {
+          "id": "ajouter-un-seuil",
+          "label": "Ajouter une alerte sur le symptôme visible du jour et attendre qu'il revienne",
+          "competencyScores": { "piliers-observabilite": 8, "surveillance-vs-observabilite": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On couvre un symptôme connu, mais le système reste opaque pour toute panne d'une autre nature : la prochaine surprise sera tout aussi aveugle."
+        },
+        {
+          "id": "redemarrer-en-boucle",
+          "label": "Redémarrer les services au hasard jusqu'à ce que ça reparte, sans instrumenter",
+          "competencyScores": { "piliers-observabilite": 0, "surveillance-vs-observabilite": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le système reste sans signaux exploitables : on ne comprend rien à la panne et on ne pourra pas diagnostiquer la suivante (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Le service émet métriques, logs et traces, collectés par Prometheus et explorables en PromQL : l'équipe peut diagnostiquer même les pannes qu'elle n'avait pas anticipées.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le service tourne à nouveau, mais reste opaque : sans signaux exploitables, la prochaine panne imprévue laissera l'équipe aussi démunie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

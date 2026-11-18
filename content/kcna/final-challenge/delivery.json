@@ -1,0 +1,168 @@
+{
+  "scenarioKey": "kcna-livraison",
+  "nodeSlug": "delivery",
+  "title": "Mettre en place une livraison fiable",
+  "objective": "Doter une équipe d'un pipeline CI/CD, faire de Git la source de vérité du cluster et distribuer les applications avec Helm, pour livrer souvent et revenir en arrière sans douleur.",
+  "briefing": "Une équipe déploie encore à la main, en lançant des commandes kubectl directement sur la production, et personne ne sait exactement ce qui tourne. Les retours en arrière sont hasardeux. Tu dois poser une chaîne de livraison saine : intégration continue, GitOps et paquetage Helm.",
+  "competencies": ["ci-cd", "gitops", "helm-paquets"],
+  "competencyWeights": { "ci-cd": 40, "gitops": 30, "helm-paquets": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "automatiser-livraison",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "deploiement-ingérable",
+      "description": "Les déploiements se font à la main sans source de vérité : l'état réel dérive, et un retour en arrière fiable devient impossible.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "automatiser-livraison",
+      "title": "Du code à la production, sans étapes manuelles",
+      "context": "La CI construit et teste automatiquement à chaque changement ; la CD porte le résultat vers les environnements. L'objectif : livrer souvent, en petites étapes sûres, avec un retour rapide en cas de problème.",
+      "event": "Comment structures-tu le chemin du code vers la production ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["ci-cd", "gitops"],
+      "choices": [
+        {
+          "id": "pipeline-cicd",
+          "label": "Mettre en place un pipeline CI/CD qui construit, teste et déploie automatiquement à chaque commit",
+          "competencyScores": { "ci-cd": 40, "gitops": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le pipeline rend la livraison rapide, répétable et fiable, sans étapes manuelles : les problèmes sont détectés tôt et chaque version suit le même chemin."
+        },
+        {
+          "id": "script-deploy-partiel",
+          "label": "Écrire un script de déploiement que chacun lance depuis son poste quand il le souhaite",
+          "competencyScores": { "ci-cd": 15, "gitops": 8 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un script lancé à la main depuis des postes variés n'est ni répétable ni tracé : les déploiements divergent selon qui déclenche et quand."
+        },
+        {
+          "id": "kubectl-prod",
+          "label": "Continuer à taper les commandes kubectl directement sur la production",
+          "competencyScores": { "ci-cd": 0, "gitops": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Déployer à la main sur la prod multiplie les erreurs et les écarts non documentés : c'est exactement la situation qu'on veut quitter."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "source-de-verite" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "source-de-verite",
+      "title": "Source de vérité et paquetage",
+      "context": "Le GitOps fait de Git la source de vérité de l'état désiré : un agent (Argo CD, Flux) surveille le dépôt et réconcilie le cluster. Helm empaquète les applications en charts paramétrables, installables et réversibles en une commande.",
+      "event": "Comment gères-tu l'état voulu et la distribution des applications ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["gitops", "helm-paquets"],
+      "choices": [
+        {
+          "id": "gitops-plus-helm",
+          "label": "Décrire l'état voulu dans Git (réconcilié par un agent GitOps) et empaqueter les applications en charts Helm",
+          "competencyScores": { "gitops": 15, "helm-paquets": 30 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Git devient la source de vérité tracée et réversible (déployer = fusionner, revenir = revert), et Helm distribue proprement les applications paramétrées par environnement."
+        },
+        {
+          "id": "helm-sans-gitops",
+          "label": "Utiliser Helm mais lancer helm install/upgrade à la main sur le cluster, sans dépôt de référence",
+          "competencyScores": { "gitops": 8, "helm-paquets": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Helm facilite l'installation, mais sans source de vérité Git l'état réel peut dériver et les retours en arrière restent manuels et flous."
+        },
+        {
+          "id": "yaml-dispersés",
+          "label": "Garder des YAML éparpillés sur les postes et appliquer à la main au besoin",
+          "competencyScores": { "gitops": 0, "helm-paquets": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans dépôt unique ni paquetage, personne ne sait quel est l'état voulu : la dérive s'installe et le retour arrière devient un pari."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-rollback" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-rollback",
+      "title": "Incident : une version casse la prod",
+      "context": "Un déploiement manuel a cassé la production. Comme l'état voulu n'est décrit nulle part de façon fiable, personne ne sait à quelle version revenir ni comment.",
+      "event": "Comment rétablis-tu le service et fiabilises-tu les retours ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["gitops", "helm-paquets"],
+      "choices": [
+        {
+          "id": "revert-git-ou-rollback-helm",
+          "label": "Revenir à l'état précédent via un revert Git réconcilié par l'agent, ou un helm rollback de la release",
+          "competencyScores": { "gitops": 25, "helm-paquets": 20 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Avec Git comme source de vérité, revenir en arrière = revenir sur un commit ; avec Helm, rollback restaure la version précédente de la release. Le retour devient fiable et tracé."
+        },
+        {
+          "id": "corriger-a-chaud",
+          "label": "Bricoler un correctif directement sur la prod pour éteindre l'incident",
+          "competencyScores": { "gitops": 8, "helm-paquets": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On rétablit peut-être le service, mais on creuse l'écart entre l'état réel et tout état documenté : la dette et la confusion grandissent."
+        },
+        {
+          "id": "redeployer-au-hasard",
+          "label": "Redéployer à la main une version prise au hasard en espérant qu'elle soit stable",
+          "competencyScores": { "gitops": 0, "helm-paquets": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Sans source de vérité ni release gérée, on ne sait pas ce qu'on déploie : le retour arrière fiable reste impossible (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La livraison passe par un pipeline CI/CD, Git est la source de vérité réconciliée par un agent GitOps, et les applications sont distribuées en charts Helm. Déploiements fréquents et retours en arrière simples.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Les déploiements restent manuels et sans source de vérité : l'état réel dérive et aucun retour en arrière fiable n'est possible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

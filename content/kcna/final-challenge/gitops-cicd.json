@@ -1,0 +1,168 @@
+{
+  "scenarioKey": "kcna-gitops",
+  "nodeSlug": "gitops-cicd",
+  "title": "Maîtriser la dérive et déployer une base avec le bon outil",
+  "objective": "Rétablir la cohérence d'un cluster qui dérive de son dépôt Git et choisir entre chart Helm et operator pour déployer une base de données exigeante, sans retomber dans les changements manuels.",
+  "briefing": "Ton cluster est géré en GitOps avec un agent qui réconcilie Git vers le cluster. Un collègue a modifié des objets à la main en production pour aller vite, et l'état réel a commencé à diverger de Git. En parallèle, l'équipe doit déployer une base PostgreSQL avec sauvegardes et bascule automatiques. Tu dois rétablir la discipline GitOps et choisir le bon outil de déploiement.",
+  "competencies": ["gitops-reconciliation", "helm-releases", "operators-crd"],
+  "competencyWeights": { "gitops-reconciliation": 40, "helm-releases": 30, "operators-crd": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "gerer-derive",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "git-court-circuite",
+      "description": "Le cluster est piloté par des changements manuels hors de Git : la source de vérité est contournée et la cohérence n'est plus garantie.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "gerer-derive",
+      "title": "Le cluster dérive de Git",
+      "context": "En GitOps, le dépôt Git décrit l'état voulu et un agent (Argo CD, Flux) réconcilie en continu le cluster. Des changements manuels ont créé un écart entre l'état réel et ce que Git décrit.",
+      "event": "Comment traites-tu la dérive ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["gitops-reconciliation", "helm-releases"],
+      "choices": [
+        {
+          "id": "reporter-dans-git",
+          "label": "Porter les changements voulus dans Git et laisser l'agent réconcilier ; interdire les modifications manuelles directes",
+          "competencyScores": { "gitops-reconciliation": 40, "helm-releases": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Git reste la seule source de vérité : tout changement passe par un commit, l'agent applique, et l'état réel ne peut plus dériver durablement. Traçable et cohérent."
+        },
+        {
+          "id": "desync-agent",
+          "label": "Désactiver temporairement l'agent GitOps pour garder les modifications faites à la main",
+          "competencyScores": { "gitops-reconciliation": 10, "helm-releases": 8 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Couper l'agent fige la dérive au lieu de la corriger : on perd la réconciliation continue et la cohérence avec Git, pour conserver un bricolage."
+        },
+        {
+          "id": "modifier-a-la-main",
+          "label": "Continuer d'ajuster les objets directement sur le cluster, c'est plus rapide",
+          "competencyScores": { "gitops-reconciliation": 0, "helm-releases": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On court-circuite la source de vérité : l'agent va soit écraser les changements, soit les laisser diverger. La traçabilité et la cohérence s'effondrent."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "deployer-base" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "deployer-base",
+      "title": "Déployer la base de données",
+      "context": "Helm empaquète des manifestes en charts (installation, upgrade, rollback d'une release) mais ne gère pas la vie opérationnelle. Un operator, via une CRD et un controller, automatise sauvegardes, bascule et réparation dans la durée.",
+      "event": "Quelle approche choisis-tu pour une base avec sauvegardes et bascule automatiques ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["operators-crd", "helm-releases"],
+      "choices": [
+        {
+          "id": "operator-postgres",
+          "label": "Installer un operator PostgreSQL et déclarer un objet PostgresCluster : le controller gère sauvegardes et bascule en continu",
+          "competencyScores": { "operators-crd": 30, "helm-releases": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Seul l'operator automatise la gestion opérationnelle dans la durée : sa CRD déclare la base et son controller assure sauvegardes, bascule et réparation. C'est le besoin exact."
+        },
+        {
+          "id": "chart-helm-seul",
+          "label": "Installer un chart Helm de PostgreSQL et gérer les sauvegardes et la bascule à la main ensuite",
+          "competencyScores": { "operators-crd": 10, "helm-releases": 15 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le chart installe vite, mais une fois la release posée Helm ne surveille plus la base : sauvegardes et bascule retombent sur l'équipe, ce qu'on voulait éviter."
+        },
+        {
+          "id": "manifestes-main",
+          "label": "Écrire et appliquer à la main les manifestes de la base, sans chart ni operator",
+          "competencyScores": { "operators-crd": 0, "helm-releases": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Verbeux, difficile à maintenir et sans aucune automatisation opérationnelle : ni sauvegardes ni bascule, tout repose sur des gestes manuels fragiles."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-manuel" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-manuel",
+      "title": "Incident : panne de la base et cluster incohérent",
+      "context": "Le primaire de la base tombe et aucune bascule automatique n'était en place ; par ailleurs des objets modifiés à la main ont été écrasés par l'agent, semant la confusion. La production est touchée.",
+      "event": "Comment remets-tu de l'ordre durablement ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["gitops-reconciliation", "operators-crd"],
+      "choices": [
+        {
+          "id": "operator-et-git",
+          "label": "Confier la base à un operator (bascule et sauvegardes automatiques) et ramener tout l'état voulu dans Git",
+          "competencyScores": { "gitops-reconciliation": 25, "operators-crd": 20 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'operator automatise enfin la vie opérationnelle de la base, et Git redevient la source de vérité réconciliée : on traite à la fois la panne et la dérive."
+        },
+        {
+          "id": "basculer-a-la-main",
+          "label": "Promouvoir une réplique à la main et continuer à ajuster les objets hors de Git",
+          "competencyScores": { "gitops-reconciliation": 8, "operators-crd": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On rétablit le service dans l'urgence, mais sans automatisation ni source de vérité : la prochaine panne et la prochaine dérive reviendront."
+        },
+        {
+          "id": "tout-a-la-main",
+          "label": "Gérer base et cluster entièrement à la main, en abandonnant GitOps pour reprendre le contrôle",
+          "competencyScores": { "gitops-reconciliation": 0, "operators-crd": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On abandonne la source de vérité et l'automatisation : le cluster redevient ingérable et incohérent, piloté par des gestes manuels (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Le cluster est de nouveau piloté par Git (réconcilié par l'agent) et la base tourne sous un operator qui gère sauvegardes et bascule. Cohérence et automatisation rétablies.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le cluster est repiloté à la main, hors de Git, et la base n'a aucune bascule automatique : cohérence et résilience sont perdues.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+{
+  "scenarioKey": "kcna-config-stockage",
+  "nodeSlug": "config-storage",
+  "title": "Externaliser la config et rendre les données persistantes",
+  "objective": "Sortir la configuration de l'image, protéger les données sensibles et donner à une base de données un stockage qui survit au redémarrage des pods.",
+  "briefing": "Tu reprends le déploiement d'une application et de sa base PostgreSQL. L'URL de la base et le mot de passe sont codés en dur dans l'image, et la base repart vide à chaque redémarrage du pod. Tu dois externaliser la configuration proprement et garantir la persistance des données, sans exposer les secrets.",
+  "competencies": ["configuration-externalisee", "gestion-secrets", "persistance-volumes"],
+  "competencyWeights": { "configuration-externalisee": 40, "gestion-secrets": 30, "persistance-volumes": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "externaliser-config",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "donnees-perdues",
+      "description": "Les données de la base vivent dans le système de fichiers éphémère du conteneur : elles sont perdues à chaque recréation du pod.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "externaliser-config",
+      "title": "Sortir la configuration de l'image",
+      "context": "L'URL de la base (non sensible) et le mot de passe (sensible) sont codés en dur dans l'image, obligeant à reconstruire une image par environnement. Kubernetes offre le ConfigMap pour le non sensible et le Secret pour le sensible.",
+      "event": "Comment externalises-tu ces deux réglages ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["configuration-externalisee", "gestion-secrets"],
+      "choices": [
+        {
+          "id": "configmap-plus-secret",
+          "label": "Mettre l'URL dans un ConfigMap et le mot de passe dans un Secret, injectés dans le pod",
+          "competencyScores": { "configuration-externalisee": 40, "gestion-secrets": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La même image sert tous les environnements : le ConfigMap porte le non sensible, le Secret isole le sensible. C'est exactement la séparation attendue."
+        },
+        {
+          "id": "tout-configmap",
+          "label": "Tout mettre dans un seul ConfigMap, mot de passe compris, pour simplifier",
+          "competencyScores": { "configuration-externalisee": 20, "gestion-secrets": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "On externalise bien la config, mais mettre un mot de passe en clair dans un ConfigMap le prive du traitement réservé aux Secrets (RBAC, chiffrement au repos)."
+        },
+        {
+          "id": "rebuild-par-env",
+          "label": "Garder les valeurs dans l'image et reconstruire une image par environnement",
+          "competencyScores": { "configuration-externalisee": 0, "gestion-secrets": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "C'est la mauvaise pratique de départ : une image par environnement, des secrets figés dans l'image, impossible à faire évoluer sans rebuild."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "persister-donnees" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "persister-donnees",
+      "title": "Rendre les données de la base persistantes",
+      "context": "La base écrit sous /var/lib/postgresql/data, dans le système de fichiers éphémère du conteneur : tout disparaît au redémarrage. Un PersistentVolumeClaim demande du stockage, lié à un PersistentVolume, souvent provisionné par une StorageClass.",
+      "event": "Comment garantis-tu la survie des données ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["persistance-volumes", "gestion-secrets"],
+      "choices": [
+        {
+          "id": "pvc-monte",
+          "label": "Créer un PersistentVolumeClaim et le monter sur le répertoire de données de PostgreSQL",
+          "competencyScores": { "persistance-volumes": 30, "gestion-secrets": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Les écritures vont alors dans le PersistentVolume lié au PVC, hors du conteneur : les données survivent à la recréation du pod tant qu'il référence le même PVC."
+        },
+        {
+          "id": "emptydir",
+          "label": "Monter un volume emptyDir sur le répertoire de données pour avoir un volume",
+          "competencyScores": { "persistance-volumes": 8, "gestion-secrets": 5 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un emptyDir survit au redémarrage du conteneur mais disparaît avec le pod : ce n'est pas de la persistance pour une base de données."
+        },
+        {
+          "id": "aucun-volume",
+          "label": "Ne rien changer : la base recrée son schéma au démarrage de toute façon",
+          "competencyScores": { "persistance-volumes": 0, "gestion-secrets": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le schéma n'est pas les données : sans volume persistant, chaque redémarrage repart d'une base vide. Perte de données garantie."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-persistance" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-persistance",
+      "title": "Incident : la base repart vide",
+      "context": "Le pod de la base a été recréé après une mise à jour de nœud, et toutes les données écrites dans le conteneur ont disparu. Les secrets traînent aussi en clair dans un ConfigMap.",
+      "event": "Comment sécurises-tu durablement données et secrets ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["persistance-volumes", "configuration-externalisee"],
+      "choices": [
+        {
+          "id": "pvc-et-secret-propre",
+          "label": "Monter un PVC sur le répertoire de données et déplacer les valeurs sensibles vers un Secret dédié",
+          "competencyScores": { "persistance-volumes": 25, "configuration-externalisee": 20 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On traite les deux dettes à la racine : stockage persistant hors du conteneur, et secrets isolés dans un Secret protégeable par RBAC. L'invariant devient structurel."
+        },
+        {
+          "id": "backup-manuel",
+          "label": "Mettre en place une sauvegarde manuelle régulière des données, sans volume persistant",
+          "competencyScores": { "persistance-volumes": 10, "configuration-externalisee": 8 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Une sauvegarde limite la casse mais ne rend pas les écritures persistantes : entre deux sauvegardes, toute recréation de pod perd des données."
+        },
+        {
+          "id": "ignorer-perte",
+          "label": "Accepter la perte et laisser la base se reconstruire vide à chaque redémarrage",
+          "competencyScores": { "persistance-volumes": 0, "configuration-externalisee": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Les données restent dans le système de fichiers éphémère du conteneur : chaque recréation les efface (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La configuration est externalisée (ConfigMap pour le non sensible, Secret pour le sensible) et la base écrit dans un PersistentVolume : ses données survivent aux recréations de pods.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "L'application tourne, mais la base perd ses données à chaque recréation de pod : aucune persistance réelle n'a été mise en place.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

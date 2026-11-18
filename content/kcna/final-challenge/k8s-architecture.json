@@ -1,0 +1,168 @@
+{
+  "scenarioKey": "kcna-architecture",
+  "nodeSlug": "k8s-architecture",
+  "title": "Garder le plan de contrôle debout",
+  "objective": "Diagnostiquer une panne qui touche le plan de contrôle d'un cluster, protéger l'état stocké dans etcd et rétablir le service sans perdre la mémoire du cluster.",
+  "briefing": "Tu es d'astreinte sur un cluster de production. Les développeurs signalent que kubectl ne répond plus et qu'aucun nouveau déploiement ne passe, alors que les applications déjà lancées continuent de tourner. Le soupçon pèse sur le plan de contrôle. Tu dois isoler le composant fautif et surtout préserver etcd, la mémoire du cluster.",
+  "competencies": ["plan-de-controle", "etcd-stockage", "composants-noeud"],
+  "competencyWeights": { "plan-de-controle": 40, "etcd-stockage": 30, "composants-noeud": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "localiser-panne",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "etcd-perdu",
+      "description": "L'état du cluster stocké dans etcd a été perdu sans sauvegarde exploitable : la mémoire du cluster est détruite.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "localiser-panne",
+      "title": "Quel composant est en cause",
+      "context": "Les pods existants tournent toujours, mais l'API ne répond plus et rien de nouveau n'est planifié. Le plan de contrôle décide (apiserver, etcd, scheduler, controller-manager) ; les nœuds exécutent (kubelet, kube-proxy, runtime).",
+      "event": "Par où commences-tu le diagnostic ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["plan-de-controle", "etcd-stockage"],
+      "choices": [
+        {
+          "id": "verifier-apiserver-etcd",
+          "label": "Vérifier d'abord kube-apiserver et sa connexion à etcd, puisque l'API muette et l'absence de planification pointent le plan de contrôle",
+          "competencyScores": { "plan-de-controle": 40, "etcd-stockage": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Tout passe par l'apiserver, seul composant qui parle à etcd. Les workloads qui survivent alors que l'API est muette désignent clairement le plan de contrôle."
+        },
+        {
+          "id": "redemarrer-kubelets",
+          "label": "Redémarrer les kubelets des nœuds de travail pour relancer les conteneurs",
+          "competencyScores": { "plan-de-controle": 10, "etcd-stockage": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Mauvaise piste : les conteneurs tournent déjà, le kubelet n'est pas en cause. On s'agite côté nœud alors que le problème est au plan de contrôle."
+        },
+        {
+          "id": "reinstaller-cluster",
+          "label": "Repartir de zéro : réinstaller le cluster pour effacer le problème",
+          "competencyScores": { "plan-de-controle": 0, "etcd-stockage": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Réaction disproportionnée qui menace etcd, où vit tout l'état du cluster. On détruit la mémoire au lieu de diagnostiquer."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "proteger-etcd" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "proteger-etcd",
+      "title": "Intervenir sans perdre la mémoire",
+      "context": "L'apiserver doit être redémarré avec une configuration corrigée. etcd est la base clé-valeur qui stocke tout l'état du cluster ; sa sauvegarde est critique. Les nœuds de travail continuent d'exécuter les conteneurs.",
+      "event": "Comment mènes-tu l'intervention ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["etcd-stockage", "composants-noeud"],
+      "choices": [
+        {
+          "id": "snapshot-puis-corriger",
+          "label": "Prendre un snapshot d'etcd, puis corriger et redémarrer l'apiserver sans toucher aux nœuds de travail",
+          "competencyScores": { "etcd-stockage": 30, "composants-noeud": 15 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le snapshot sécurise l'état avant toute manipulation ; on répare le plan de contrôle pendant que les nœuds exécutent toujours les charges. Intervention ciblée et réversible."
+        },
+        {
+          "id": "vider-etcd",
+          "label": "Vider etcd pour repartir sur une base « propre » et laisser les objets se recréer",
+          "competencyScores": { "etcd-stockage": 5, "composants-noeud": 5 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Dangereux : etcd ne se « recrée » pas, il contient l'unique copie de l'état voulu. Sans sauvegarde, on prend un risque énorme pour rien."
+        },
+        {
+          "id": "supprimer-donnees-etcd",
+          "label": "Supprimer le répertoire de données d'etcd sans sauvegarde pour forcer un redémarrage",
+          "competencyScores": { "etcd-stockage": 0, "composants-noeud": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On efface la mémoire du cluster sans filet : tous les objets déclarés disparaissent. C'est la faute la plus coûteuse possible."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-etcd" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-etcd",
+      "title": "Incident : etcd en danger",
+      "context": "Une manipulation hasardeuse a corrompu l'état dans etcd ; l'apiserver refuse de démarrer proprement et l'historique du cluster est menacé.",
+      "event": "Comment sauver la situation ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["etcd-stockage", "plan-de-controle"],
+      "choices": [
+        {
+          "id": "restaurer-snapshot",
+          "label": "Restaurer etcd depuis le dernier snapshot sain, puis relancer l'apiserver sur cet état",
+          "competencyScores": { "etcd-stockage": 25, "plan-de-controle": 20 },
+          "effects": [
+            { "variable": "integrity", "op": "INCREASE", "value": 1 },
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La sauvegarde d'etcd est exactement ce qui permet de retrouver l'état du cluster. On rétablit la mémoire, puis le plan de contrôle repart dessus."
+        },
+        {
+          "id": "reconstituer-partiel",
+          "label": "Réappliquer à la main les manifestes les plus importants retrouvés dans Git",
+          "competencyScores": { "etcd-stockage": 10, "plan-de-controle": 8 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Mieux que rien si une sauvegarde manque, mais on ne récupère que ce qui était versionné : des objets et des secrets peuvent manquer."
+        },
+        {
+          "id": "abandonner-etat",
+          "label": "Accepter la perte et laisser le cluster redémarrer vide",
+          "competencyScores": { "etcd-stockage": 0, "plan-de-controle": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On abandonne tout l'état du cluster sans tentative de restauration : la mémoire est définitivement perdue (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Le composant fautif du plan de contrôle a été isolé et réparé, etcd protégé par un snapshot, et le cluster a retrouvé une API réactive sans perte d'état.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le service est revenu, mais l'état historique du cluster a été perdu : objets, configurations et secrets ont disparu avec etcd.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
