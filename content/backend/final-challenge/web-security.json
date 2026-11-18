@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-web-security",
+  "nodeSlug": "web-security",
+  "title": "Boucher une chaîne d'attaques sur une API exposée",
+  "objective": "Neutraliser injection, XSS/CSRF et SSRF sur une API publique en traitant la donnée comme non fiable, sans exposer de secrets.",
+  "briefing": "Tu es ingénieur backend sécurité. Un formulaire concatène les entrées dans une requête SQL, une zone de commentaires renvoie du HTML non échappé, et un endpoint « importer depuis une URL » accepte n'importe quelle adresse. Un scan OWASP s'allume de partout. Tu dois fermer ces failles sans tout casser ni laisser fuiter de secrets.",
+  "competencies": [
+    "injection-prevention",
+    "xss-csrf-defense",
+    "secrets-management"
+  ],
+  "competencyWeights": {
+    "injection-prevention": 40,
+    "xss-csrf-defense": 35,
+    "secrets-management": 25
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "stop-injection",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "injection-left-open",
+      "description": "Une entrée utilisateur a été laissée interprétée comme instruction : une injection exploitable subsiste en production.",
+      "whenState": "systemIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "stop-injection",
+      "title": "Arrêter l'injection à la racine",
+      "context": "La requête est construite par concaténation : `\"... WHERE nom = '\" + input + \"'\"`. Un `' OR '1'='1` suffit à tout lire.",
+      "event": "Comment neutraliser l'injection ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "injection-prevention",
+        "xss-csrf-defense"
+      ],
+      "choices": [
+        {
+          "id": "parametrized-queries",
+          "label": "Utiliser des requêtes paramétrées (bind variables) et valider les entrées en liste blanche au bord",
+          "competencyScores": {
+            "injection-prevention": 40,
+            "xss-csrf-defense": 15
+          },
+          "effects": [
+            {
+              "variable": "exploitRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Les paramètres séparent données et code : l'entrée n'est plus interprétée. La racine commune des injections, c'est de ne jamais mélanger donnée et instruction."
+        },
+        {
+          "id": "escape-manually",
+          "label": "Échapper les caractères dangereux dans l'entrée avant de concaténer",
+          "competencyScores": {
+            "injection-prevention": 12
+          },
+          "effects": [
+            {
+              "variable": "exploitRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "L'échappement manuel oublie toujours un cas et varie selon le contexte : fragile face à l'injection, contrairement au paramétrage."
+        },
+        {
+          "id": "blacklist-keywords",
+          "label": "Bloquer les mots-clés SQL suspects dans les entrées",
+          "competencyScores": {
+            "injection-prevention": 0,
+            "xss-csrf-defense": 0
+          },
+          "effects": [
+            {
+              "variable": "exploitRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Une liste noire se contourne par encodage et variantes : faux sentiment de sécurité, la faille reste."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "xss-csrf-ssrf"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "xss-csrf-ssrf",
+      "title": "Fermer XSS, CSRF et SSRF",
+      "context": "Les commentaires s'affichent sans échappement (XSS), les écritures ne vérifient pas l'origine (CSRF) et l'import accepte des URL internes comme http://169.254.169.254 (SSRF).",
+      "event": "Comment couvrir ces trois fronts ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "xss-csrf-defense",
+        "secrets-management"
+      ],
+      "choices": [
+        {
+          "id": "encode-tokens-allowlist",
+          "label": "Échapper les sorties + CSP contre le XSS, jetons anti-CSRF (ou SameSite) sur les écritures, et liste blanche de destinations + blocage des IP internes contre le SSRF",
+          "competencyScores": {
+            "xss-csrf-defense": 35,
+            "secrets-management": 20
+          },
+          "effects": [
+            {
+              "variable": "exploitRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Chaque faille a sa parade dédiée ; le SSRF est bloqué en n'autorisant que des destinations sûres, protégeant les secrets d'instance."
+        },
+        {
+          "id": "sanitize-input-only",
+          "label": "Nettoyer les entrées à l'arrivée et faire confiance ensuite",
+          "competencyScores": {
+            "xss-csrf-defense": 12
+          },
+          "effects": [
+            {
+              "variable": "exploitRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Le XSS se joue à la sortie selon le contexte d'affichage ; nettoyer à l'entrée ne suffit pas et laisse CSRF et SSRF ouverts."
+        },
+        {
+          "id": "disable-cors",
+          "label": "Ouvrir complètement CORS pour que tout marche et régler plus tard",
+          "competencyScores": {
+            "xss-csrf-defense": 0,
+            "secrets-management": 0
+          },
+          "effects": [
+            {
+              "variable": "exploitRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Ouvrir CORS en grand élargit la surface d'attaque sans rien corriger : on aggrave au lieu de protéger."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "exploitRisk >= 3",
+          "nextNodeId": "incident-breach"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-breach",
+      "title": "Incident : une injection a fuité des données",
+      "context": "Les logs montrent qu'une injection a permis d'extraire une table avant les correctifs.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "injection-prevention",
+        "secrets-management"
+      ],
+      "choices": [
+        {
+          "id": "patch-rotate-notify",
+          "label": "Déployer les requêtes paramétrées, faire tourner les secrets potentiellement exposés, auditer l'étendue et notifier",
+          "competencyScores": {
+            "injection-prevention": 30,
+            "secrets-management": 20
+          },
+          "effects": [
+            {
+              "variable": "exploitRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On ferme la faille, on révoque ce qui a pu fuiter et on évalue l'impact : réponse d'incident en règle."
+        },
+        {
+          "id": "downplay",
+          "label": "Minimiser : peu de données, probablement pas grave, on ne change rien",
+          "competencyScores": {
+            "injection-prevention": 0,
+            "secrets-management": 0
+          },
+          "effects": [
+            {
+              "variable": "systemIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse la faille et les secrets exposés en l'état : injection exploitable persistante (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "systemIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'injection est neutralisée par paramétrage, XSS/CSRF/SSRF sont couverts et aucun secret n'est exposé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "L'API répond, mais une injection exploitable subsiste : l'intégrité du système n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,243 @@
+{
+  "scenarioKey": "backend-design-principles",
+  "nodeSlug": "design-principles",
+  "title": "Réparer un module anémique au couplage toxique",
+  "objective": "Rendre un module maintenable : logique dans le domaine, dépendances inversées, frontières de contexte nettes, sans abstraction gratuite.",
+  "briefing": "Tu es ingénieur backend. Un module central est un sac à nœuds : les entités ne sont que des sacs de getters/setters, la logique métier est éparpillée dans des services, et tout dépend directement de la base. Chaque changement casse autre chose. Tu dois assainir la conception sans sur-ingénierie.",
+  "competencies": [
+    "solid-principles",
+    "domain-modeling",
+    "coupling-cohesion"
+  ],
+  "competencyWeights": {
+    "solid-principles": 35,
+    "domain-modeling": 35,
+    "coupling-cohesion": 30
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "fix-anemic-model",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "domain-coupled-infra",
+      "description": "Le domaine a été laissé couplé directement à l'infrastructure : toute évolution technique casse le métier.",
+      "whenState": "modelIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fix-anemic-model",
+      "title": "Rapatrier la logique dans le domaine",
+      "context": "Les entités n'exposent que des getters/setters (anemic domain model) ; les invariants métier vivent dans des services qui manipulent l'état de l'extérieur.",
+      "event": "Comment restaurer un vrai modèle de domaine ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "domain-modeling",
+        "coupling-cohesion"
+      ],
+      "choices": [
+        {
+          "id": "rich-domain-aggregates",
+          "label": "Encapsuler les invariants dans des entités/agrégats riches qui protègent leur état, et définir des value objects immuables",
+          "competencyScores": {
+            "domain-modeling": 35,
+            "coupling-cohesion": 25
+          },
+          "effects": [
+            {
+              "variable": "designDebtRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Un modèle riche garde ses invariants à l'intérieur : la cohésion monte, et l'état ne peut plus être corrompu de l'extérieur."
+        },
+        {
+          "id": "add-service-layer",
+          "label": "Ajouter une couche de services supplémentaire pour centraliser la logique",
+          "competencyScores": {
+            "domain-modeling": 12,
+            "coupling-cohesion": 10
+          },
+          "effects": [
+            {
+              "variable": "designDebtRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Empiler des services autour d'entités anémiques déplace la logique sans l'encapsuler : le modèle reste un sac de données."
+        },
+        {
+          "id": "more-getters-setters",
+          "label": "Exposer encore plus de setters pour que chaque service fasse ce qu'il veut",
+          "competencyScores": {
+            "domain-modeling": 0,
+            "coupling-cohesion": 0
+          },
+          "effects": [
+            {
+              "variable": "designDebtRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Multiplier les setters ouvre l'état à tout le monde : les invariants ne sont plus garantis, le couplage explose."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "invert-dependencies"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "invert-dependencies",
+      "title": "Inverser les dépendances et border le contexte",
+      "context": "Le domaine importe directement le code d'accès base. Deux responsabilités métier distinctes sont mélangées dans le même module.",
+      "event": "Comment découpler et clarifier les frontières ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "solid-principles",
+        "coupling-cohesion"
+      ],
+      "choices": [
+        {
+          "id": "dip-bounded-context",
+          "label": "Appliquer le DIP : le domaine définit des ports, l'infrastructure les implémente ; séparer les deux responsabilités en contextes bornés",
+          "competencyScores": {
+            "solid-principles": 35,
+            "coupling-cohesion": 25
+          },
+          "effects": [
+            {
+              "variable": "designDebtRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Le DIP fait pointer les dépendances vers l'intérieur (cœur de l'hexagonal) ; les contextes bornés isolent les responsabilités."
+        },
+        {
+          "id": "interface-everything",
+          "label": "Extraire une interface devant chaque classe pour « découpler »",
+          "competencyScores": {
+            "solid-principles": 12
+          },
+          "effects": [
+            {
+              "variable": "designDebtRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Des interfaces à un seul implémenteur partout ajoutent de l'abstraction sans réduire le couplage réel : sur-ingénierie."
+        },
+        {
+          "id": "keep-direct-deps",
+          "label": "Laisser le domaine appeler directement la base, c'est plus direct",
+          "competencyScores": {
+            "solid-principles": 0,
+            "coupling-cohesion": 0
+          },
+          "effects": [
+            {
+              "variable": "designDebtRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le domaine reste couplé à l'infrastructure : tout changement technique se propage au métier. C'est la dette de départ."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "designDebtRisk >= 3",
+          "nextNodeId": "incident-infra-leak"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-infra-leak",
+      "title": "Incident : un changement d'infra casse le métier",
+      "context": "Un changement de librairie d'accès base a cassé des règles métier, car le domaine en dépendait directement.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "solid-principles",
+        "domain-modeling"
+      ],
+      "choices": [
+        {
+          "id": "extract-ports",
+          "label": "Extraire des ports dans le domaine, déplacer l'adaptateur en périphérie et verrouiller la règle par un test d'architecture",
+          "competencyScores": {
+            "solid-principles": 30,
+            "domain-modeling": 20
+          },
+          "effects": [
+            {
+              "variable": "designDebtRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On rétablit la dépendance vers l'intérieur : le métier ne connaît plus que des ports, l'infra devient remplaçable."
+        },
+        {
+          "id": "patch-in-domain",
+          "label": "Rustiner le domaine pour coller à la nouvelle librairie",
+          "competencyScores": {
+            "solid-principles": 0,
+            "domain-modeling": 0
+          },
+          "effects": [
+            {
+              "variable": "modelIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On renforce le couplage domaine↔infra au lieu de le rompre : la dette grossit (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "modelIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La logique vit dans un domaine riche, les dépendances pointent vers l'intérieur et les contextes sont nettement bornés.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le module tourne, mais le domaine reste couplé à l'infrastructure : sa maintenabilité n'est pas assurée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

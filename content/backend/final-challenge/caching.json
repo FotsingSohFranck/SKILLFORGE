@@ -1,0 +1,243 @@
+{
+  "scenarioKey": "backend-caching-coherence",
+  "nodeSlug": "caching",
+  "title": "Discipliner un cache qui sert du périmé et écroule la base",
+  "objective": "Rendre un cache cohérent et résistant en production : bon ordre d'invalidation, protection anti-stampede et TTL sans avalanche.",
+  "briefing": "Tu es ingénieur backend. Après une modification de profil, les utilisateurs voient parfois l'ancienne valeur, et chaque matin la base s'effondre quand les entrées de cache expirent en masse. Le cache, censé soulager la base, provoque incohérences et pannes. Tu dois le rendre cohérent et sûr sous charge.",
+  "competencies": [
+    "cache-invalidation",
+    "cache-coherence",
+    "cache-pathologies"
+  ],
+  "competencyWeights": {
+    "cache-invalidation": 35,
+    "cache-coherence": 35,
+    "cache-pathologies": 30
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-invalidation",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "stale-served-knowingly",
+      "description": "Du contenu périmé a été laissé servi sciemment sans invalidation : le cache diffuse des données fausses.",
+      "whenState": "cacheIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-invalidation",
+      "title": "Invalider dans le bon ordre",
+      "context": "En cache-aside, l'équipe met à jour l'entrée du cache à l'écriture, parfois avant d'écrire en base. Sous charge, du périmé réapparaît.",
+      "event": "Comment garder le cache cohérent avec la base ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "cache-invalidation",
+        "cache-coherence"
+      ],
+      "choices": [
+        {
+          "id": "write-db-then-delete",
+          "label": "Écrire d'abord la base, PUIS supprimer la clé du cache, avec un TTL court comme filet contre la race résiduelle",
+          "competencyScores": {
+            "cache-invalidation": 35,
+            "cache-coherence": 30
+          },
+          "effects": [
+            {
+              "variable": "staleRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Supprimer plutôt que mettre à jour, et dans l'ordre base-puis-cache, évite qu'une lecture concurrente ne re-cache l'ancienne valeur."
+        },
+        {
+          "id": "update-cache-entry",
+          "label": "Mettre à jour l'entrée du cache avec la nouvelle valeur plutôt que la supprimer",
+          "competencyScores": {
+            "cache-invalidation": 12,
+            "cache-coherence": 10
+          },
+          "effects": [
+            {
+              "variable": "staleRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Deux écritures concurrentes peuvent déposer leurs valeurs dans le désordre et laisser la mauvaise : supprimer est plus sûr."
+        },
+        {
+          "id": "delete-then-write",
+          "label": "Supprimer la clé d'abord, puis écrire en base",
+          "competencyScores": {
+            "cache-invalidation": 0,
+            "cache-coherence": 0
+          },
+          "effects": [
+            {
+              "variable": "staleRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Entre la suppression et la fin de l'écriture, une lecture lit l'ancienne valeur en base et la re-cache : le périmé revient. C'est le bug."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "protect-production"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "protect-production",
+      "title": "Protéger le cache en production",
+      "context": "Une clé très demandée expire « sèchement » et provoque une ruée sur la base (stampede) ; et 100 000 entrées pré-chargées à minuit avec le même TTL expirent toutes à 1 h (avalanche).",
+      "event": "Comment éviter que le cache n'écroule la base ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "cache-pathologies",
+        "cache-invalidation"
+      ],
+      "choices": [
+        {
+          "id": "lock-and-jitter",
+          "label": "Fusionner les requêtes de rechargement (verrou / refresh anticipé) contre le stampede, et ajouter du jitter au TTL contre l'avalanche",
+          "competencyScores": {
+            "cache-pathologies": 30,
+            "cache-invalidation": 20
+          },
+          "effects": [
+            {
+              "variable": "staleRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Une clé chaude ne doit jamais expirer d'un coup sans filet ; le jitter étale les expirations pour qu'elles ne frappent pas la base ensemble."
+        },
+        {
+          "id": "shorter-ttl",
+          "label": "Raccourcir tous les TTL pour rafraîchir plus souvent",
+          "competencyScores": {
+            "cache-pathologies": 12
+          },
+          "effects": [
+            {
+              "variable": "staleRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Des TTL courts et synchronisés aggravent l'avalanche et multiplient les miss : on tape plus souvent la base, pas moins."
+        },
+        {
+          "id": "cache-forever",
+          "label": "Mettre un TTL très long pour ne presque jamais expirer",
+          "competencyScores": {
+            "cache-pathologies": 0,
+            "cache-invalidation": 0
+          },
+          "effects": [
+            {
+              "variable": "staleRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Un TTL quasi infini sans invalidation fait servir du périmé durablement : on revient au problème de cohérence initial."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "staleRisk >= 3",
+          "nextNodeId": "incident-stale-live"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-stale-live",
+      "title": "Incident : du périmé servi en continu",
+      "context": "Après une mise à jour, une entrée reste incohérente et est servie à de nombreux utilisateurs.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "cache-invalidation",
+        "cache-coherence"
+      ],
+      "choices": [
+        {
+          "id": "evict-and-order",
+          "label": "Évincer la clé, corriger l'ordre d'invalidation (base puis cache) et ajouter une éviction sur écriture + TTL court en filet",
+          "competencyScores": {
+            "cache-invalidation": 30,
+            "cache-coherence": 20
+          },
+          "effects": [
+            {
+              "variable": "staleRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On purge l'entrée fautive et on rend l'invalidation structurelle : l'incohérence cesse et ne revient pas."
+        },
+        {
+          "id": "wait-ttl",
+          "label": "Attendre que le TTL expire : ça se corrigera tout seul",
+          "competencyScores": {
+            "cache-invalidation": 0,
+            "cache-coherence": 0
+          },
+          "effects": [
+            {
+              "variable": "cacheIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On continue de servir sciemment du faux jusqu'à expiration : atteinte directe à l'intégrité (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "cacheIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le cache invalide dans le bon ordre, résiste au stampede et à l'avalanche, et ne sert plus de périmé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le cache répond vite, mais sert sciemment des données périmées : sa cohérence n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

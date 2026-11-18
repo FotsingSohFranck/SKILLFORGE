@@ -1,0 +1,243 @@
+{
+  "scenarioKey": "backend-nosql-modeling",
+  "nodeSlug": "nosql-databases",
+  "title": "Choisir et modéliser un stock NoSQL sans se tromper de cohérence",
+  "objective": "Sélectionner la bonne famille NoSQL et un modèle orienté accès, avec un réglage de cohérence assumé, sans traiter du relationnel déguisé.",
+  "briefing": "Tu es ingénieur backend. Un nouveau service de feed d'activité explose en volume et les lectures relationnelles s'effondrent. L'équipe veut « passer en NoSQL » sans savoir lequel ni comment modéliser. Tu dois choisir la famille adaptée aux accès réels et régler la cohérence en connaissance de cause.",
+  "competencies": [
+    "data-modeling",
+    "access-pattern-design",
+    "consistency-tradeoffs"
+  ],
+  "competencyWeights": {
+    "data-modeling": 35,
+    "access-pattern-design": 35,
+    "consistency-tradeoffs": 30
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-family",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "silent-divergence",
+      "description": "Un réglage de cohérence inadapté a laissé diverger des données critiques sans détection : les lectures servent des états incohérents.",
+      "whenState": "dataConsistency < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-family",
+      "title": "Choisir la famille autour des accès",
+      "context": "Le feed se lit par utilisateur, trié par date, en gros volumes ; les écritures sont des ajouts fréquents. Les accès sont connus et stables.",
+      "event": "Quelle famille et quel modèle retenir ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "data-modeling",
+        "access-pattern-design"
+      ],
+      "choices": [
+        {
+          "id": "model-around-access",
+          "label": "Modéliser autour des accès : clé de partition = utilisateur, clé de tri = date, dans une base document/large-column, en dupliquant ce qui se lit ensemble",
+          "competencyScores": {
+            "data-modeling": 35,
+            "access-pattern-design": 35
+          },
+          "effects": [
+            {
+              "variable": "designRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "En NoSQL, on conçoit à partir des requêtes, pas des entités : partition + clustering key servent exactement l'accès du feed."
+        },
+        {
+          "id": "lift-relational",
+          "label": "Reprendre le schéma relationnel tel quel dans une base document et faire des jointures applicatives",
+          "competencyScores": {
+            "data-modeling": 12,
+            "access-pattern-design": 10
+          },
+          "effects": [
+            {
+              "variable": "designRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On transpose du relationnel sans profiter du modèle : jointures côté app coûteuses, on perd l'intérêt du NoSQL."
+        },
+        {
+          "id": "graph-for-feed",
+          "label": "Choisir une base graphe parce que c'est moderne",
+          "competencyScores": {
+            "data-modeling": 0,
+            "access-pattern-design": 0
+          },
+          "effects": [
+            {
+              "variable": "designRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le graphe répond aux parcours de relations, pas à un feed trié par date : mauvais outil, accès inefficaces."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "tune-consistency"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "tune-consistency",
+      "title": "Régler la cohérence et la réplication",
+      "context": "La base réplique sur plusieurs nœuds (N répliques). Selon R et W, lectures et écritures voient ou non la dernière valeur. Certaines données tolèrent l'à-terme, d'autres non.",
+      "event": "Comment régler la cohérence ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "consistency-tradeoffs",
+        "access-pattern-design"
+      ],
+      "choices": [
+        {
+          "id": "quorum-where-needed",
+          "label": "Appliquer R + W > N (quorum) sur les données sensibles, laisser la cohérence à terme sur le feed, et assumer le choix par donnée",
+          "competencyScores": {
+            "consistency-tradeoffs": 30,
+            "access-pattern-design": 20
+          },
+          "effects": [
+            {
+              "variable": "designRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Le quorum garantit de lire la dernière écriture là où il le faut ; ailleurs, l'à-terme suffit. Chaque donnée a sa garantie."
+        },
+        {
+          "id": "eventual-everywhere",
+          "label": "Mettre tout en cohérence à terme pour maximiser la disponibilité",
+          "competencyScores": {
+            "consistency-tradeoffs": 12
+          },
+          "effects": [
+            {
+              "variable": "designRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Acceptable pour le feed, risqué pour les données critiques qui exigent une lecture à jour : on uniformise au mauvais endroit."
+        },
+        {
+          "id": "strong-everywhere",
+          "label": "Forcer la cohérence forte partout pour ne jamais se tromper",
+          "competencyScores": {
+            "consistency-tradeoffs": 0,
+            "access-pattern-design": 0
+          },
+          "effects": [
+            {
+              "variable": "designRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "La cohérence forte systématique sacrifie disponibilité et latence et annule l'intérêt de la réplication : mauvais arbitrage CAP."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "designRisk >= 3",
+          "nextNodeId": "incident-divergence"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-divergence",
+      "title": "Incident : deux nœuds divergent",
+      "context": "Une donnée critique lue sur un nœud contredit celle d'un autre : un conflit de réplication non résolu.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "consistency-tradeoffs",
+        "data-modeling"
+      ],
+      "choices": [
+        {
+          "id": "resolve-and-quorum",
+          "label": "Résoudre le conflit (stratégie adaptée : LWW, vector clocks ou CRDT selon la donnée) et passer cette donnée en quorum pour l'avenir",
+          "competencyScores": {
+            "consistency-tradeoffs": 30,
+            "data-modeling": 20
+          },
+          "effects": [
+            {
+              "variable": "designRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On réconcilie avec une stratégie explicite et on renforce la garantie là où c'est nécessaire."
+        },
+        {
+          "id": "pick-random",
+          "label": "Choisir au hasard une des deux versions et continuer",
+          "competencyScores": {
+            "consistency-tradeoffs": 0,
+            "data-modeling": 0
+          },
+          "effects": [
+            {
+              "variable": "dataConsistency",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On fige arbitrairement une donnée critique incohérente : atteinte directe à la cohérence (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "dataConsistency < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La famille et le modèle collent aux accès réels, et la cohérence est réglée donnée par donnée en connaissance de cause.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le stock encaisse la charge, mais des données critiques divergent en silence : la cohérence n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

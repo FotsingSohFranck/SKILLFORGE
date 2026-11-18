@@ -1,0 +1,243 @@
+{
+  "scenarioKey": "backend-sql-modeling",
+  "nodeSlug": "sql-modeling",
+  "title": "Réparer un rapport qui compte faux et rame",
+  "objective": "Produire un rapport agrégé juste et rapide en corrigeant les jointures et le modèle, sans dupliquer de lignes ni dénormaliser à l'aveugle.",
+  "briefing": "Tu es développeur backend sur l'outil de reporting. Le tableau des ventes par client affiche des totaux gonflés et met plusieurs secondes à s'afficher. La requête enchaîne des jointures et un GROUP BY, sur un schéma partiellement dénormalisé. Tu dois rendre les chiffres exacts et la requête rapide.",
+  "competencies": [
+    "query-design",
+    "join-strategy",
+    "schema-normalization"
+  ],
+  "competencyWeights": {
+    "query-design": 35,
+    "join-strategy": 40,
+    "schema-normalization": 25
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-join",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "wrong-figures-published",
+      "description": "Un rapport aux chiffres faux a été diffusé sans correction : les décisions s'appuient sur des données erronées.",
+      "whenState": "reportIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-join",
+      "title": "Corriger la jointure qui double les lignes",
+      "context": "La requête joint `clients` à `commandes` puis à `lignes_commande` ; chaque commande à plusieurs lignes fait apparaître le client plusieurs fois, et SUM gonfle.",
+      "event": "Comment obtenir un total juste par client ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "join-strategy",
+        "query-design"
+      ],
+      "choices": [
+        {
+          "id": "aggregate-before-join",
+          "label": "Agréger les montants au niveau commande dans une sous-requête (ou CTE), puis joindre ce résultat déjà agrégé au client",
+          "competencyScores": {
+            "join-strategy": 40,
+            "query-design": 30
+          },
+          "effects": [
+            {
+              "variable": "wrongResultRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On agrège avant de joindre : plus de lignes dupliquées, le SUM par client devient exact."
+        },
+        {
+          "id": "count-distinct-patch",
+          "label": "Garder la jointure plate et bricoler avec SUM(DISTINCT ...) pour compenser",
+          "competencyScores": {
+            "join-strategy": 12,
+            "query-design": 10
+          },
+          "effects": [
+            {
+              "variable": "wrongResultRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "DISTINCT masque parfois le symptôme mais écrase des montants légitimement identiques : le total redevient faux sur certains cas."
+        },
+        {
+          "id": "inner-join-everything",
+          "label": "Remplacer les LEFT JOIN par des INNER JOIN pour simplifier",
+          "competencyScores": {
+            "join-strategy": 0,
+            "query-design": 0
+          },
+          "effects": [
+            {
+              "variable": "wrongResultRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "L'INNER JOIN supprime les clients sans commande et ne corrige pas la duplication : résultat faux et incomplet."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "make-fast-stable"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "make-fast-stable",
+      "title": "Rendre la requête rapide et la pagination stable",
+      "context": "Le rapport pagine par OFFSET élevé et trie sur une colonne non indexée ; les pages se décalent et le temps grimpe.",
+      "event": "Comment accélérer sans casser la pagination ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "query-design",
+        "schema-normalization"
+      ],
+      "choices": [
+        {
+          "id": "keyset-and-index",
+          "label": "Passer à une pagination par keyset (curseur sur une clé triée et indexée) et appuyer le GROUP BY sur les bons index",
+          "competencyScores": {
+            "query-design": 35,
+            "schema-normalization": 20
+          },
+          "effects": [
+            {
+              "variable": "wrongResultRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Le keyset reste stable et rapide quelle que soit la profondeur ; les index servent le tri et le regroupement."
+        },
+        {
+          "id": "bigger-offset-cache",
+          "label": "Garder l'OFFSET mais mettre le résultat en cache applicatif",
+          "competencyScores": {
+            "query-design": 12
+          },
+          "effects": [
+            {
+              "variable": "wrongResultRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On masque la lenteur sans la corriger ; l'OFFSET profond reste coûteux et la pagination continue de se décaler."
+        },
+        {
+          "id": "denormalize-blindly",
+          "label": "Aplatir tout le modèle en une seule grande table dénormalisée pour éviter les jointures",
+          "competencyScores": {
+            "query-design": 0,
+            "schema-normalization": 0
+          },
+          "effects": [
+            {
+              "variable": "wrongResultRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Dénormaliser sans mesure crée des anomalies de mise à jour et réintroduit des incohérences : la cause des chiffres faux."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "wrongResultRisk >= 3",
+          "nextNodeId": "incident-report-sent"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-report-sent",
+      "title": "Incident : un rapport faux a été envoyé",
+      "context": "Une version aux totaux gonflés a déjà été transmise à la direction commerciale.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "query-design",
+        "join-strategy"
+      ],
+      "choices": [
+        {
+          "id": "recompute-and-correct",
+          "label": "Recalculer avec la requête corrigée, publier un rectificatif chiffré et ajouter un test de non-régression sur le total attendu",
+          "competencyScores": {
+            "query-design": 30,
+            "join-strategy": 20
+          },
+          "effects": [
+            {
+              "variable": "wrongResultRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On corrige, on communique et on verrouille le résultat par un test : la confiance se rétablit sur des faits."
+        },
+        {
+          "id": "leave-wrong-report",
+          "label": "Ne rien dire : le prochain rapport sera bon, celui-ci sera vite oublié",
+          "competencyScores": {
+            "query-design": 0,
+            "join-strategy": 0
+          },
+          "effects": [
+            {
+              "variable": "reportIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse une décision reposer sur des chiffres faux : atteinte directe à l'intégrité du rapport (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "reportIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les totaux sont exacts, la jointure n'introduit plus de doublons et la requête est rapide et stable en pagination.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le rapport s'affiche, mais des chiffres faux ont été diffusés : l'intégrité des données de décision n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

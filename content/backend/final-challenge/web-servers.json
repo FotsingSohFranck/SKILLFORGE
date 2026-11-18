@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-reverse-proxy",
+  "nodeSlug": "web-servers",
+  "title": "Mettre un reverse proxy à la hauteur de la charge",
+  "objective": "Configurer un reverse proxy correct : répartition adaptée, terminaison TLS au bord et pooling vers l'amont, sans point de défaillance ni backend exposé.",
+  "briefing": "Tu es ingénieur backend. Devant plusieurs instances de l'application, le reverse proxy envoie tout le trafic sur une seule instance, ouvre une connexion neuve à chaque requête vers l'amont, et chaque instance gère son propre TLS de façon incohérente. Sous charge, tout se dégrade. Tu dois mettre la façade à niveau.",
+  "competencies": [
+    "load-balancing",
+    "tls-termination",
+    "proxy-performance"
+  ],
+  "competencyWeights": {
+    "load-balancing": 40,
+    "tls-termination": 30,
+    "proxy-performance": 30
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-balancing",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "backend-exposed",
+      "description": "Le backend a été laissé joignable en direct et en clair sans passer par le proxy : la terminaison TLS et la protection au bord sont contournées.",
+      "whenState": "frontIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-balancing",
+      "title": "Répartir correctement la charge",
+      "context": "Le proxy est configuré sans réelle répartition : une instance encaisse tout pendant que les autres chôment, et aucune vérification de santé n'écarte une instance morte.",
+      "event": "Comment répartir la charge et rester sans état ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "load-balancing",
+        "proxy-performance"
+      ],
+      "choices": [
+        {
+          "id": "lb-healthcheck-stateless",
+          "label": "Activer une vraie répartition (round-robin / least-connections) avec health checks, en gardant les instances sans état",
+          "competencyScores": {
+            "load-balancing": 40,
+            "proxy-performance": 15
+          },
+          "effects": [
+            {
+              "variable": "proxyRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "La répartition réelle + health checks utilisent toutes les instances et écartent les mortes ; le sans-état est la condition du scale horizontal."
+        },
+        {
+          "id": "sticky-sessions",
+          "label": "Activer des sessions collantes pour router chaque utilisateur toujours sur la même instance",
+          "competencyScores": {
+            "load-balancing": 12
+          },
+          "effects": [
+            {
+              "variable": "proxyRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Le sticky recrée de l'état côté serveur et déséquilibre la charge ; à la perte d'une instance, ses utilisateurs sautent. Palliatif coûteux."
+        },
+        {
+          "id": "dns-round-robin-only",
+          "label": "Se reposer sur le round-robin DNS côté client",
+          "competencyScores": {
+            "load-balancing": 0,
+            "proxy-performance": 0
+          },
+          "effects": [
+            {
+              "variable": "proxyRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le round-robin DNS ignore la santé des instances et les caches clients collent à une IP : répartition aveugle, instances mortes servies."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "tls-and-pooling"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "tls-and-pooling",
+      "title": "TLS au bord et pooling vers l'amont",
+      "context": "Chaque instance termine son propre TLS de façon incohérente, et le proxy rouvre une connexion TCP+TLS vers l'amont à chaque requête.",
+      "event": "Comment améliorer sécurité et performance ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "tls-termination",
+        "proxy-performance"
+      ],
+      "choices": [
+        {
+          "id": "terminate-and-keepalive",
+          "label": "Terminer le TLS au bord sur le proxy (config centralisée) et réutiliser les connexions amont via keep-alive / pool",
+          "competencyScores": {
+            "tls-termination": 30,
+            "proxy-performance": 25
+          },
+          "effects": [
+            {
+              "variable": "proxyRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "La terminaison au bord centralise les certificats ; le keep-alive vers l'amont évite de repayer le handshake à chaque requête."
+        },
+        {
+          "id": "passthrough-tls",
+          "label": "Laisser le TLS passer jusqu'à chaque instance (passthrough) sans rien centraliser",
+          "competencyScores": {
+            "tls-termination": 12
+          },
+          "effects": [
+            {
+              "variable": "proxyRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Le passthrough disperse la gestion des certificats et empêche la décharge/cache au bord : plus complexe, moins performant ici."
+        },
+        {
+          "id": "expose-backend",
+          "label": "Exposer directement le backend en HTTP pour contourner le proxy et aller plus vite",
+          "competencyScores": {
+            "tls-termination": 0,
+            "proxy-performance": 0
+          },
+          "effects": [
+            {
+              "variable": "proxyRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Court-circuiter le proxy expose le backend en clair, sans TLS ni protection au bord : trou de sécurité majeur."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "proxyRisk >= 3",
+          "nextNodeId": "incident-backend-direct"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-backend-direct",
+      "title": "Incident : le backend joignable en direct",
+      "context": "On découvre que des clients atteignent une instance directement, en clair, sans passer par le proxy.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "tls-termination",
+        "load-balancing"
+      ],
+      "choices": [
+        {
+          "id": "lockdown-and-route",
+          "label": "Fermer l'accès direct (réseau/pare-feu), ne publier que le proxy avec TLS terminé au bord, et vérifier les health checks",
+          "competencyScores": {
+            "tls-termination": 30,
+            "load-balancing": 20
+          },
+          "effects": [
+            {
+              "variable": "proxyRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On remet tout le trafic derrière le proxy, en TLS, et on referme la porte dérobée : la façade reprend son rôle."
+        },
+        {
+          "id": "leave-direct-access",
+          "label": "Laisser l'accès direct, c'est pratique pour le debug",
+          "competencyScores": {
+            "tls-termination": 0,
+            "load-balancing": 0
+          },
+          "effects": [
+            {
+              "variable": "frontIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse le backend exposé en clair, hors de la protection au bord : contournement persistant de la sécurité (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "frontIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le proxy répartit sur des instances saines et sans état, termine le TLS au bord et réutilise les connexions amont : la façade tient la charge.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le service répond, mais le backend reste joignable en clair hors du proxy : la sécurité au bord n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

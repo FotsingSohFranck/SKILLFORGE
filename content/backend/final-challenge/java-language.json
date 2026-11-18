@@ -1,0 +1,243 @@
+{
+  "scenarioKey": "backend-java-concurrency",
+  "nodeSlug": "java-language",
+  "title": "Dompter un compteur partagé qui perd des incréments",
+  "objective": "Garantir la justesse d'un état partagé sous forte concurrence, sans introduire de contention inutile ni masquer les erreurs derrière des exceptions avalées.",
+  "briefing": "Tu es développeur Java sur un service de comptage d'événements. Sous charge, le total affiché est systématiquement inférieur au nombre réel d'événements : des incréments disparaissent. Plusieurs threads modifient le même compteur en mémoire. Tu dois rendre le compte exact sans effondrer le débit, et gérer proprement les erreurs rencontrées.",
+  "competencies": [
+    "concurrency-safety",
+    "memory-model",
+    "error-handling"
+  ],
+  "competencyWeights": {
+    "concurrency-safety": 40,
+    "memory-model": 35,
+    "error-handling": 25
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-sync-primitive",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "lost-updates-shipped",
+      "description": "Des incréments perdus ont été laissés en production sans correction : le total ne reflète plus la réalité.",
+      "whenState": "countIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-sync-primitive",
+      "title": "Choisir comment protéger l'incrément",
+      "context": "Le code fait `count = count + 1` depuis plusieurs threads. Cette opération n'est pas atomique : lecture, addition, écriture s'entrelacent.",
+      "event": "Comment garantir que chaque incrément compte ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "concurrency-safety",
+        "memory-model"
+      ],
+      "choices": [
+        {
+          "id": "atomic-counter",
+          "label": "Remplacer le `long` par un `AtomicLong` (ou `LongAdder`) et utiliser `incrementAndGet`",
+          "competencyScores": {
+            "concurrency-safety": 40,
+            "memory-model": 30
+          },
+          "effects": [
+            {
+              "variable": "raceRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le CAS matériel rend l'incrément atomique et visible entre threads, sans verrou lourd : juste et performant sous contention."
+        },
+        {
+          "id": "volatile-only",
+          "label": "Marquer le champ `volatile` pour que les threads voient la dernière valeur",
+          "competencyScores": {
+            "concurrency-safety": 10,
+            "memory-model": 20
+          },
+          "effects": [
+            {
+              "variable": "raceRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "`volatile` assure la visibilité mais pas l'atomicité du read-modify-write : deux incréments concurrents en perdent encore un."
+        },
+        {
+          "id": "ignore-plain-long",
+          "label": "Garder le `long` nu : les pertes sont rares et se compensent statistiquement",
+          "competencyScores": {
+            "concurrency-safety": 0,
+            "memory-model": 0
+          },
+          "effects": [
+            {
+              "variable": "raceRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Aucune garantie : lectures périmées et écritures écrasées. C'est exactement la cause des incréments perdus."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "handle-contention"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "handle-contention",
+      "title": "Encaisser la contention sans tout sérialiser",
+      "context": "Le compteur est devenu un point chaud : des milliers de threads frappent la même adresse mémoire et la contention CAS grimpe.",
+      "event": "Comment garder le débit élevé ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "concurrency-safety",
+        "error-handling"
+      ],
+      "choices": [
+        {
+          "id": "striped-adder",
+          "label": "Utiliser `LongAdder` qui répartit les mises à jour sur plusieurs cellules et somme à la lecture",
+          "competencyScores": {
+            "concurrency-safety": 40,
+            "error-handling": 15
+          },
+          "effects": [
+            {
+              "variable": "raceRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "La répartition réduit la contention sur une seule case mémoire tout en gardant un total juste à la lecture."
+        },
+        {
+          "id": "synchronized-block",
+          "label": "Entourer l'incrément d'un `synchronized` global",
+          "competencyScores": {
+            "concurrency-safety": 15
+          },
+          "effects": [
+            {
+              "variable": "raceRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Correct mais sérialise tout le monde sur un seul moniteur : le débit s'effondre sous forte charge."
+        },
+        {
+          "id": "swallow-exceptions",
+          "label": "Envelopper le tout dans un `try/catch` qui ignore les exceptions pour que rien ne s'arrête",
+          "competencyScores": {
+            "concurrency-safety": 0,
+            "error-handling": 0
+          },
+          "effects": [
+            {
+              "variable": "raceRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Avaler les exceptions masque les vrais défauts et laisse l'état partagé se corrompre en silence."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "raceRisk >= 3",
+          "nextNodeId": "incident-wrong-total"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-wrong-total",
+      "title": "Incident : le total exporté est faux",
+      "context": "Un rapport a été exporté avec un total manifestement sous-évalué : des incréments ont bien été perdus.",
+      "event": "Comment réagir pour restaurer un compte fiable ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "concurrency-safety",
+        "error-handling"
+      ],
+      "choices": [
+        {
+          "id": "recompute-and-guard",
+          "label": "Recalculer le total depuis le journal d'événements source, corriger l'export et ajouter un test de charge concurrent en non-régression",
+          "competencyScores": {
+            "concurrency-safety": 30,
+            "error-handling": 20
+          },
+          "effects": [
+            {
+              "variable": "raceRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On répare les données à partir de la source de vérité et on verrouille la régression par un test reproductible."
+        },
+        {
+          "id": "ship-as-is",
+          "label": "Publier quand même : l'écart est faible et personne ne le remarquera",
+          "competencyScores": {
+            "concurrency-safety": 0,
+            "error-handling": 0
+          },
+          "effects": [
+            {
+              "variable": "countIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On diffuse sciemment un chiffre faux : atteinte directe à l'intégrité des données (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "countIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les incréments sont atomiques et visibles entre threads, la contention est maîtrisée et le total est exact.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le service tourne, mais un total erroné a été diffusé : l'intégrité du compte n'est plus garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-container-production",
+  "nodeSlug": "containerization",
+  "title": "Durcir une image et des sondes qui mentent en production",
+  "objective": "Rendre un déploiement conteneurisé sain : image fine et ordonnée, sondes liveness/readiness correctes et ressources bien dimensionnées.",
+  "briefing": "Tu es ingénieur backend. L'image Docker du service fait 1,5 Go et se reconstruit entièrement à chaque changement de code, Kubernetes redémarre les pods en boucle parce que la sonde liveness se déclenche pendant le démarrage, et sous charge les pods se font tuer pour dépassement mémoire. Tu dois assainir tout ça.",
+  "competencies": [
+    "image-optimization",
+    "orchestration-health",
+    "resource-limits"
+  ],
+  "competencyWeights": {
+    "image-optimization": 30,
+    "orchestration-health": 40,
+    "resource-limits": 30
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "fix-image",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "crashloop-shipped",
+      "description": "Une sonde mal configurée a été laissée en production : les pods sains sont tués en boucle et le service est indisponible.",
+      "whenState": "availabilityIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fix-image",
+      "title": "Optimiser l'image et l'ordre des couches",
+      "context": "Le Dockerfile copie tout le code avant d'installer les dépendances, en une seule étape, avec des outils de build dans l'image finale.",
+      "event": "Comment réduire la taille et profiter du cache ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "image-optimization",
+        "resource-limits"
+      ],
+      "choices": [
+        {
+          "id": "multistage-layer-order",
+          "label": "Build multi-étapes (artefact de build séparé du runtime), dépendances copiées avant le code pour maximiser le cache, image de base minimale",
+          "competencyScores": {
+            "image-optimization": 30,
+            "resource-limits": 15
+          },
+          "effects": [
+            {
+              "variable": "opsRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "L'ordre des couches fait (ou casse) le cache : dépendances d'abord, code ensuite. Le multi-étapes retire les outils de build du runtime."
+        },
+        {
+          "id": "smaller-base-only",
+          "label": "Changer juste l'image de base pour une plus légère",
+          "competencyScores": {
+            "image-optimization": 12
+          },
+          "effects": [
+            {
+              "variable": "opsRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Un peu plus légère, mais sans réordonner les couches ni séparer le build, on reconstruit tout à chaque changement et on garde les outils de build."
+        },
+        {
+          "id": "one-big-layer",
+          "label": "Tout mettre dans une seule grande couche pour simplifier le Dockerfile",
+          "competencyScores": {
+            "image-optimization": 0,
+            "resource-limits": 0
+          },
+          "effects": [
+            {
+              "variable": "opsRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Une couche monolithique invalide tout le cache au moindre changement et gonfle l'image : builds lents, déploiements lourds."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "health-and-resources"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "health-and-resources",
+      "title": "Sondes et ressources correctes",
+      "context": "La liveness probe pointe un endpoint lent à démarrer, sans readiness distincte ; les pods n'ont ni requests ni limits cohérentes et se font OOM-killer.",
+      "event": "Comment stabiliser le déploiement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "orchestration-health",
+        "resource-limits"
+      ],
+      "choices": [
+        {
+          "id": "liveness-readiness-limits",
+          "label": "Séparer readiness (prêt à recevoir du trafic) et liveness (encore vivant), avec un délai de démarrage adapté, et fixer requests/limits mémoire réalistes",
+          "competencyScores": {
+            "orchestration-health": 40,
+            "resource-limits": 20
+          },
+          "effects": [
+            {
+              "variable": "opsRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "La distinction liveness/readiness est critique : la readiness retient le trafic au démarrage, la liveness ne tue que ce qui est vraiment bloqué. Des limits justes évitent l'OOM."
+        },
+        {
+          "id": "disable-liveness",
+          "label": "Supprimer la liveness probe pour arrêter les redémarrages",
+          "competencyScores": {
+            "orchestration-health": 12
+          },
+          "effects": [
+            {
+              "variable": "opsRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Sans liveness, un pod réellement bloqué ne sera plus jamais relancé : on échange un faux positif contre une panne silencieuse."
+        },
+        {
+          "id": "no-limits",
+          "label": "Retirer les limites mémoire pour que les pods ne soient plus tués",
+          "competencyScores": {
+            "orchestration-health": 0,
+            "resource-limits": 0
+          },
+          "effects": [
+            {
+              "variable": "opsRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Sans limits, un pod qui fuit la mémoire peut asphyxier tout le nœud et faire tomber les voisins : on déplace et aggrave le problème."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "opsRisk >= 3",
+          "nextNodeId": "incident-crashloop"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-crashloop",
+      "title": "Incident : CrashLoopBackOff",
+      "context": "Après déploiement, les pods redémarrent en boucle car la liveness échoue pendant le long démarrage applicatif.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "orchestration-health",
+        "resource-limits"
+      ],
+      "choices": [
+        {
+          "id": "tune-probes",
+          "label": "Ajouter une startup/readiness probe avec le bon délai, ajuster la liveness, et vérifier requests/limits avant de relancer",
+          "competencyScores": {
+            "orchestration-health": 30,
+            "resource-limits": 20
+          },
+          "effects": [
+            {
+              "variable": "opsRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On laisse le temps au démarrage via la bonne sonde et on ne tue plus des pods sains : le CrashLoop cesse."
+        },
+        {
+          "id": "increase-restarts",
+          "label": "Augmenter la tolérance de redémarrage et laisser Kubernetes réessayer",
+          "competencyScores": {
+            "orchestration-health": 0,
+            "resource-limits": 0
+          },
+          "effects": [
+            {
+              "variable": "availabilityIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse des pods sains tués en boucle sans corriger la sonde : indisponibilité persistante (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "availabilityIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'image est fine et bien câblée au cache, readiness et liveness sont distinctes et les ressources sont dimensionnées : déploiement stable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le service est conteneurisé, mais des sondes mal réglées tuent des pods sains : la disponibilité n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-indexes-performance",
+  "nodeSlug": "indexes-performance",
+  "title": "Faire tomber la latence d'un endpoint qui rame",
+  "objective": "Réduire la latence d'un endpoint en corrigeant un N+1 et en indexant juste, sur la foi des plans d'exécution et non de l'intuition.",
+  "briefing": "Tu es ingénieur backend. L'endpoint « liste des commandes avec leur client » répond en plusieurs secondes et la base sature en journée. Les logs montrent une avalanche de petites requêtes identiques. Tu dois faire chuter la latence en t'appuyant sur les plans d'exécution, sans empiler des index inutiles qui plombent les écritures.",
+  "competencies": [
+    "nplusone-detection",
+    "index-design",
+    "query-planning"
+  ],
+  "competencyWeights": {
+    "nplusone-detection": 35,
+    "index-design": 35,
+    "query-planning": 30
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-nplus1-fix",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "blind-index-shipped",
+      "description": "Une optimisation posée à l'aveugle a dégradé la base sans preuve de gain : la décision n'est pas fondée sur un plan mesuré.",
+      "whenState": "planIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-nplus1-fix",
+      "title": "Éliminer le N+1",
+      "context": "Pour 200 commandes, l'ORM émet 1 requête de liste puis 200 requêtes pour charger chaque client. Le réseau et le planner croulent sous les allers-retours.",
+      "event": "Comment supprimer les requêtes en cascade ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "nplusone-detection",
+        "query-planning"
+      ],
+      "choices": [
+        {
+          "id": "batch-join-fetch",
+          "label": "Charger les clients en une seule requête (jointure ou IN sur les identifiants collectés)",
+          "competencyScores": {
+            "nplusone-detection": 35,
+            "query-planning": 20
+          },
+          "effects": [
+            {
+              "variable": "latencyRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Une requête ensembliste remplace les 200 : moins d'allers-retours, le planner optimise un seul plan."
+        },
+        {
+          "id": "cache-each-client",
+          "label": "Mettre chaque client en cache pour que les requêtes suivantes soient rapides",
+          "competencyScores": {
+            "nplusone-detection": 12
+          },
+          "effects": [
+            {
+              "variable": "latencyRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Le cache masque le N+1 à chaud mais le premier appel reste lent, et le problème revient dès que le cache expire."
+        },
+        {
+          "id": "raise-pool-size",
+          "label": "Augmenter la taille du pool de connexions pour absorber les requêtes",
+          "competencyScores": {
+            "nplusone-detection": 0,
+            "query-planning": 0
+          },
+          "effects": [
+            {
+              "variable": "latencyRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On encaisse plus de requêtes inutiles au lieu de les supprimer : la base sature encore plus vite."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "index-on-evidence"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "index-on-evidence",
+      "title": "Indexer sur preuve, pas à l'intuition",
+      "context": "La requête corrigée filtre sur `statut` et trie sur `created_at`. EXPLAIN montre un Seq Scan coûteux ; plusieurs index candidats sont possibles.",
+      "event": "Comment choisir l'index sans dégrader les écritures ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "index-design",
+        "query-planning"
+      ],
+      "choices": [
+        {
+          "id": "composite-from-explain",
+          "label": "Lire EXPLAIN (ANALYZE), poser un index composite (statut, created_at) adapté au filtre+tri et vérifier le passage en Index Scan",
+          "competencyScores": {
+            "index-design": 35,
+            "query-planning": 30
+          },
+          "effects": [
+            {
+              "variable": "latencyRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "On indexe ce que le plan réclame et on vérifie le gain réel : filtre et tri servis par un seul index bien ordonné."
+        },
+        {
+          "id": "index-every-column",
+          "label": "Créer un index sur chaque colonne de la requête pour couvrir tous les cas",
+          "competencyScores": {
+            "index-design": 10
+          },
+          "effects": [
+            {
+              "variable": "latencyRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Les index multiples alourdissent chaque écriture et ne sont souvent pas choisis par le planner : coût sans bénéfice ciblé."
+        },
+        {
+          "id": "hint-force-index",
+          "label": "Forcer l'usage d'un index via des réglages pour contourner le planner",
+          "competencyScores": {
+            "index-design": 0,
+            "query-planning": 0
+          },
+          "effects": [
+            {
+              "variable": "latencyRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Court-circuiter le planner sans comprendre ses statistiques fige un mauvais plan et se retourne contre toi à l'évolution des données."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "latencyRisk >= 3",
+          "nextNodeId": "incident-regression"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-regression",
+      "title": "Incident : les écritures ralentissent",
+      "context": "Après ajout d'index, les INSERT massifs d'un batch nocturne se sont nettement dégradés.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "index-design",
+        "query-planning"
+      ],
+      "choices": [
+        {
+          "id": "measure-and-trim",
+          "label": "Mesurer avec EXPLAIN, supprimer les index inutiles, ne garder que celui qui prouve son gain en lecture",
+          "competencyScores": {
+            "index-design": 30,
+            "query-planning": 20
+          },
+          "effects": [
+            {
+              "variable": "latencyRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On arbitre lecture/écriture sur des mesures et on retire le superflu : l'index restant est justifié par son plan."
+        },
+        {
+          "id": "keep-all-indexes",
+          "label": "Garder tous les index : la lecture prime, le batch nocturne attendra",
+          "competencyScores": {
+            "index-design": 0,
+            "query-planning": 0
+          },
+          "effects": [
+            {
+              "variable": "planIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On conserve des index sans preuve de gain, au détriment des écritures : décision non fondée sur un plan mesuré (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "planIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le N+1 est éliminé, l'index est choisi sur la foi d'EXPLAIN et la latence a chuté sans plomber les écritures.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "L'endpoint répond, mais des index posés à l'aveugle dégradent la base : l'optimisation n'est pas fondée sur des mesures.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

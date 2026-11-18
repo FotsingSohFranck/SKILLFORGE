@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-observability",
+  "nodeSlug": "observability",
+  "title": "Rendre un système aveugle enfin observable",
+  "objective": "Instrumenter les trois piliers, tracer les requêtes entre services et alerter sur les symptômes utiles, sans exploser la cardinalité ni crouler sous le bruit.",
+  "briefing": "Tu es ingénieur backend/SRE. Une panne a duré une heure parce que personne ne voyait où le temps se perdait entre les services. Les logs sont illisibles, il n'y a aucune trace distribuée, et les quelques alertes existantes se déclenchent sur des seuils arbitraires que l'équipe a appris à ignorer. Tu dois rendre le système observable.",
+  "competencies": [
+    "telemetry-pillars",
+    "distributed-tracing",
+    "slo-alerting"
+  ],
+  "competencyWeights": {
+    "telemetry-pillars": 30,
+    "distributed-tracing": 35,
+    "slo-alerting": 35
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "instrument-trace",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "alerting-abandoned",
+      "description": "Les alertes ont été laissées sur des seuils bruyants et ignorés : plus aucun signal fiable ne prévient d'une vraie panne.",
+      "whenState": "signalIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "instrument-trace",
+      "title": "Instrumenter et tracer entre services",
+      "context": "Impossible de savoir quel service ralentit une requête qui traverse plusieurs maillons. Aucune corrélation entre logs, et le code réactif perd le contexte d'exécution.",
+      "event": "Comment voir le chemin d'une requête ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "distributed-tracing",
+        "telemetry-pillars"
+      ],
+      "choices": [
+        {
+          "id": "tracing-context-propagation",
+          "label": "Instrumenter les trois piliers (métriques/logs/traces), propager un contexte de trace entre services (sans ThreadLocal en réactif) et corréler par trace-id",
+          "competencyScores": {
+            "distributed-tracing": 35,
+            "telemetry-pillars": 20
+          },
+          "effects": [
+            {
+              "variable": "blindnessRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "La trace suit la requête de service en service ; en réactif, le contexte voyage dans le pipeline (pas en ThreadLocal) pour ne pas se perdre."
+        },
+        {
+          "id": "more-logs",
+          "label": "Ajouter beaucoup plus de logs pour avoir plus d'informations",
+          "competencyScores": {
+            "distributed-tracing": 10
+          },
+          "effects": [
+            {
+              "variable": "blindnessRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Plus de logs non corrélés aggravent le bruit sans montrer le chemin inter-services : on cherche encore une aiguille dans une botte de foin."
+        },
+        {
+          "id": "threadlocal-context",
+          "label": "Stocker le contexte de trace dans un ThreadLocal",
+          "competencyScores": {
+            "distributed-tracing": 0,
+            "telemetry-pillars": 0
+          },
+          "effects": [
+            {
+              "variable": "blindnessRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "En réactif, l'exécution saute de thread : le ThreadLocal se vide et les traces sont trouées ou fausses. Piège classique."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "alert-on-slo"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "alert-on-slo",
+      "title": "Alerter sur ce qui compte",
+      "context": "Les alertes sur seuils bruts (CPU > 80 %) crient sans raison et sont ignorées, pendant que les vraies dégradations passent inaperçues. Une métrique embarque l'id utilisateur en label.",
+      "event": "Comment alerter utilement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "slo-alerting",
+        "telemetry-pillars"
+      ],
+      "choices": [
+        {
+          "id": "slo-burnrate-cardinality",
+          "label": "Définir des SLO et alerter sur le burn rate de l'error budget (symptômes vus par l'utilisateur), en bornant la cardinalité des labels",
+          "competencyScores": {
+            "slo-alerting": 35,
+            "telemetry-pillars": 20
+          },
+          "effects": [
+            {
+              "variable": "blindnessRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Alerter sur le burn rate cible la dégradation réelle plutôt qu'un seuil brut ; retirer l'id utilisateur des labels évite l'explosion de cardinalité."
+        },
+        {
+          "id": "tighter-thresholds",
+          "label": "Resserrer les seuils bruts pour détecter plus tôt",
+          "competencyScores": {
+            "slo-alerting": 12
+          },
+          "effects": [
+            {
+              "variable": "blindnessRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Des seuils plus serrés multiplient les fausses alertes : l'équipe les ignore encore plus, on aggrave la fatigue d'alerte."
+        },
+        {
+          "id": "label-everything",
+          "label": "Ajouter l'id utilisateur en label partout pour pouvoir tout filtrer",
+          "competencyScores": {
+            "slo-alerting": 0,
+            "telemetry-pillars": 0
+          },
+          "effects": [
+            {
+              "variable": "blindnessRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Une cardinalité illimitée fait exploser le coût et la mémoire du système de métriques, qui peut lui-même tomber : on casse l'observabilité."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "blindnessRisk >= 3",
+          "nextNodeId": "incident-missed-outage"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-missed-outage",
+      "title": "Incident : une panne non détectée",
+      "context": "Une dégradation vue par les utilisateurs n'a déclenché aucune alerte, noyée dans des alertes de seuils ignorées.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "slo-alerting",
+        "distributed-tracing"
+      ],
+      "choices": [
+        {
+          "id": "slo-postmortem",
+          "label": "Recadrer l'alerting sur les SLO et le burn rate, nettoyer le bruit, et tenir un postmortem sans blâme pour corriger durablement",
+          "competencyScores": {
+            "slo-alerting": 30,
+            "distributed-tracing": 20
+          },
+          "effects": [
+            {
+              "variable": "blindnessRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On aligne les alertes sur l'expérience utilisateur et on apprend de la panne par un postmortem factuel."
+        },
+        {
+          "id": "silence-alerts",
+          "label": "Couper encore quelques alertes pour réduire le bruit et passer à autre chose",
+          "competencyScores": {
+            "slo-alerting": 0,
+            "distributed-tracing": 0
+          },
+          "effects": [
+            {
+              "variable": "signalIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On supprime du signal au lieu de le rendre pertinent : plus rien ne préviendra la prochaine panne (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "signalIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les trois piliers sont instrumentés, les traces suivent les requêtes entre services et les alertes se déclenchent sur des symptômes utiles.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le système tourne, mais ses alertes ne préviennent de rien d'utile : l'observabilité n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-architecture-resilience",
+  "nodeSlug": "architectural-patterns",
+  "title": "Stopper une cascade de pannes entre microservices",
+  "objective": "Rendre un système distribué résilient : isolation des défaillances, communication adaptée et migration maîtrisée, sans effet domino.",
+  "briefing": "Tu es architecte backend. Un microservice lent entraîne tout le système dans sa chute : les appelants s'empilent en attente, les threads s'épuisent, et la panne se propage. L'équipe veut aussi découper davantage le monolithe restant. Tu dois endiguer les cascades et migrer sans tout casser.",
+  "competencies": [
+    "architecture-selection",
+    "resilience-patterns",
+    "service-communication"
+  ],
+  "competencyWeights": {
+    "architecture-selection": 30,
+    "resilience-patterns": 40,
+    "service-communication": 30
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "stop-cascade",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "cascade-unbounded",
+      "description": "Une défaillance non isolée a été laissée se propager sans disjoncteur : une panne locale fait tomber tout le système.",
+      "whenState": "systemAvailability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "stop-cascade",
+      "title": "Isoler la défaillance",
+      "context": "Un service aval ralentit ; les appels synchrones sans limite empilent les requêtes en attente et saturent les pools de threads des appelants.",
+      "event": "Comment empêcher la panne de se propager ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "resilience-patterns",
+        "service-communication"
+      ],
+      "choices": [
+        {
+          "id": "timeout-breaker-bulkhead",
+          "label": "Poser des timeouts courts, un circuit breaker qui ouvre vers le service défaillant, et des bulkheads pour cloisonner les pools",
+          "competencyScores": {
+            "resilience-patterns": 40,
+            "service-communication": 20
+          },
+          "effects": [
+            {
+              "variable": "cascadeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Timeout + circuit breaker + bulkhead arrêtent net la propagation : on échoue vite et on isole, plutôt que de s'épuiser en attente."
+        },
+        {
+          "id": "retry-more",
+          "label": "Réessayer davantage les appels pour finir par obtenir une réponse",
+          "competencyScores": {
+            "resilience-patterns": 10
+          },
+          "effects": [
+            {
+              "variable": "cascadeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Multiplier les retries sans backoff ni disjoncteur aggrave la charge sur le service déjà à genoux : on accélère l'effondrement."
+        },
+        {
+          "id": "raise-timeouts",
+          "label": "Augmenter les timeouts pour laisser le service lent répondre",
+          "competencyScores": {
+            "resilience-patterns": 0,
+            "service-communication": 0
+          },
+          "effects": [
+            {
+              "variable": "cascadeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Des timeouts longs retiennent les threads plus longtemps : les files explosent et la cascade s'étend. Exactement le piège."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "communication-and-migration"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "communication-and-migration",
+      "title": "Communication et migration maîtrisées",
+      "context": "Certains échanges synchrones critiques devraient être asynchrones, et l'équipe veut extraire des modules du monolithe restant.",
+      "event": "Comment faire évoluer sans fragiliser ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "architecture-selection",
+        "service-communication"
+      ],
+      "choices": [
+        {
+          "id": "async-and-strangler",
+          "label": "Passer les échanges tolérants au délai en asynchrone (événements), et extraire les services progressivement avec le pattern strangler fig",
+          "competencyScores": {
+            "architecture-selection": 30,
+            "service-communication": 30
+          },
+          "effects": [
+            {
+              "variable": "cascadeRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "L'asynchrone découple dans le temps et l'espace ; le strangler fig migre sans big-bang, en remplaçant le monolithe par incréments."
+        },
+        {
+          "id": "sync-everything",
+          "label": "Garder tout en synchrone pour la simplicité de raisonnement",
+          "competencyScores": {
+            "architecture-selection": 12
+          },
+          "effects": [
+            {
+              "variable": "cascadeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Le synchrone partout recouple les services et propage les latences : on retombe sur les cascades qu'on vient d'endiguer."
+        },
+        {
+          "id": "big-bang-rewrite",
+          "label": "Tout réécrire en microservices d'un coup",
+          "competencyScores": {
+            "architecture-selection": 0,
+            "service-communication": 0
+          },
+          "effects": [
+            {
+              "variable": "cascadeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "La réécriture big-bang déplace toute la complexité d'un coup, sans filet : risque maximal et régressions garanties."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "cascadeRisk >= 3",
+          "nextNodeId": "incident-total-outage"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-total-outage",
+      "title": "Incident : panne généralisée",
+      "context": "Un pic de latence sur un service a fait tomber l'ensemble, faute de disjoncteur.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "resilience-patterns",
+        "service-communication"
+      ],
+      "choices": [
+        {
+          "id": "isolate-and-degrade",
+          "label": "Ouvrir le circuit vers le service fautif, servir une dégradation gracieuse, puis généraliser timeouts et bulkheads",
+          "competencyScores": {
+            "resilience-patterns": 30,
+            "service-communication": 20
+          },
+          "effects": [
+            {
+              "variable": "cascadeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On isole la source, on dégrade plutôt que tomber, et on pérennise les garde-fous de résilience."
+        },
+        {
+          "id": "restart-all",
+          "label": "Tout redémarrer en espérant que ça reparte",
+          "competencyScores": {
+            "resilience-patterns": 0,
+            "service-communication": 0
+          },
+          "effects": [
+            {
+              "variable": "systemAvailability",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Sans isolation, le service fautif refait tout tomber au redémarrage : la cascade reste non bornée (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "systemAvailability < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les défaillances sont cloisonnées par disjoncteurs et bulkheads, la communication est adaptée et la migration avance sans big-bang.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le système répond, mais une panne locale peut encore tout emporter : la résilience n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

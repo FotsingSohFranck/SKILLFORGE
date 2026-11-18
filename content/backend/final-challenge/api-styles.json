@@ -1,0 +1,243 @@
+{
+  "scenarioKey": "backend-api-styles",
+  "nodeSlug": "api-styles",
+  "title": "Choisir le bon style d'API et faire évoluer son contrat",
+  "objective": "Sélectionner le style d'API adapté au besoin et faire évoluer son schéma de façon rétrocompatible, sans casser les consommateurs existants.",
+  "briefing": "Tu es architecte backend. Le mobile souffre de sur-fetching sur l'API REST, tandis que deux services internes très bavards ont besoin de latence minimale. L'équipe hésite entre GraphQL, gRPC et rester en REST, puis veut faire évoluer le schéma retenu. Tu dois choisir par besoin et éviter toute rupture de contrat.",
+  "competencies": [
+    "api-style-selection",
+    "schema-contract",
+    "backward-compatibility"
+  ],
+  "competencyWeights": {
+    "api-style-selection": 35,
+    "schema-contract": 30,
+    "backward-compatibility": 35
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-style",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "breaking-change-shipped",
+      "description": "Un changement de schéma cassant a été déployé sans compatibilité : des consommateurs en production sont tombés.",
+      "whenState": "consumerIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-style",
+      "title": "Choisir le style par besoin",
+      "context": "Côté mobile : besoins de données variables, sur-fetching. Côté interne : deux microservices échangent en continu, latence critique, contrats stricts.",
+      "event": "Quel style pour quel usage ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "api-style-selection",
+        "schema-contract"
+      ],
+      "choices": [
+        {
+          "id": "graphql-mobile-grpc-internal",
+          "label": "GraphQL pour le mobile (le client demande exactement ce qu'il veut) et gRPC pour l'inter-service (binaire, typé, rapide), en gardant REST en façade publique",
+          "competencyScores": {
+            "api-style-selection": 35,
+            "schema-contract": 25
+          },
+          "effects": [
+            {
+              "variable": "contractRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On choisit par contrainte réelle : GraphQL règle le sur-fetching mobile, gRPC donne la latence et le typage internes."
+        },
+        {
+          "id": "graphql-everywhere",
+          "label": "Mettre GraphQL partout, y compris entre services internes",
+          "competencyScores": {
+            "api-style-selection": 12,
+            "schema-contract": 10
+          },
+          "effects": [
+            {
+              "variable": "contractRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "GraphQL aide le client riche mais n'apporte pas la latence ni le streaming de gRPC pour l'inter-service bavard : outil mal placé."
+        },
+        {
+          "id": "soap-for-all",
+          "label": "Standardiser sur SOAP pour avoir un contrat partout",
+          "competencyScores": {
+            "api-style-selection": 0,
+            "schema-contract": 0
+          },
+          "effects": [
+            {
+              "variable": "contractRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "SOAP est lourd et daté pour ces besoins mobiles et temps réel : on impose une technologie inadaptée aux deux cas."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "evolve-schema"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "evolve-schema",
+      "title": "Faire évoluer le schéma sans casser",
+      "context": "Il faut ajouter des champs et retirer un ancien champ du schéma, consommé par plusieurs clients aux rythmes de déploiement différents.",
+      "event": "Comment faire évoluer le contrat ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "backward-compatibility",
+        "schema-contract"
+      ],
+      "choices": [
+        {
+          "id": "additive-deprecate",
+          "label": "Procéder par ajouts rétrocompatibles, marquer l'ancien champ comme déprécié, et vérifier avec des consumer-driven contracts avant de le retirer",
+          "competencyScores": {
+            "backward-compatibility": 35,
+            "schema-contract": 25
+          },
+          "effects": [
+            {
+              "variable": "contractRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "L'évolution additive + dépréciation annoncée + tests de contrat garantit qu'aucun consommateur ne casse pendant la transition."
+        },
+        {
+          "id": "remove-with-notice",
+          "label": "Retirer le champ après un simple e-mail de préavis",
+          "competencyScores": {
+            "backward-compatibility": 12
+          },
+          "effects": [
+            {
+              "variable": "contractRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Un préavis sans vérification laisse tomber les clients qui n'ont pas migré à temps : on parie sur la discipline d'autrui."
+        },
+        {
+          "id": "rename-field",
+          "label": "Renommer le champ pour clarifier, les clients suivront",
+          "competencyScores": {
+            "backward-compatibility": 0,
+            "schema-contract": 0
+          },
+          "effects": [
+            {
+              "variable": "contractRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Un renommage est un changement cassant immédiat : tous les clients référençant l'ancien nom tombent."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "contractRisk >= 3",
+          "nextNodeId": "incident-consumer-down"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-consumer-down",
+      "title": "Incident : un consommateur est tombé",
+      "context": "Un changement a cassé un client interne resté sur l'ancien schéma.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "backward-compatibility",
+        "schema-contract"
+      ],
+      "choices": [
+        {
+          "id": "restore-and-contract",
+          "label": "Restaurer la compatibilité (réintroduire le champ en déprécié), coordonner la migration et instaurer des tests de contrat en CI",
+          "competencyScores": {
+            "backward-compatibility": 30,
+            "schema-contract": 20
+          },
+          "effects": [
+            {
+              "variable": "contractRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On rétablit le contrat, on planifie la migration et on verrouille la compatibilité en intégration continue."
+        },
+        {
+          "id": "force-migration",
+          "label": "Laisser le client cassé : il n'a qu'à migrer plus vite",
+          "competencyScores": {
+            "backward-compatibility": 0,
+            "schema-contract": 0
+          },
+          "effects": [
+            {
+              "variable": "consumerIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse un consommateur en production hors service : rupture de contrat assumée (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "consumerIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Chaque style sert le bon besoin et le schéma évolue de façon rétrocompatible, vérifié par des tests de contrat.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Les API répondent, mais un changement cassant a mis un consommateur hors service : le contrat n'est pas préservé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

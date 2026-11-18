@@ -1,0 +1,246 @@
+{
+  "scenarioKey": "backend-internet-request-lifecycle",
+  "nodeSlug": "internet",
+  "title": "Remettre un service en ligne après une bascule DNS ratée",
+  "objective": "Rétablir l'accès au service en diagnostiquant la chaîne DNS → TLS → HTTP sans couper le trafic restant ni servir de contenu non chiffré.",
+  "briefing": "Tu es ingénieur backend d'astreinte. Après le changement d'hébergeur, une partie des utilisateurs reçoit des erreurs de connexion tandis que d'autres accèdent encore à l'ancienne machine. Le support signale des avertissements de certificat dans les navigateurs. Tu dois rétablir un accès propre sans tout casser, en comprenant où se brise la chaîne de la requête.",
+  "competencies": [
+    "dns-resolution",
+    "tls-transport",
+    "http-semantics"
+  ],
+  "competencyWeights": {
+    "dns-resolution": 34,
+    "tls-transport": 33,
+    "http-semantics": 33
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-dns-strategy",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "served-insecure-content",
+      "description": "Du trafic a été servi en clair ou avec un certificat invalide : la confiance et la confidentialité sont rompues.",
+      "whenState": "trustIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-dns-strategy",
+      "title": "Piloter la bascule DNS",
+      "context": "L'enregistrement A pointait vers l'ancienne machine avec un TTL de 24 h. Les résolveurs gardent encore l'ancienne IP en cache.",
+      "event": "Comment faire converger tout le trafic vers la nouvelle machine ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "dns-resolution",
+        "http-semantics"
+      ],
+      "choices": [
+        {
+          "id": "lower-ttl-then-switch",
+          "label": "Baisser le TTL à l'avance, attendre la propagation, puis changer l'IP et garder l'ancienne machine en service le temps que les caches expirent",
+          "competencyScores": {
+            "dns-resolution": 34,
+            "http-semantics": 20
+          },
+          "effects": [
+            {
+              "variable": "outageRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Un TTL court préparé en amont borne la durée de cache ; garder l'ancien backend vivant évite les erreurs pendant la fenêtre de propagation."
+        },
+        {
+          "id": "switch-and-wait",
+          "label": "Changer l'IP tout de suite et attendre que les 24 h de TTL s'écoulent",
+          "competencyScores": {
+            "dns-resolution": 14
+          },
+          "effects": [
+            {
+              "variable": "outageRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Finit par marcher mais impose jusqu'à 24 h d'accès partiel : certains résolveurs servent encore l'ancienne IP, désormais morte."
+        },
+        {
+          "id": "delete-record",
+          "label": "Supprimer l'enregistrement puis le recréer vers la nouvelle IP pour forcer la mise à jour",
+          "competencyScores": {
+            "dns-resolution": 0
+          },
+          "effects": [
+            {
+              "variable": "outageRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "La suppression ne vide pas les caches existants : pendant le TTL, les clients obtiennent soit du périmé, soit un NXDOMAIN. On aggrave la panne."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "secure-transport"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "secure-transport",
+      "title": "Sécuriser le transport sur la nouvelle machine",
+      "context": "La nouvelle machine répond en HTTP 200 mais son certificat TLS ne couvre pas le bon nom de domaine ; le reverse proxy n'a pas la chaîne complète.",
+      "event": "Comment rendre le service accessible sans compromettre le chiffrement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "tls-transport",
+        "http-semantics"
+      ],
+      "choices": [
+        {
+          "id": "install-cert-redirect",
+          "label": "Installer le certificat correct avec la chaîne intermédiaire complète, forcer la redirection 301 de HTTP vers HTTPS et activer HSTS",
+          "competencyScores": {
+            "tls-transport": 33,
+            "http-semantics": 33
+          },
+          "effects": [
+            {
+              "variable": "outageRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Le bon certificat et sa chaîne lèvent l'avertissement ; la redirection et HSTS garantissent que tout le trafic passe en TLS."
+        },
+        {
+          "id": "self-signed-temp",
+          "label": "Mettre un certificat auto-signé en attendant le vrai, pour que le service réponde",
+          "competencyScores": {
+            "tls-transport": 12
+          },
+          "effects": [
+            {
+              "variable": "outageRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Le navigateur continue d'alerter et beaucoup de clients refusent la connexion : on n'a pas rétabli un accès utilisable."
+        },
+        {
+          "id": "disable-tls",
+          "label": "Rediriger temporairement les utilisateurs vers le site en HTTP simple, le temps de régler le certificat",
+          "competencyScores": {
+            "tls-transport": 0,
+            "http-semantics": 0
+          },
+          "effects": [
+            {
+              "variable": "trustIntegrity",
+              "op": "INCREASE",
+              "value": 1
+            },
+            {
+              "variable": "outageRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Servir en clair expose identifiants et sessions ; c'est une régression de sécurité, pas un dépannage."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "outageRisk >= 3",
+          "nextNodeId": "incident-insecure-traffic"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-insecure-traffic",
+      "title": "Incident : du trafic non sécurisé est passé",
+      "context": "Pendant la fenêtre à risque, des requêtes ont été servies avec un certificat invalide et une partie en clair.",
+      "event": "Comment rétablir la confiance et empêcher la récidive ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "tls-transport",
+        "http-semantics"
+      ],
+      "choices": [
+        {
+          "id": "fix-and-invalidate-sessions",
+          "label": "Rétablir le certificat valide, forcer HTTPS partout, invalider les sessions exposées et communiquer l'incident",
+          "competencyScores": {
+            "tls-transport": 30,
+            "http-semantics": 20
+          },
+          "effects": [
+            {
+              "variable": "outageRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On ferme la faille, on révoque ce qui a pu fuiter et on documente : la confiance se reconstruit sur des faits."
+        },
+        {
+          "id": "ignore-insecure-window",
+          "label": "Considérer que la fenêtre était courte et laisser les sessions actives sans rien révoquer",
+          "competencyScores": {
+            "tls-transport": 0,
+            "http-semantics": 0
+          },
+          "effects": [
+            {
+              "variable": "trustIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse vivre des sessions potentiellement captées en clair : atteinte directe à la confidentialité (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "trustIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La résolution DNS converge vers la bonne machine, le TLS est valide de bout en bout et tout le trafic passe en HTTPS.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le service répond, mais du trafic sensible a circulé sans chiffrement garanti : la confiance n'est pas rétablie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

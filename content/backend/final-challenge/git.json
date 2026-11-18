@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-git-history-recovery",
+  "nodeSlug": "git",
+  "title": "Sauver l'historique après un force-push malheureux",
+  "objective": "Restaurer les commits de l'équipe perdus par une réécriture d'historique et rétablir un flux de collaboration sûr, sans effacer le travail d'autrui.",
+  "briefing": "Tu es le mainteneur du dépôt. Un coéquipier a fait un `git push --force` sur la branche partagée après un rebase, et les commits poussés par deux autres personnes dans l'intervalle ont disparu du serveur. La panique monte. Tu dois récupérer le travail perdu et instaurer des garde-fous, sans écraser à ton tour l'historique.",
+  "competencies": [
+    "version-control",
+    "branching-merge",
+    "history-rewrite"
+  ],
+  "competencyWeights": {
+    "version-control": 30,
+    "branching-merge": 35,
+    "history-rewrite": 35
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-recovery",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "commits-lost-forever",
+      "description": "Des commits de coéquipiers ont été définitivement perdus faute de récupération : du travail a disparu.",
+      "whenState": "historyIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-recovery",
+      "title": "Récupérer les commits disparus",
+      "context": "Les commits écrasés ne sont plus référencés sur le serveur, mais les machines locales et le reflog en gardent la trace.",
+      "event": "Comment retrouver le travail perdu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "history-rewrite",
+        "version-control"
+      ],
+      "choices": [
+        {
+          "id": "reflog-restore",
+          "label": "Utiliser le reflog (ou les clones locaux des coéquipiers) pour retrouver les SHA des commits orphelins et les rattacher à une branche",
+          "competencyScores": {
+            "history-rewrite": 35,
+            "version-control": 25
+          },
+          "effects": [
+            {
+              "variable": "lossRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Rien n'est perdu tant que les objets existent : le reflog garde les anciennes positions de HEAD, on recrée une branche sur les SHA retrouvés."
+        },
+        {
+          "id": "ask-recommit",
+          "label": "Demander aux deux coéquipiers de refaire leur travail à la main",
+          "competencyScores": {
+            "history-rewrite": 10
+          },
+          "effects": [
+            {
+              "variable": "lossRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Coûteux et faillible : on perd l'historique exact et on risque d'oublier des changements. Le reflog aurait tout récupéré."
+        },
+        {
+          "id": "reset-hard-mine",
+          "label": "Faire un `reset --hard` sur ta copie et re-pousser en force ton état pour repartir propre",
+          "competencyScores": {
+            "history-rewrite": 0,
+            "version-control": 0
+          },
+          "effects": [
+            {
+              "variable": "lossRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Un second force-push écrase encore davantage l'historique partagé : on détruit ce qui restait récupérable."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "restore-and-protect"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "restore-and-protect",
+      "title": "Réintégrer et protéger la branche",
+      "context": "Les commits sont retrouvés sur une branche de secours. Il faut les remettre dans la branche partagée et empêcher que ça recommence.",
+      "event": "Comment réintégrer sans écraser et prévenir la récidive ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "branching-merge",
+        "version-control"
+      ],
+      "choices": [
+        {
+          "id": "merge-and-protect",
+          "label": "Fusionner la branche de secours dans la branche partagée, puis activer la protection de branche (interdire le force-push, exiger une pull request)",
+          "competencyScores": {
+            "branching-merge": 35,
+            "version-control": 30
+          },
+          "effects": [
+            {
+              "variable": "lossRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "La fusion préserve tous les historiques ; la protection de branche supprime la cause racine du problème."
+        },
+        {
+          "id": "rebase-over",
+          "label": "Rebaser la branche de secours par-dessus et re-pousser en force, en prévenant l'équipe",
+          "competencyScores": {
+            "branching-merge": 12
+          },
+          "effects": [
+            {
+              "variable": "lossRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Rebaser une branche partagée réécrit encore les SHA des autres : toléré en dernier recours, risqué ici."
+        },
+        {
+          "id": "force-overwrite",
+          "label": "Re-pousser en force ta version fusionnée pour aller vite",
+          "competencyScores": {
+            "branching-merge": 0,
+            "version-control": 0
+          },
+          "effects": [
+            {
+              "variable": "lossRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On répète l'erreur initiale : tout push concurrent entre-temps est de nouveau écrasé."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "lossRisk >= 3",
+          "nextNodeId": "incident-still-missing"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-still-missing",
+      "title": "Incident : un commit manque toujours",
+      "context": "Après réintégration, un coéquipier constate qu'un de ses commits reste introuvable dans la branche partagée.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "history-rewrite",
+        "branching-merge"
+      ],
+      "choices": [
+        {
+          "id": "search-and-cherry-pick",
+          "label": "Chercher le SHA dans les reflogs et clones, le cherry-picker dans la branche, puis vérifier l'arbre complet avec l'auteur",
+          "competencyScores": {
+            "history-rewrite": 30,
+            "branching-merge": 20
+          },
+          "effects": [
+            {
+              "variable": "lossRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On localise l'objet manquant et on le réintègre précisément, en validant avec la personne concernée."
+        },
+        {
+          "id": "give-up-commit",
+          "label": "Conclure que ce commit est définitivement perdu et passer à autre chose",
+          "competencyScores": {
+            "history-rewrite": 0,
+            "branching-merge": 0
+          },
+          "effects": [
+            {
+              "variable": "historyIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On abandonne du travail récupérable : perte réelle d'historique (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "historyIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Tout l'historique est restauré, la branche partagée est protégée contre le force-push et le flux d'équipe est sûr.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le dépôt fonctionne, mais du travail d'équipe a été perdu : l'intégrité de l'historique n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

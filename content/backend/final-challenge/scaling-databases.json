@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-database-scaling",
+  "nodeSlug": "scaling-databases",
+  "title": "Scaler la base dans le bon ordre sous un pic de trafic",
+  "objective": "Absorber la charge en scalant la base dans le bon ordre (lectures d'abord), en gérant le lag de réplication et un arbitrage CAP assumé.",
+  "briefing": "Tu es ingénieur backend. Une campagne multiplie le trafic par dix ; le primaire PostgreSQL sature sur les lectures et la latence explose. L'équipe veut tout sharder dans la précipitation. Tu dois tenir la charge en scalant dans le bon ordre, sans servir des données incohérentes à cause du décalage de réplication.",
+  "competencies": [
+    "replication-strategy",
+    "sharding-design",
+    "cap-tradeoffs"
+  ],
+  "competencyWeights": {
+    "replication-strategy": 40,
+    "sharding-design": 30,
+    "cap-tradeoffs": 30
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-scaling-order",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "stale-read-critical",
+      "description": "Une lecture périmée sur réplica a été servie sur un flux critique sans garde-fou : une décision s'est appuyée sur un état incohérent.",
+      "whenState": "readIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-scaling-order",
+      "title": "Scaler dans le bon ordre",
+      "context": "La charge est à 95 % en lecture. Le primaire encaisse aussi les écritures. Sharder est complexe et irréversible ; des répliques en lecture sont rapides à ajouter.",
+      "event": "Par quoi commencer ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "replication-strategy",
+        "sharding-design"
+      ],
+      "choices": [
+        {
+          "id": "read-replicas-first",
+          "label": "Ajouter des répliques en lecture et router les lectures vers elles, en gardant les écritures sur le primaire",
+          "competencyScores": {
+            "replication-strategy": 40,
+            "sharding-design": 15
+          },
+          "effects": [
+            {
+              "variable": "scaleRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On traite d'abord le vrai goulot (les lectures) avec le levier le moins risqué ; le sharding se réserve aux écritures qui débordent."
+        },
+        {
+          "id": "vertical-upgrade",
+          "label": "Augmenter la taille de la machine primaire",
+          "competencyScores": {
+            "replication-strategy": 14
+          },
+          "effects": [
+            {
+              "variable": "scaleRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Un gain immédiat mais plafonné et coûteux : le scale vertical repousse le mur sans résoudre la répartition des lectures."
+        },
+        {
+          "id": "shard-immediately",
+          "label": "Sharder tout de suite pour répartir écritures et lectures",
+          "competencyScores": {
+            "replication-strategy": 0,
+            "sharding-design": 0
+          },
+          "effects": [
+            {
+              "variable": "scaleRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le sharding ajoute scatter-gather, transactions distribuées et re-sharding : lourd et irréversible pour un problème de lecture."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "handle-lag"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "handle-lag",
+      "title": "Gérer le décalage de réplication",
+      "context": "Les répliques accusent un lag asynchrone : une écriture sur le primaire n'est pas immédiatement visible sur les répliques. Certains flux lisent juste après avoir écrit.",
+      "event": "Comment éviter de servir du périmé là où ça compte ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "cap-tradeoffs",
+        "replication-strategy"
+      ],
+      "choices": [
+        {
+          "id": "read-your-writes",
+          "label": "Router les lectures « après écriture » (ou critiques) vers le primaire, laisser le reste sur les répliques, et surveiller le lag",
+          "competencyScores": {
+            "cap-tradeoffs": 30,
+            "replication-strategy": 20
+          },
+          "effects": [
+            {
+              "variable": "scaleRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "On garantit read-your-writes là où c'est nécessaire et on tolère le léger retard ailleurs : arbitrage CAP explicite."
+        },
+        {
+          "id": "ignore-lag",
+          "label": "Router toutes les lectures vers les répliques et ignorer le lag",
+          "competencyScores": {
+            "cap-tradeoffs": 12
+          },
+          "effects": [
+            {
+              "variable": "scaleRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Bon pour le débit, mais les flux sensibles liront parfois un état en retard : incohérence visible par l'utilisateur."
+        },
+        {
+          "id": "sync-all-replicas",
+          "label": "Passer toutes les répliques en réplication synchrone pour supprimer le lag",
+          "competencyScores": {
+            "cap-tradeoffs": 0,
+            "replication-strategy": 0
+          },
+          "effects": [
+            {
+              "variable": "scaleRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "La réplication synchrone sur toutes les répliques ralentit chaque écriture et menace la disponibilité : on casse ce qu'on voulait sauver."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "scaleRisk >= 3",
+          "nextNodeId": "incident-stale-decision"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-stale-decision",
+      "title": "Incident : une décision sur donnée périmée",
+      "context": "Un flux critique a lu un solde en retard sur une réplique et validé une opération qui n'aurait pas dû passer.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "cap-tradeoffs",
+        "replication-strategy"
+      ],
+      "choices": [
+        {
+          "id": "route-critical-primary",
+          "label": "Rejouer et corriger l'opération, router définitivement ce flux critique vers le primaire et ajouter une alerte sur le lag",
+          "competencyScores": {
+            "cap-tradeoffs": 30,
+            "replication-strategy": 20
+          },
+          "effects": [
+            {
+              "variable": "scaleRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On corrige, on supprime la cause (lecture critique sur réplica) et on se dote d'une alerte sur le décalage."
+        },
+        {
+          "id": "accept-stale",
+          "label": "Accepter le périmé : le lag est généralement faible",
+          "competencyScores": {
+            "cap-tradeoffs": 0,
+            "replication-strategy": 0
+          },
+          "effects": [
+            {
+              "variable": "readIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse des décisions critiques reposer sur un état en retard : atteinte directe à l'intégrité des lectures (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "readIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les lectures sont réparties sur des répliques, les flux critiques lisent à jour et la charge passe sans sharding précipité.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "La base tient la charge, mais un flux critique a décidé sur une lecture périmée : la cohérence des lectures n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

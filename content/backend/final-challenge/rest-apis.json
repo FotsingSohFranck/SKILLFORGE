@@ -1,0 +1,243 @@
+{
+  "scenarioKey": "backend-rest-design",
+  "nodeSlug": "rest-apis",
+  "title": "Concevoir une API de paiement idempotente et honnête",
+  "objective": "Livrer une API REST robuste : bons statuts, écritures idempotentes et versionnage propre, sans double paiement ni rupture de contrat.",
+  "briefing": "Tu es ingénieur backend sur l'API de paiements. Les clients mobiles, sur réseau instable, réémettent leurs requêtes et déclenchent des double-paiements. En plus, l'API renvoie 200 pour des erreurs et son contrat change sans prévenir les intégrateurs. Tu dois rendre l'API fiable sans casser les clients existants.",
+  "competencies": [
+    "rest-design",
+    "http-status-semantics",
+    "api-versioning"
+  ],
+  "competencyWeights": {
+    "rest-design": 30,
+    "http-status-semantics": 35,
+    "api-versioning": 35
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-idempotency",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "double-charge",
+      "description": "Un double-paiement a été laissé possible et non détecté : l'API produit des effets dupliqués sur une ressource financière.",
+      "whenState": "contractIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-idempotency",
+      "title": "Rendre les paiements idempotents",
+      "context": "Un POST /payments crée un paiement. Sur réseau instable, le client réémet sans savoir si la première requête a abouti.",
+      "event": "Comment éviter les doublons tout en répondant juste ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "rest-design",
+        "http-status-semantics"
+      ],
+      "choices": [
+        {
+          "id": "idempotency-key",
+          "label": "Exiger une clé d'idempotence (Idempotency-Key) : première requête crée et renvoie 201, les rejeux renvoient la même ressource sans recréer",
+          "competencyScores": {
+            "rest-design": 30,
+            "http-status-semantics": 30
+          },
+          "effects": [
+            {
+              "variable": "apiRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "La clé d'idempotence rend l'écriture sûre au rejeu : un seul effet, et le client récupère le résultat déterministe."
+        },
+        {
+          "id": "dedup-by-amount",
+          "label": "Déduire les doublons en comparant montant et client sur une courte fenêtre",
+          "competencyScores": {
+            "rest-design": 12,
+            "http-status-semantics": 10
+          },
+          "effects": [
+            {
+              "variable": "apiRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Heuristique fragile : deux paiements légitimes identiques seraient fusionnés, et la fenêtre laisse passer des cas. Pas déterministe."
+        },
+        {
+          "id": "get-then-post",
+          "label": "Faire un GET pour vérifier avant chaque POST",
+          "competencyScores": {
+            "rest-design": 0,
+            "http-status-semantics": 0
+          },
+          "effects": [
+            {
+              "variable": "apiRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Entre le GET et le POST, deux requêtes concurrentes passent toutes deux : la race du double-paiement demeure."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "status-and-versioning"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "status-and-versioning",
+      "title": "Statuts honnêtes et contrat versionné",
+      "context": "L'API renvoie 200 même en cas d'échec métier et modifie le format de réponse sans versionner, cassant des intégrateurs.",
+      "event": "Comment rendre l'API lisible et stable ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "http-status-semantics",
+        "api-versioning"
+      ],
+      "choices": [
+        {
+          "id": "proper-codes-versioned",
+          "label": "Renvoyer les bons codes (201/400/409/422), une enveloppe d'erreur normalisée (Problem Details) et versionner le contrat (/v1) avec dépréciation annoncée",
+          "competencyScores": {
+            "http-status-semantics": 35,
+            "api-versioning": 35
+          },
+          "effects": [
+            {
+              "variable": "apiRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Chaque issue a son code, les erreurs sont exploitables, et le versionnage protège les intégrateurs des changements cassants."
+        },
+        {
+          "id": "error-in-200-body",
+          "label": "Garder 200 partout mais mettre un champ `error` dans le corps",
+          "competencyScores": {
+            "http-status-semantics": 10
+          },
+          "effects": [
+            {
+              "variable": "apiRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Les clients et proxys ne peuvent plus distinguer succès et échec par le statut : la sémantique HTTP est perdue."
+        },
+        {
+          "id": "break-without-version",
+          "label": "Changer le format directement, les intégrateurs s'adapteront",
+          "competencyScores": {
+            "http-status-semantics": 0,
+            "api-versioning": 0
+          },
+          "effects": [
+            {
+              "variable": "apiRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Un changement cassant sans version ni préavis rompt les clients en production : on casse le contrat."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "apiRisk >= 3",
+          "nextNodeId": "incident-double-charge"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-double-charge",
+      "title": "Incident : un client payé deux fois",
+      "context": "Un rejeu non protégé a créé deux paiements pour la même commande.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "rest-design",
+        "http-status-semantics"
+      ],
+      "choices": [
+        {
+          "id": "refund-and-enforce",
+          "label": "Rembourser le doublon, activer l'idempotence sur l'endpoint et ajouter un test de rejeu en non-régression",
+          "competencyScores": {
+            "rest-design": 30,
+            "http-status-semantics": 20
+          },
+          "effects": [
+            {
+              "variable": "apiRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On corrige le client, on supprime la cause et on verrouille par un test : l'écriture devient sûre au rejeu."
+        },
+        {
+          "id": "ignore-double",
+          "label": "Laisser courir : le client réclamera s'il s'en aperçoit",
+          "competencyScores": {
+            "rest-design": 0,
+            "http-status-semantics": 0
+          },
+          "effects": [
+            {
+              "variable": "contractIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse un double-paiement non corrigé et non prévenu : effet dupliqué sur une ressource financière (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "contractIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les écritures sont idempotentes, les statuts reflètent chaque issue et le contrat évolue sans casser les intégrateurs.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "L'API répond, mais un double-paiement a été laissé possible : la fiabilité du contrat n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-scaling-resilience",
+  "nodeSlug": "building-for-scale",
+  "title": "Tenir un pic de trafic sans s'écrouler",
+  "objective": "Absorber un pic en scalant au bon endroit, avec dégradation et backpressure, sur des décisions fondées sur des percentiles, non des moyennes.",
+  "briefing": "Tu es ingénieur backend. Une opération marketing va multiplier le trafic par vingt en quelques minutes. Les tableaux de bord ne montrent que des moyennes rassurantes alors que certains utilisateurs attendent déjà plusieurs secondes. Tu dois préparer le système à encaisser le pic sans s'effondrer, en mesurant ce qui compte vraiment.",
+  "competencies": [
+    "scaling-strategy",
+    "resilience-engineering",
+    "capacity-planning"
+  ],
+  "competencyWeights": {
+    "scaling-strategy": 30,
+    "resilience-engineering": 40,
+    "capacity-planning": 30
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "measure-and-scale",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "unbounded-overload",
+      "description": "Aucun garde-fou de surcharge n'a été laissé en place : le pic sature le système jusqu'à l'effondrement total plutôt qu'une dégradation contrôlée.",
+      "whenState": "serviceIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "measure-and-scale",
+      "title": "Mesurer juste et scaler au bon endroit",
+      "context": "Les moyennes de latence sont basses, mais le P99 est déjà mauvais. Le goulot est l'application sans état derrière la base, pas la base elle-même.",
+      "event": "Comment se préparer au pic ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "capacity-planning",
+        "scaling-strategy"
+      ],
+      "choices": [
+        {
+          "id": "percentiles-autoscale",
+          "label": "Piloter par percentiles (P95/P99) et loi de Little, puis scaler horizontalement l'application sans état avec autoscaling et test de charge préalable",
+          "competencyScores": {
+            "capacity-planning": 30,
+            "scaling-strategy": 25
+          },
+          "effects": [
+            {
+              "variable": "overloadRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "La moyenne ment : les percentiles révèlent la vraie expérience. On scale la couche sans état qui est le goulot, prouvé par un test de charge."
+        },
+        {
+          "id": "scale-vertical",
+          "label": "Augmenter la taille des machines pour encaisser plus",
+          "competencyScores": {
+            "capacity-planning": 12
+          },
+          "effects": [
+            {
+              "variable": "overloadRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Le scale vertical a un plafond et ne profite pas d'une couche sans état faite pour s'étaler : gain limité et coûteux face à un x20."
+        },
+        {
+          "id": "trust-averages",
+          "label": "Se fier aux moyennes basses et ne rien préparer",
+          "competencyScores": {
+            "capacity-planning": 0,
+            "scaling-strategy": 0
+          },
+          "effects": [
+            {
+              "variable": "overloadRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Les moyennes masquent la queue de latence : on arrive au pic sans marge ni plan, l'effondrement est garanti."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "degrade-and-backpressure"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "degrade-and-backpressure",
+      "title": "Dégrader et réguler plutôt que tomber",
+      "context": "Au pic, la demande dépassera la capacité par moments. Sans régulation, les files internes explosent et tout s'écroule d'un coup.",
+      "event": "Comment absorber les dépassements ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "resilience-engineering",
+        "capacity-planning"
+      ],
+      "choices": [
+        {
+          "id": "shed-throttle-queue",
+          "label": "Dégradation gracieuse (couper le superflu), throttling/rate limiting, backpressure et lissage par file (queue-based load leveling)",
+          "competencyScores": {
+            "resilience-engineering": 40,
+            "capacity-planning": 20
+          },
+          "effects": [
+            {
+              "variable": "overloadRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "On préfère dégrader que tomber : limiter le débit et lisser les pics par une file protège le cœur du service pendant la vague."
+        },
+        {
+          "id": "buffer-unbounded",
+          "label": "Mettre une file d'attente non bornée pour tout absorber",
+          "competencyScores": {
+            "resilience-engineering": 12
+          },
+          "effects": [
+            {
+              "variable": "overloadRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Une file non bornée accumule du travail plus vite qu'il n'est traité : la latence explose et la mémoire sature. Elle cache le problème jusqu'au crash."
+        },
+        {
+          "id": "serve-everything",
+          "label": "Tout accepter et tout servir, quitte à saturer",
+          "competencyScores": {
+            "resilience-engineering": 0,
+            "capacity-planning": 0
+          },
+          "effects": [
+            {
+              "variable": "overloadRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Sans throttling ni backpressure, le pic sature toutes les ressources et fait tomber l'ensemble : effondrement non borné."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "overloadRisk >= 3",
+          "nextNodeId": "incident-meltdown"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-meltdown",
+      "title": "Incident : saturation en plein pic",
+      "context": "À mi-opération, la demande dépasse la capacité et le service commence à s'effondrer, sans garde-fou de surcharge.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "resilience-engineering",
+        "scaling-strategy"
+      ],
+      "choices": [
+        {
+          "id": "shed-and-autoscale",
+          "label": "Activer le load shedding et le throttling pour protéger le cœur, pendant que l'autoscaling ajoute des instances sans état",
+          "competencyScores": {
+            "resilience-engineering": 30,
+            "scaling-strategy": 20
+          },
+          "effects": [
+            {
+              "variable": "overloadRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On sacrifie le superflu pour sauver l'essentiel et on ajoute de la capacité là où ça compte : le service tient."
+        },
+        {
+          "id": "let-it-ride",
+          "label": "Ne rien couper et espérer que le pic passe vite",
+          "competencyScores": {
+            "resilience-engineering": 0,
+            "scaling-strategy": 0
+          },
+          "effects": [
+            {
+              "variable": "serviceIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Sans garde-fou, la surcharge va jusqu'à l'effondrement total : indisponibilité non maîtrisée (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "serviceIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le dimensionnement s'appuie sur les percentiles, la couche sans état scale à la demande et la surcharge est dégradée, pas subie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le service a encaissé un temps, mais sans garde-fou de surcharge il s'est effondré : la tenue au pic n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

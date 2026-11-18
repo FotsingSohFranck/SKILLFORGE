@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-realtime-delivery",
+  "nodeSlug": "real-time",
+  "title": "Fiabiliser un temps réel qui perd des messages à l'échelle",
+  "objective": "Livrer un temps réel robuste : bon protocole pour le besoin, reprise sans perte ni doublon, et fan-out qui passe l'échelle multi-instances.",
+  "briefing": "Tu es ingénieur backend. La fonction de notifications « live » perd des messages quand la connexion se coupe, en duplique d'autres à la reprise, et ne fonctionne que si tout le monde est servi par la même instance. Le produit veut passer à des dizaines de milliers de connexions simultanées. Tu dois rendre le temps réel fiable et scalable.",
+  "competencies": [
+    "protocol-selection",
+    "connection-reliability",
+    "fanout-scaling"
+  ],
+  "competencyWeights": {
+    "protocol-selection": 30,
+    "connection-reliability": 35,
+    "fanout-scaling": 35
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-protocol-reliability",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "messages-lost",
+      "description": "La reprise de connexion a été laissée sans mécanisme : des messages sont définitivement perdus au moindre décrochage.",
+      "whenState": "deliveryIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-protocol-reliability",
+      "title": "Protocole et reprise de connexion",
+      "context": "Les notifications vont du serveur vers le client, en un seul sens. L'équipe a mis des WebSockets bidirectionnels, mais sans aucune reprise : à la coupure, les messages émis entre-temps disparaissent.",
+      "event": "Quel protocole et quelle reprise ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "protocol-selection",
+        "connection-reliability"
+      ],
+      "choices": [
+        {
+          "id": "sse-resume-ids",
+          "label": "Choisir SSE (flux serveur→client, suffisant ici) et concevoir la reprise : identifiants de message et rejeu depuis le dernier reçu (Last-Event-ID), déduplication côté client",
+          "competencyScores": {
+            "protocol-selection": 30,
+            "connection-reliability": 25
+          },
+          "effects": [
+            {
+              "variable": "realtimeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Pour un flux unidirectionnel, SSE suffit et se reconnecte nativement ; les identifiants permettent de rejouer ce qui manque sans doublon."
+        },
+        {
+          "id": "websocket-no-resume",
+          "label": "Garder les WebSockets mais augmenter les timeouts pour couper moins souvent",
+          "competencyScores": {
+            "protocol-selection": 12
+          },
+          "effects": [
+            {
+              "variable": "realtimeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Une connexion longue finira toujours par se couper ; sans mécanisme de reprise, on repousse la perte sans l'empêcher."
+        },
+        {
+          "id": "short-polling",
+          "label": "Revenir à du short polling toutes les secondes pour simplifier",
+          "competencyScores": {
+            "protocol-selection": 0,
+            "connection-reliability": 0
+          },
+          "effects": [
+            {
+              "variable": "realtimeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le polling serré charge inutilement le serveur et ajoute de la latence, sans garantir l'ordre ni l'absence de perte : mauvais compromis."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "scale-fanout"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "scale-fanout",
+      "title": "Diffuser à l'échelle multi-instances",
+      "context": "Chaque instance ne connaît que ses propres connexions ; un message émis sur une instance n'atteint pas les clients connectés aux autres. Il faut tenir des dizaines de milliers de connexions.",
+      "event": "Comment diffuser à tous, quelle que soit l'instance ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "fanout-scaling",
+        "connection-reliability"
+      ],
+      "choices": [
+        {
+          "id": "pubsub-backplane",
+          "label": "Introduire un backplane pub/sub (ex. Redis) : chaque instance publie et s'abonne, et relaie aux connexions qu'elle détient, en configurant l'infra pour les connexions longues",
+          "competencyScores": {
+            "fanout-scaling": 35,
+            "connection-reliability": 20
+          },
+          "effects": [
+            {
+              "variable": "realtimeRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Le backplane pub/sub découple l'émission de la localisation des connexions : chaque instance diffuse à ses clients, le fan-out passe l'échelle."
+        },
+        {
+          "id": "sticky-connections",
+          "label": "Forcer chaque utilisateur à se reconnecter toujours à la même instance",
+          "competencyScores": {
+            "fanout-scaling": 12
+          },
+          "effects": [
+            {
+              "variable": "realtimeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Le sticky déséquilibre la charge et ne résout pas la diffusion croisée entre groupes d'utilisateurs répartis sur des instances différentes."
+        },
+        {
+          "id": "broadcast-http",
+          "label": "Faire que chaque instance appelle toutes les autres en HTTP pour propager",
+          "competencyScores": {
+            "fanout-scaling": 0,
+            "connection-reliability": 0
+          },
+          "effects": [
+            {
+              "variable": "realtimeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le maillage N-à-N d'appels explose avec le nombre d'instances et devient ingérable : anti-pattern de fan-out."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "realtimeRisk >= 3",
+          "nextNodeId": "incident-lost-notifications"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-lost-notifications",
+      "title": "Incident : notifications perdues",
+      "context": "Lors d'une coupure réseau massive, de nombreux clients n'ont jamais reçu des notifications émises pendant leur déconnexion.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "connection-reliability",
+        "fanout-scaling"
+      ],
+      "choices": [
+        {
+          "id": "replay-from-cursor",
+          "label": "Mettre en place le rejeu depuis le dernier identifiant reçu et un tampon serveur borné, avec déduplication côté client",
+          "competencyScores": {
+            "connection-reliability": 30,
+            "fanout-scaling": 20
+          },
+          "effects": [
+            {
+              "variable": "realtimeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "À la reconnexion, le client indique son dernier message et le serveur rejoue la suite : plus de perte, et les doublons sont filtrés."
+        },
+        {
+          "id": "accept-loss",
+          "label": "Considérer que des notifications perdues ne sont pas graves et ne rien faire",
+          "competencyScores": {
+            "connection-reliability": 0,
+            "fanout-scaling": 0
+          },
+          "effects": [
+            {
+              "variable": "deliveryIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse la reprise sans mécanisme : toute coupure perd définitivement des messages (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "deliveryIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le protocole colle au besoin, la reprise rejoue sans perte ni doublon et le fan-out pub/sub tient l'échelle multi-instances.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le temps réel fonctionne par beau temps, mais perd des messages à la moindre coupure : la livraison n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

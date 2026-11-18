@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-authentication",
+  "nodeSlug": "authentication",
+  "title": "Colmater une authentification JWT qui laisse tout passer",
+  "objective": "Rendre l'authentification sûre : validation JWT complète, flow OAuth adapté et autorisation par ressource, sans laisser d'accès non contrôlé.",
+  "briefing": "Tu es ingénieur backend sécurité. Un pentest révèle que ton API accepte des JWT dont elle ne vérifie que la présence, pas la signature ni l'émetteur, et qu'un utilisateur peut lire les données d'un autre en changeant un identifiant dans l'URL. Tu dois fermer ces trous sans bloquer les utilisateurs légitimes.",
+  "competencies": [
+    "token-validation",
+    "oauth-flows",
+    "authorization-model"
+  ],
+  "competencyWeights": {
+    "token-validation": 40,
+    "oauth-flows": 25,
+    "authorization-model": 35
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-jwt-validation",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "idor-left-open",
+      "description": "Un accès horizontal non contrôlé (IDOR) a été laissé ouvert : un utilisateur peut atteindre les données d'un autre.",
+      "whenState": "accessIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-jwt-validation",
+      "title": "Valider le JWT correctement",
+      "context": "Le filtre décode le JWT et lit les claims sans vérifier la signature, l'algorithme, l'émetteur ni l'expiration. L'attaquant forge des jetons à volonté.",
+      "event": "Comment rendre la validation sûre ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "token-validation",
+        "oauth-flows"
+      ],
+      "choices": [
+        {
+          "id": "full-validation",
+          "label": "Vérifier signature avec la clé publique de l'émetteur, l'algorithme attendu (pas 'none'), l'issuer, l'audience et l'expiration",
+          "competencyScores": {
+            "token-validation": 40,
+            "oauth-flows": 15
+          },
+          "effects": [
+            {
+              "variable": "authRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Valider un JWT, c'est bien plus que décoder : signature, algorithme fixé, iss/aud et exp ferment la forge et la confusion d'algorithme."
+        },
+        {
+          "id": "signature-only",
+          "label": "Vérifier seulement la signature, c'est l'essentiel",
+          "competencyScores": {
+            "token-validation": 15
+          },
+          "effects": [
+            {
+              "variable": "authRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Sans contrôle de l'algorithme, de l'issuer et de l'expiration, on reste exposé à la confusion d'algorithme et aux jetons périmés ou étrangers."
+        },
+        {
+          "id": "trust-claims",
+          "label": "Faire confiance aux claims si le jeton est bien formé",
+          "competencyScores": {
+            "token-validation": 0,
+            "oauth-flows": 0
+          },
+          "effects": [
+            {
+              "variable": "authRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Un JWT non signé vérifié est un simple texte : n'importe qui en fabrique un. C'est exactement la faille du pentest."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "authorize-per-resource"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "authorize-per-resource",
+      "title": "Autoriser à la ressource",
+      "context": "Les endpoints vérifient que l'utilisateur est authentifié mais pas qu'il est propriétaire de la ressource ciblée par l'identifiant dans l'URL.",
+      "event": "Comment empêcher l'accès aux données d'autrui ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "authorization-model",
+        "token-validation"
+      ],
+      "choices": [
+        {
+          "id": "ownership-check",
+          "label": "Contrôler, à chaque accès, que la ressource appartient bien à l'appelant (autorisation par ressource), via scopes/rôles et vérification de propriété",
+          "competencyScores": {
+            "authorization-model": 35,
+            "token-validation": 20
+          },
+          "effects": [
+            {
+              "variable": "authRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "L'authentification dit qui tu es ; l'autorisation par ressource dit à quoi tu as droit. C'est la parade à l'IDOR."
+        },
+        {
+          "id": "role-only",
+          "label": "Vérifier seulement le rôle de l'utilisateur, pas la propriété de la ressource",
+          "competencyScores": {
+            "authorization-model": 12
+          },
+          "effects": [
+            {
+              "variable": "authRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Un rôle correct ne dit pas que cette ressource-ci est la tienne : deux utilisateurs du même rôle s'accèdent mutuellement."
+        },
+        {
+          "id": "obfuscate-ids",
+          "label": "Remplacer les identifiants séquentiels par des UUID pour qu'on ne les devine pas",
+          "competencyScores": {
+            "authorization-model": 0,
+            "token-validation": 0
+          },
+          "effects": [
+            {
+              "variable": "authRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Masquer l'identifiant n'est pas autoriser : qui connaît l'UUID (logs, partage) accède toujours. La faille demeure."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "authRisk >= 3",
+          "nextNodeId": "incident-cross-access"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-cross-access",
+      "title": "Incident : accès aux données d'un autre",
+      "context": "Un utilisateur a consulté le dossier d'un autre en modifiant l'identifiant d'une requête.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "authorization-model",
+        "token-validation"
+      ],
+      "choices": [
+        {
+          "id": "fix-and-audit",
+          "label": "Ajouter le contrôle de propriété sur tous les endpoints concernés, auditer les accès passés et notifier les personnes touchées",
+          "competencyScores": {
+            "authorization-model": 30,
+            "token-validation": 20
+          },
+          "effects": [
+            {
+              "variable": "authRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On ferme l'IDOR partout, on évalue l'exposition et on respecte l'obligation de notification."
+        },
+        {
+          "id": "ignore-single",
+          "label": "Un seul cas, probablement curieux : on classe sans suite",
+          "competencyScores": {
+            "authorization-model": 0,
+            "token-validation": 0
+          },
+          "effects": [
+            {
+              "variable": "accessIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse un accès horizontal non contrôlé ouvert : n'importe qui peut rejouer la faille (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "accessIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les JWT sont validés de bout en bout et chaque accès vérifie la propriété de la ressource : plus d'accès non contrôlé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "L'API authentifie, mais un accès horizontal reste ouvert : le contrôle d'accès n'est pas garanti.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

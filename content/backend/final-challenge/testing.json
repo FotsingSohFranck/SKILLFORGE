@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-testing-strategy",
+  "nodeSlug": "testing",
+  "title": "Stabiliser une suite de tests qui ment",
+  "objective": "Rendre la suite fiable et pertinente : bonne pyramide, intégration sur vraie base jetable, tests réactifs justes, sans tests flaky.",
+  "briefing": "Tu es ingénieur backend. La CI est rouge un jour sur deux à cause de tests instables, la couverture est élevée mais les bugs passent quand même, et les tests réactifs vérifient des `Mono` avec de simples égalités. L'équipe ne fait plus confiance à la suite. Tu dois la rendre fiable et utile.",
+  "competencies": [
+    "test-pyramid",
+    "integration-testing",
+    "reactive-testing"
+  ],
+  "competencyWeights": {
+    "test-pyramid": 30,
+    "integration-testing": 35,
+    "reactive-testing": 35
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "fix-integration",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "green-but-broken",
+      "description": "La suite a été rendue verte en masquant les échecs plutôt qu'en les corrigeant : elle ne protège plus de rien.",
+      "whenState": "suiteIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fix-integration",
+      "title": "Fiabiliser les tests d'intégration",
+      "context": "Les tests d'intégration tapent une base partagée mockée de façon approximative ; ils passent ou échouent selon l'ordre d'exécution et l'état résiduel.",
+      "event": "Comment rendre l'intégration fiable ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "integration-testing",
+        "test-pyramid"
+      ],
+      "choices": [
+        {
+          "id": "testcontainers-isolated",
+          "label": "Utiliser Testcontainers (vraie base jetable par test/suite) avec un état isolé et déterministe à chaque exécution",
+          "competencyScores": {
+            "integration-testing": 35,
+            "test-pyramid": 20
+          },
+          "effects": [
+            {
+              "variable": "flakyRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Une vraie base jetable et isolée teste l'assemblage réel sans état résiduel : fini les résultats dépendant de l'ordre."
+        },
+        {
+          "id": "shared-test-db",
+          "label": "Garder la base partagée mais nettoyer les tables entre les tests",
+          "competencyScores": {
+            "integration-testing": 12
+          },
+          "effects": [
+            {
+              "variable": "flakyRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Le nettoyage manuel oublie des cas et la base partagée crée des interférences entre exécutions parallèles : encore fragile."
+        },
+        {
+          "id": "mock-everything",
+          "label": "Remplacer la base par des mocks pour que les tests soient rapides et verts",
+          "competencyScores": {
+            "integration-testing": 0,
+            "test-pyramid": 0
+          },
+          "effects": [
+            {
+              "variable": "flakyRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Mocker la base ne teste plus l'intégration réelle (SQL, contraintes, mapping) : vert trompeur, les vrais bugs passent."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "test-reactive"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "test-reactive",
+      "title": "Tester le réactif et couper le flaky",
+      "context": "Des tests font `assertEquals` sur un `Mono` sans le souscrire, et d'autres dépendent de temporisations `sleep` arbitraires.",
+      "event": "Comment tester juste et sans instabilité ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "reactive-testing",
+        "test-pyramid"
+      ],
+      "choices": [
+        {
+          "id": "steptverifier-deterministic",
+          "label": "Vérifier les flux avec StepVerifier (souscription, signaux, erreurs) et remplacer les sleeps par des horloges virtuelles / attentes déterministes",
+          "competencyScores": {
+            "reactive-testing": 35,
+            "test-pyramid": 20
+          },
+          "effects": [
+            {
+              "variable": "flakyRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "On ne teste pas un Mono avec un assertEquals : StepVerifier le souscrit et vérifie les signaux ; les sleeps arbitraires sont la cause racine du flaky."
+        },
+        {
+          "id": "block-in-test",
+          "label": "Appeler `.block()` dans les tests pour récupérer la valeur et comparer",
+          "competencyScores": {
+            "reactive-testing": 12
+          },
+          "effects": [
+            {
+              "variable": "flakyRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Bloquer masque le comportement asynchrone (ordre, erreurs, complétion) et peut figer la suite : palliatif, pas un vrai test réactif."
+        },
+        {
+          "id": "increase-sleeps",
+          "label": "Augmenter les temporisations pour que les tests passent plus souvent",
+          "competencyScores": {
+            "reactive-testing": 0,
+            "test-pyramid": 0
+          },
+          "effects": [
+            {
+              "variable": "flakyRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "De plus longs sleeps ralentissent la suite et ne suppriment pas l'aléa : le flaky revient sous charge CI."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "flakyRisk >= 3",
+          "nextNodeId": "incident-green-masked"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-green-masked",
+      "title": "Incident : la suite verte masque un bug",
+      "context": "Un bug est passé en prod alors que la CI était verte : des tests flaky avaient été désactivés pour « débloquer ».",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "integration-testing",
+        "reactive-testing"
+      ],
+      "choices": [
+        {
+          "id": "fix-root-reenable",
+          "label": "Diagnostiquer et corriger la cause racine des tests instables, les réactiver, et ajouter un test reproduisant le bug échappé",
+          "competencyScores": {
+            "integration-testing": 30,
+            "reactive-testing": 20
+          },
+          "effects": [
+            {
+              "variable": "flakyRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On traite la racine du flaky au lieu de le cacher, et on verrouille le bug par un test de non-régression."
+        },
+        {
+          "id": "keep-disabled",
+          "label": "Laisser les tests désactivés : au moins la CI reste verte",
+          "competencyScores": {
+            "integration-testing": 0,
+            "reactive-testing": 0
+          },
+          "effects": [
+            {
+              "variable": "suiteIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Une suite verte qui ne teste plus rien donne une fausse assurance : la protection est illusoire (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "suiteIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'intégration tourne sur base jetable isolée, les flux réactifs sont vérifiés par StepVerifier et la suite est stable et fiable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "La CI est verte, mais la suite masque les échecs : elle ne protège plus des régressions.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

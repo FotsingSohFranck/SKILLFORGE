@@ -1,0 +1,243 @@
+{
+  "scenarioKey": "backend-relational-integrity",
+  "nodeSlug": "relational-databases",
+  "title": "Rétablir les invariants d'une base laissée sans garde-fous",
+  "objective": "Restaurer et protéger les invariants de données au niveau du SGBD sans fuite d'intégrité, tout en gardant la base saine sous MVCC.",
+  "briefing": "Tu es ingénieur backend sur une base PostgreSQL héritée. Des lignes orphelines et des doublons apparaissent : les contraintes n'ont jamais été posées, la logique vivait seulement dans le code applicatif. En plus, les tables gonflent et les requêtes ralentissent. Tu dois rendre les invariants structurels sans bloquer la production.",
+  "competencies": [
+    "schema-constraints",
+    "data-integrity",
+    "mvcc-concurrency"
+  ],
+  "competencyWeights": {
+    "schema-constraints": 40,
+    "data-integrity": 35,
+    "mvcc-concurrency": 25
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-constraints",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "orphans-left",
+      "description": "Des données incohérentes ont été laissées en base sans contrainte ni nettoyage : les invariants ne tiennent plus.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-constraints",
+      "title": "Garantir les invariants dans la base",
+      "context": "Des commandes référencent des clients supprimés, et deux lignes partagent le même e-mail censé être unique. Le code applicatif était la seule protection.",
+      "event": "Comment rendre ces invariants fiables ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "schema-constraints",
+        "data-integrity"
+      ],
+      "choices": [
+        {
+          "id": "fk-unique-check",
+          "label": "Nettoyer les lignes fautives puis ajouter clé étrangère, contrainte UNIQUE et CHECK au niveau du schéma",
+          "competencyScores": {
+            "schema-constraints": 40,
+            "data-integrity": 30
+          },
+          "effects": [
+            {
+              "variable": "corruptionRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "La contrainte est la dernière ligne de défense : le moteur garde l'invariant quoi que fasse l'applicatif."
+        },
+        {
+          "id": "app-validation-only",
+          "label": "Renforcer la validation dans le code applicatif sans toucher au schéma",
+          "competencyScores": {
+            "schema-constraints": 12,
+            "data-integrity": 15
+          },
+          "effects": [
+            {
+              "variable": "corruptionRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Mieux que rien, mais tout chemin d'écriture oublié (script, autre service) recrée des incohérences. L'invariant n'est pas structurel."
+        },
+        {
+          "id": "ignore-dedupe",
+          "label": "Écrire un job nocturne qui dédoublonne après coup",
+          "competencyScores": {
+            "schema-constraints": 0,
+            "data-integrity": 0
+          },
+          "effects": [
+            {
+              "variable": "corruptionRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On court après la corruption au lieu de l'empêcher : entre deux passages, la base sert des données fausses."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "apply-safely"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "apply-safely",
+      "title": "Appliquer sans bloquer la production",
+      "context": "Ajouter les contraintes sur de grosses tables prend des verrous. Par ailleurs, les tables sont gonflées de versions mortes (MVCC) et autovacuum peine.",
+      "event": "Comment déployer le changement sans figer la base ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "mvcc-concurrency",
+        "schema-constraints"
+      ],
+      "choices": [
+        {
+          "id": "validate-concurrently",
+          "label": "Ajouter la FK en NOT VALID puis VALIDATE CONSTRAINT, créer l'index unique CONCURRENTLY et régler l'autovacuum sur les tables chaudes",
+          "competencyScores": {
+            "mvcc-concurrency": 25,
+            "schema-constraints": 35
+          },
+          "effects": [
+            {
+              "variable": "corruptionRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "On évite le verrou long : validation différée, index concurrent, et on soulage le bloat en ajustant VACUUM."
+        },
+        {
+          "id": "lock-table-migrate",
+          "label": "Verrouiller la table en heures creuses et tout appliquer d'un coup",
+          "competencyScores": {
+            "mvcc-concurrency": 10
+          },
+          "effects": [
+            {
+              "variable": "corruptionRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Fonctionne sur une petite table mais, sur une grosse, le verrou exclusif bloque lectures et écritures trop longtemps."
+        },
+        {
+          "id": "disable-autovacuum",
+          "label": "Désactiver l'autovacuum pour accélérer la migration",
+          "competencyScores": {
+            "mvcc-concurrency": 0,
+            "schema-constraints": 0
+          },
+          "effects": [
+            {
+              "variable": "corruptionRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Sans VACUUM, les versions mortes s'accumulent, les tables gonflent et les performances s'effondrent : on aggrave tout."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "corruptionRisk >= 3",
+          "nextNodeId": "incident-bad-rows-live"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-bad-rows-live",
+      "title": "Incident : des lignes incohérentes servies",
+      "context": "Avant que les contraintes ne soient actives, un lot de lignes orphelines a été exposé à un service aval.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "data-integrity",
+        "schema-constraints"
+      ],
+      "choices": [
+        {
+          "id": "reconcile-and-constrain",
+          "label": "Réconcilier les lignes fautives, puis finir d'activer les contraintes pour empêcher toute récidive",
+          "competencyScores": {
+            "data-integrity": 30,
+            "schema-constraints": 20
+          },
+          "effects": [
+            {
+              "variable": "corruptionRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On corrige l'existant et on rend l'invariant structurel : le problème ne peut plus réapparaître."
+        },
+        {
+          "id": "leave-for-later",
+          "label": "Laisser courir : on rattrapera au prochain rapprochement",
+          "competencyScores": {
+            "data-integrity": 0,
+            "schema-constraints": 0
+          },
+          "effects": [
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On continue d'exposer des données incohérentes : atteinte directe à l'intégrité (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les invariants sont garantis par le schéma, la migration est passée sans bloquer la production et la base reste saine.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "La base répond, mais des données incohérentes ont circulé sans garde-fou : l'intégrité n'est pas assurée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-ci-cd-pipeline",
+  "nodeSlug": "ci-cd",
+  "title": "Remettre d'aplomb un pipeline qui livre des pannes",
+  "objective": "Livrer un pipeline fiable : build-once/deploy-many, déploiement sans coupure, migrations rétrocompatibles et chaîne sécurisée.",
+  "briefing": "Tu es ingénieur backend/DevOps. Chaque déploiement provoque une courte panne, le pipeline reconstruit l'artefact pour chaque environnement (et ce n'est jamais le même binaire en prod), et une migration de base a cassé l'ancienne version pendant le rollout. En plus, le pipeline n'a aucune garantie sur ce qu'il déploie. Tu dois fiabiliser la livraison.",
+  "competencies": [
+    "pipeline-design",
+    "deployment-strategy",
+    "supply-chain-security"
+  ],
+  "competencyWeights": {
+    "pipeline-design": 35,
+    "deployment-strategy": 40,
+    "supply-chain-security": 25
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-deploy-strategy",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "unverified-artifact",
+      "description": "Un artefact non vérifié et non reproductible a été livré en production : on ne peut pas prouver ce qui tourne.",
+      "whenState": "deployIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-deploy-strategy",
+      "title": "Déployer sans coupure et le bon binaire",
+      "context": "Le pipeline recompile pour chaque environnement et bascule la prod d'un coup, sans possibilité de revenir en arrière proprement.",
+      "event": "Comment déployer de façon fiable ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "pipeline-design",
+        "deployment-strategy"
+      ],
+      "choices": [
+        {
+          "id": "build-once-rolling",
+          "label": "Construire l'artefact une seule fois, le promouvoir d'environnement en environnement, et déployer en rolling/blue-green avec rollback",
+          "competencyScores": {
+            "pipeline-design": 35,
+            "deployment-strategy": 30
+          },
+          "effects": [
+            {
+              "variable": "releaseRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Build once, deploy many garantit que la prod reçoit l'exact binaire testé ; le déploiement progressif supprime la coupure et permet le retour arrière."
+        },
+        {
+          "id": "rebuild-per-env",
+          "label": "Garder une reconstruction par environnement mais ajouter des tests avant la prod",
+          "competencyScores": {
+            "pipeline-design": 12
+          },
+          "effects": [
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Recompiler par environnement peut produire un binaire différent de celui testé : on déploie un artefact non prouvé."
+        },
+        {
+          "id": "big-bang-deploy",
+          "label": "Continuer le basculement d'un coup, c'est plus simple à suivre",
+          "competencyScores": {
+            "pipeline-design": 0,
+            "deployment-strategy": 0
+          },
+          "effects": [
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le big-bang garantit une coupure et rend le rollback brutal : on pérennise la panne à chaque livraison."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "safe-migrations-security"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "safe-migrations-security",
+      "title": "Migrations rétrocompatibles et chaîne sûre",
+      "context": "Une migration a supprimé une colonne encore lue par l'ancienne version pendant le rollout. Et rien ne garantit la provenance de l'artefact déployé.",
+      "event": "Comment éviter de casser et prouver ce qu'on livre ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "deployment-strategy",
+        "supply-chain-security"
+      ],
+      "choices": [
+        {
+          "id": "expand-contract-sign",
+          "label": "Appliquer le pattern expand/contract (ajouter, migrer, puis retirer après rollout) et signer les artefacts avec provenance vérifiable",
+          "competencyScores": {
+            "deployment-strategy": 40,
+            "supply-chain-security": 20
+          },
+          "effects": [
+            {
+              "variable": "releaseRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Expand/contract rend la migration compatible avec l'ancienne et la nouvelle version ; la signature prouve ce qui est déployé."
+        },
+        {
+          "id": "migrate-off-hours",
+          "label": "Faire les migrations cassantes en heures creuses",
+          "competencyScores": {
+            "deployment-strategy": 12
+          },
+          "effects": [
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Décaler ne rend pas la migration compatible : pendant le rollout, les deux versions coexistent toujours et l'une casse."
+        },
+        {
+          "id": "skip-provenance",
+          "label": "Déployer directement depuis le poste d'un dev pour aller vite",
+          "competencyScores": {
+            "deployment-strategy": 0,
+            "supply-chain-security": 0
+          },
+          "effects": [
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Un artefact sans provenance ni traçabilité ouvre la porte à une compromission et interdit de prouver ce qui tourne."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "releaseRisk >= 3",
+          "nextNodeId": "incident-prod-down"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-prod-down",
+      "title": "Incident : la prod est tombée au déploiement",
+      "context": "Une migration cassante a mis la prod à genoux pendant le rollout d'une nouvelle version.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "deployment-strategy",
+        "supply-chain-security"
+      ],
+      "choices": [
+        {
+          "id": "rollback-and-expand",
+          "label": "Revenir à l'artefact précédent, refaire la migration en expand/contract et rejouer le déploiement progressif",
+          "competencyScores": {
+            "deployment-strategy": 30,
+            "supply-chain-security": 20
+          },
+          "effects": [
+            {
+              "variable": "releaseRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le rollback immédiat restaure le service ; la migration compatible et le déploiement progressif empêchent la récidive."
+        },
+        {
+          "id": "push-forward",
+          "label": "Forcer la nouvelle version partout pour sortir de l'état intermédiaire",
+          "competencyScores": {
+            "deployment-strategy": 0,
+            "supply-chain-security": 0
+          },
+          "effects": [
+            {
+              "variable": "deployIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Forcer sans artefact prouvé ni migration compatible prolonge la panne et déploie l'invérifiable (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "deployIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le même artefact prouvé est promu partout, le déploiement est sans coupure et les migrations restent rétrocompatibles.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le pipeline livre, mais un artefact non vérifié a été déployé au prix d'une panne : la livraison n'est pas fiable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

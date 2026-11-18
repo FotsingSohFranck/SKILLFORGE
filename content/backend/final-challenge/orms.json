@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-orm-pitfalls",
+  "nodeSlug": "orms",
+  "title": "Déjouer les pièges d'un ORM réactif",
+  "objective": "Faire fonctionner un accès R2DBC correct (insert vs update, pas de N+1) en préservant la frontière hexagonale, sans laisser l'ORM fuiter dans le domaine.",
+  "briefing": "Tu es ingénieur backend sur un service réactif (Spring Data R2DBC). Les mises à jour d'entités créent parfois des doublons au lieu de modifier la ligne, et une liste déclenche une cascade de requêtes. En plus, les entités de persistance commencent à remonter jusqu'au domaine. Tu dois corriger sans trahir l'architecture hexagonale.",
+  "competencies": [
+    "orm-mapping",
+    "persistence-boundaries",
+    "nplusone-detection"
+  ],
+  "competencyWeights": {
+    "orm-mapping": 35,
+    "persistence-boundaries": 40,
+    "nplusone-detection": 25
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-isnew",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "orm-leaks-domain",
+      "description": "Les entités de persistance ont été laissées dans le domaine : la frontière hexagonale est rompue et le domaine dépend de l'ORM.",
+      "whenState": "boundaryIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-isnew",
+      "title": "Corriger le insert vs update",
+      "context": "L'entité porte un id généré côté base. Spring Data R2DBC décide INSERT ou UPDATE via la détection isNew ; mal câblée, elle réinsère au lieu de mettre à jour.",
+      "event": "Comment garantir le bon INSERT/UPDATE ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "orm-mapping",
+        "persistence-boundaries"
+      ],
+      "choices": [
+        {
+          "id": "persistable-isnew",
+          "label": "Implémenter correctement la détection d'état (Persistable/isNew) ou gérer explicitement un marqueur de nouveauté, et tester les deux chemins",
+          "competencyScores": {
+            "orm-mapping": 35,
+            "persistence-boundaries": 25
+          },
+          "effects": [
+            {
+              "variable": "leakRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "R2DBC est volontairement « bête » : sans contexte de persistance, c'est à toi de dire ce qui est nouveau. Bien câblé, l'UPDATE reprend."
+        },
+        {
+          "id": "select-then-save",
+          "label": "Faire un SELECT avant chaque save pour savoir si la ligne existe",
+          "competencyScores": {
+            "orm-mapping": 12
+          },
+          "effects": [
+            {
+              "variable": "leakRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Ça marche mais ajoute un aller-retour par écriture et reste sujet aux races : un palliatif, pas la bonne détection d'état."
+        },
+        {
+          "id": "random-uuid-id",
+          "label": "Générer un UUID aléatoire côté Java à chaque save pour forcer un id",
+          "competencyScores": {
+            "orm-mapping": 0,
+            "persistence-boundaries": 0
+          },
+          "effects": [
+            {
+              "variable": "leakRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Un nouvel id à chaque save garantit un INSERT systématique : on fabrique justement les doublons qu'on veut éviter."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "keep-boundary"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "keep-boundary",
+      "title": "Tenir la frontière et tuer le N+1",
+      "context": "Le code charge une entité racine puis, pour chaque élément, une requête liée. Et l'entité @Table commence à circuler dans les use cases du domaine.",
+      "event": "Comment corriger sans fuite ni cascade ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "persistence-boundaries",
+        "nplusone-detection"
+      ],
+      "choices": [
+        {
+          "id": "map-at-adapter",
+          "label": "Charger les relations en une requête ensembliste et mapper entité↔domaine dans l'adaptateur out, en exposant un port au domaine",
+          "competencyScores": {
+            "persistence-boundaries": 40,
+            "nplusone-detection": 25
+          },
+          "effects": [
+            {
+              "variable": "leakRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "Le domaine ne connaît que le port ; le mapping et la requête batch restent dans l'adaptateur. Frontière tenue, N+1 éliminé."
+        },
+        {
+          "id": "entity-in-usecase",
+          "label": "Laisser l'entité de persistance traverser le use case pour éviter d'écrire un mapping",
+          "competencyScores": {
+            "persistence-boundaries": 10
+          },
+          "effects": [
+            {
+              "variable": "leakRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On gagne du code à court terme mais le domaine se couple à l'ORM : chaque changement de schéma fuit jusqu'au métier."
+        },
+        {
+          "id": "lazy-load-loop",
+          "label": "Charger paresseusement chaque relation dans une boucle, au besoin",
+          "competencyScores": {
+            "persistence-boundaries": 0,
+            "nplusone-detection": 0
+          },
+          "effects": [
+            {
+              "variable": "leakRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "La boucle recrée le N+1 et, en réactif, bloque ou multiplie les abonnements : on empile deux anti-patterns."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "leakRisk >= 3",
+          "nextNodeId": "incident-leak-spotted"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-leak-spotted",
+      "title": "Incident : le domaine dépend de l'ORM",
+      "context": "Une revue montre qu'une annotation de persistance et un type R2DBC sont importés dans le cœur de domaine.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "persistence-boundaries",
+        "orm-mapping"
+      ],
+      "choices": [
+        {
+          "id": "extract-domain-model",
+          "label": "Extraire un modèle de domaine pur, déplacer le mapping dans l'adaptateur et verrouiller la règle par un test d'architecture",
+          "competencyScores": {
+            "persistence-boundaries": 30,
+            "orm-mapping": 20
+          },
+          "effects": [
+            {
+              "variable": "leakRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On rétablit la dépendance vers l'intérieur et on empêche la régression par un test de frontière."
+        },
+        {
+          "id": "accept-leak",
+          "label": "Accepter la fuite : ça compile et ça marche, on verra plus tard",
+          "competencyScores": {
+            "persistence-boundaries": 0,
+            "orm-mapping": 0
+          },
+          "effects": [
+            {
+              "variable": "boundaryIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse le domaine couplé à l'infrastructure : rupture de la frontière hexagonale (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "boundaryIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les écritures distinguent INSERT et UPDATE, le N+1 est éliminé et le domaine reste pur derrière ses ports.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le service tourne, mais l'ORM a fuité dans le domaine : la frontière hexagonale n'est plus garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

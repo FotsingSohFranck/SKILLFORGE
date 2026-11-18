@@ -1,0 +1,242 @@
+{
+  "scenarioKey": "backend-messaging-reliability",
+  "nodeSlug": "message-brokers",
+  "title": "Garantir une messagerie fiable sans doublons ni messages perdus",
+  "objective": "Fiabiliser l'asynchrone : publication cohérente avec la base (outbox), consommateurs idempotents et sémantique de livraison assumée.",
+  "briefing": "Tu es ingénieur backend. Ton service écrit en base puis publie un événement ; parfois l'un passe et pas l'autre, laissant base et flux désynchronisés. Côté consommateur, les rejeux créent des effets en double (e-mails envoyés deux fois). Tu dois rendre la messagerie fiable sans promettre un impossible « exactly-once » magique.",
+  "competencies": [
+    "delivery-guarantees",
+    "idempotent-consumers",
+    "outbox-pattern"
+  ],
+  "competencyWeights": {
+    "delivery-guarantees": 30,
+    "idempotent-consumers": 35,
+    "outbox-pattern": 35
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "fix-double-write",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "double-write-divergence",
+      "description": "Un double-write non résolu a été laissé en place : base et flux d'événements divergent sans détection.",
+      "whenState": "eventIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fix-double-write",
+      "title": "Publier de façon cohérente avec la base",
+      "context": "Le code fait `save()` en base puis `publish()` sur le broker, en deux opérations séparées. Si le process tombe entre les deux, l'événement manque (ou l'inverse).",
+      "event": "Comment garantir que l'écriture et l'événement vont ensemble ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "outbox-pattern",
+        "delivery-guarantees"
+      ],
+      "choices": [
+        {
+          "id": "outbox-cdc",
+          "label": "Écrire l'événement dans une table outbox dans la même transaction que la donnée, puis le publier depuis l'outbox (relai / CDC)",
+          "competencyScores": {
+            "outbox-pattern": 35,
+            "delivery-guarantees": 20
+          },
+          "effects": [
+            {
+              "variable": "messagingRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "L'outbox rend l'écriture et l'événement atomiques via une seule transaction ; un relai les publie ensuite de façon fiable. Fin du double-write."
+        },
+        {
+          "id": "publish-then-save",
+          "label": "Publier d'abord, puis écrire en base",
+          "competencyScores": {
+            "outbox-pattern": 12
+          },
+          "effects": [
+            {
+              "variable": "messagingRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On inverse juste le problème : si l'écriture échoue après publication, le flux annonce un fait qui n'existe pas en base."
+        },
+        {
+          "id": "ignore-gap",
+          "label": "Garder les deux appels séparés : les pertes sont rares",
+          "competencyScores": {
+            "outbox-pattern": 0,
+            "delivery-guarantees": 0
+          },
+          "effects": [
+            {
+              "variable": "messagingRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le double-write laisse base et flux diverger silencieusement dès qu'un process tombe au mauvais moment. C'est la cause racine."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "idempotent-consumer"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "idempotent-consumer",
+      "title": "Rendre le consommateur idempotent",
+      "context": "Le broker garantit at-least-once : un message peut être livré plusieurs fois. Le consommateur envoie un e-mail à chaque réception.",
+      "event": "Comment éviter les effets en double ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "idempotent-consumers",
+        "delivery-guarantees"
+      ],
+      "choices": [
+        {
+          "id": "dedup-key-idempotent",
+          "label": "Rendre le traitement idempotent : clé de déduplication (id de message) persistée, effets rejouables sans duplication, dead-letter pour les poison messages",
+          "competencyScores": {
+            "idempotent-consumers": 35,
+            "delivery-guarantees": 20
+          },
+          "effects": [
+            {
+              "variable": "messagingRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "En at-least-once, l'idempotence côté consommateur est la seule vraie parade : un rejeu détecté ne produit pas d'effet en double."
+        },
+        {
+          "id": "exactly-once-config",
+          "label": "Activer un mode « exactly-once » du broker et faire confiance",
+          "competencyScores": {
+            "idempotent-consumers": 12
+          },
+          "effects": [
+            {
+              "variable": "messagingRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "L'« exactly-once » a un sens précis et limité (dans le broker), pas sur un effet de bord externe comme un e-mail : l'idempotence reste nécessaire."
+        },
+        {
+          "id": "ack-before-process",
+          "label": "Acquitter le message avant de le traiter pour ne jamais le recevoir deux fois",
+          "competencyScores": {
+            "idempotent-consumers": 0,
+            "delivery-guarantees": 0
+          },
+          "effects": [
+            {
+              "variable": "messagingRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Acquitter avant traitement transforme un rejeu en perte : si le traitement échoue après l'ack, le message est perdu. Pire sémantique."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "messagingRisk >= 3",
+          "nextNodeId": "incident-duplicate-effect"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-duplicate-effect",
+      "title": "Incident : des e-mails envoyés en double",
+      "context": "Un rejeu non dédupliqué a envoyé deux fois le même e-mail à des milliers d'utilisateurs.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "idempotent-consumers",
+        "outbox-pattern"
+      ],
+      "choices": [
+        {
+          "id": "add-idempotency-dlq",
+          "label": "Déployer la déduplication par clé de message, rejouer proprement depuis l'outbox et router les poison messages en dead-letter",
+          "competencyScores": {
+            "idempotent-consumers": 30,
+            "outbox-pattern": 20
+          },
+          "effects": [
+            {
+              "variable": "messagingRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On rend le traitement idempotent et on isole les messages toxiques : les rejeux cessent de produire des doublons."
+        },
+        {
+          "id": "pause-consumer",
+          "label": "Arrêter le consommateur et ignorer les messages déjà envoyés en double",
+          "competencyScores": {
+            "idempotent-consumers": 0,
+            "outbox-pattern": 0
+          },
+          "effects": [
+            {
+              "variable": "eventIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse base et flux divergents sans réconciliation : l'intégrité des événements n'est pas rétablie (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "eventIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'outbox rend publication et écriture atomiques, le consommateur est idempotent et la sémantique de livraison est assumée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Les messages circulent, mais base et flux peuvent diverger et les effets se dupliquer : la fiabilité n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

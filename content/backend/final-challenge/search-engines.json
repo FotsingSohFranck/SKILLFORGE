@@ -1,0 +1,243 @@
+{
+  "scenarioKey": "backend-search-relevance",
+  "nodeSlug": "search-engines",
+  "title": "Remplacer un LIKE à genoux par une vraie recherche",
+  "objective": "Mettre en place une recherche plein texte pertinente et rapide, synchronisée avec la source de vérité, sans index désynchronisé ni pagination profonde ruineuse.",
+  "briefing": "Tu es ingénieur backend. La recherche produit repose sur des `LIKE '%...%'` qui scannent toute la table : lente, sans pertinence, et incapable de tolérer une faute de frappe. On veut un vrai moteur (Elasticsearch), mais sans transformer la base en source de bugs de cohérence. Tu dois livrer une recherche utile et fiable.",
+  "competencies": [
+    "inverted-index",
+    "relevance-tuning",
+    "index-synchronization"
+  ],
+  "competencyWeights": {
+    "inverted-index": 35,
+    "relevance-tuning": 30,
+    "index-synchronization": 35
+  },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-index-approach",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "index-silently-stale",
+      "description": "L'index de recherche a été laissé se désynchroniser de la source sans réconciliation : la recherche renvoie des résultats faux ou disparus.",
+      "whenState": "indexIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-index-approach",
+      "title": "Passer à un index inversé pertinent",
+      "context": "Le `LIKE '%terme%'` ne peut pas utiliser d'index B-tree classique et ne classe pas par pertinence. On veut tokenisation, analyse et scoring.",
+      "event": "Comment rendre la recherche rapide et pertinente ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "inverted-index",
+        "relevance-tuning"
+      ],
+      "choices": [
+        {
+          "id": "inverted-index-analysis",
+          "label": "Indexer dans un moteur plein texte avec un index inversé, une analyse adaptée (tokenisation, stemming) et un classement par pertinence",
+          "competencyScores": {
+            "inverted-index": 35,
+            "relevance-tuning": 25
+          },
+          "effects": [
+            {
+              "variable": "searchRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "L'index inversé répond en temps quasi constant quel que soit le volume et permet le scoring : c'est précisément ce que le LIKE ne sait pas faire."
+        },
+        {
+          "id": "add-trigram-index",
+          "label": "Ajouter un index trigramme en base pour accélérer le LIKE",
+          "competencyScores": {
+            "inverted-index": 14,
+            "relevance-tuning": 8
+          },
+          "effects": [
+            {
+              "variable": "searchRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Le trigramme accélère la sous-chaîne mais n'apporte ni analyse linguistique ni classement par pertinence : dépannage partiel, pas une vraie recherche."
+        },
+        {
+          "id": "cache-like-results",
+          "label": "Mettre en cache les résultats des LIKE les plus fréquents",
+          "competencyScores": {
+            "inverted-index": 0,
+            "relevance-tuning": 0
+          },
+          "effects": [
+            {
+              "variable": "searchRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Cacher masque la lenteur des requêtes connues mais ne résout ni la pertinence, ni les nouvelles requêtes, ni les fautes de frappe. La cause demeure."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "sync-and-paginate"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "sync-and-paginate",
+      "title": "Synchroniser l'index et paginer profond",
+      "context": "La source de vérité reste la base ; l'index doit refléter ses changements. Et l'écran de résultats pagine très profond, ce qui ruine les performances du moteur.",
+      "event": "Comment garder l'index juste et la pagination tenable ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": [
+        "index-synchronization",
+        "inverted-index"
+      ],
+      "choices": [
+        {
+          "id": "cdc-reindex-searchafter",
+          "label": "Synchroniser l'index depuis la source (événements/CDC) avec réconciliation périodique, réindexer sans coupure (alias), et paginer en profondeur via search_after plutôt qu'un offset géant",
+          "competencyScores": {
+            "index-synchronization": 35,
+            "inverted-index": 20
+          },
+          "effects": [
+            {
+              "variable": "searchRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
+          "rationale": "La base reste la source de vérité ; l'index se met à jour et se réconcilie. Le search_after évite le coût prohibitif de la pagination profonde par offset."
+        },
+        {
+          "id": "reindex-nightly-only",
+          "label": "Réindexer tout chaque nuit et s'en contenter",
+          "competencyScores": {
+            "index-synchronization": 12
+          },
+          "effects": [
+            {
+              "variable": "searchRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "Un réindex nocturne laisse l'index périmé toute la journée : les créations et modifications récentes manquent ou sont fausses jusqu'au lendemain."
+        },
+        {
+          "id": "dual-write-no-reconcile",
+          "label": "Écrire en base et dans l'index en double, sans réconciliation",
+          "competencyScores": {
+            "index-synchronization": 0,
+            "inverted-index": 0
+          },
+          "effects": [
+            {
+              "variable": "searchRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "Le double-write sans réconciliation diverge dès qu'une des deux écritures échoue : l'index ment sans qu'on le sache. C'est la cause des incohérences."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "searchRisk >= 3",
+          "nextNodeId": "incident-stale-index"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-stale-index",
+      "title": "Incident : des résultats faux",
+      "context": "La recherche renvoie des produits supprimés et en masque de nouveaux : l'index a divergé de la base sans que personne ne s'en aperçoive.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": [
+        "index-synchronization",
+        "inverted-index"
+      ],
+      "choices": [
+        {
+          "id": "reconcile-and-reindex",
+          "label": "Réconcilier l'index avec la source, réindexer sans coupure via alias et ajouter une vérification de cohérence régulière + alerte sur le lag d'indexation",
+          "competencyScores": {
+            "index-synchronization": 30,
+            "inverted-index": 20
+          },
+          "effects": [
+            {
+              "variable": "searchRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
+          "rationale": "On réaligne l'index sur la base et on se dote d'un contrôle continu : la recherche redevient fiable et le reste."
+        },
+        {
+          "id": "ignore-stale-index",
+          "label": "Laisser courir : les utilisateurs finiront par ne plus voir les erreurs",
+          "competencyScores": {
+            "index-synchronization": 0,
+            "inverted-index": 0
+          },
+          "effects": [
+            {
+              "variable": "indexIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
+          "rationale": "On laisse l'index divergent servir des résultats faux : atteinte directe à l'intégrité de la recherche (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        {
+          "whenState": "indexIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La recherche s'appuie sur un index inversé pertinent, synchronisé avec la source et paginable en profondeur sans effondrement.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "La recherche répond, mais son index diverge en silence de la base : la justesse des résultats n'est pas garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
