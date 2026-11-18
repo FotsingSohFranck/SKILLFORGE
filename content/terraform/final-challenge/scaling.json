@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "terraform-passage-a-lechelle",
+  "nodeSlug": "scaling",
+  "title": "Désengorger un Terraform géant",
+  "objective": "Faire passer à l'échelle une configuration devenue monolithique et lente en découpant l'état et en maîtrisant coûts et outillage, sans tout fragiliser par un découpage bâclé.",
+  "briefing": "Un unique état gère des centaines de ressources : chaque plan prend de longues minutes, le moindre changement verrouille tout le monde, et personne ne voit venir les dérapages de coût. On te demande de rendre cette base soutenable à mesure qu'elle grandit, sans provoquer d'incident pendant la réorganisation.",
+  "competencies": ["state-decomposition", "execution-performance", "cost-and-tooling"],
+  "competencyWeights": { "state-decomposition": 40, "execution-performance": 30, "cost-and-tooling": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-decomposition",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "botched-split-corruption",
+      "description": "Un découpage de l'état mené sans sauvegarde ni vérification a laissé des ressources orphelines ou dupliquées : l'état ne correspond plus à l'infrastructure réelle.",
+      "whenState": "stateIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-decomposition",
+      "title": "Découper l'état monolithique",
+      "context": "Un seul état gère tout, ce qui rend chaque opération lente et bloquante pour l'équipe entière.",
+      "event": "Comment réduire la taille des rayons d'action ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["state-decomposition", "execution-performance"],
+      "choices": [
+        {
+          "id": "split-by-boundaries",
+          "label": "Découper l'état en configurations plus petites alignées sur des frontières claires (réseau, données, applicatif), chacune avec son état",
+          "competencyScores": { "state-decomposition": 40, "execution-performance": 15 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Des états plus petits et cohérents réduisent le temps de plan et le périmètre de verrouillage. C'est le levier central du passage à l'échelle."
+        },
+        {
+          "id": "parallelism-only",
+          "label": "Garder un seul état mais augmenter le parallélisme pour accélérer les opérations",
+          "competencyScores": { "state-decomposition": 12, "execution-performance": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Plus de parallélisme gratte quelques secondes mais ne règle ni le verrou global ni le rayon d'action. Traite le symptôme, pas la cause."
+        },
+        {
+          "id": "keep-monolith",
+          "label": "Conserver l'état unique : le découper paraît risqué et compliqué",
+          "competencyScores": { "state-decomposition": 0, "execution-performance": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Laisser le monolithe grossir aggrave la lenteur et le blocage d'équipe : le problème ne fait qu'empirer."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-tooling" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-tooling",
+      "title": "Maîtriser coûts et répétition",
+      "context": "Avec plusieurs états, on veut éviter de dupliquer la configuration et surveiller les coûts avant apply.",
+      "event": "Comment outiller cette montée en charge ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["cost-and-tooling", "state-decomposition"],
+      "choices": [
+        {
+          "id": "dry-and-cost-estimate",
+          "label": "Factoriser la configuration répétée avec un outil d'orchestration et ajouter une estimation de coût dans le pipeline",
+          "competencyScores": { "cost-and-tooling": 30, "state-decomposition": 15 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Rester DRY évite la dérive entre états, et l'estimation de coût attrape les dérapages avant apply. Outillage adapté à l'échelle."
+        },
+        {
+          "id": "copy-paste-configs",
+          "label": "Dupliquer la configuration de backend dans chaque dossier et la maintenir à la main",
+          "competencyScores": { "cost-and-tooling": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Copier-coller la config par dossier crée de la dérive et des oublis à mesure que le nombre d'états grandit."
+        },
+        {
+          "id": "no-cost-no-tooling",
+          "label": "Ne rien ajouter : on verra les coûts sur la facture en fin de mois",
+          "competencyScores": { "cost-and-tooling": 0, "state-decomposition": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Découvrir les coûts après coup et dupliquer à la main condamne la montée en charge à devenir ingérable."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "split-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "split-incident",
+      "title": "Incident : découpage bâclé de l'état",
+      "context": "Le découpage a été tenté sans sauvegarde ni vérification ; le plan montre des ressources que Terraform veut recréer ou ne suit plus.",
+      "event": "Comment sauver la situation ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["state-decomposition", "execution-performance"],
+      "choices": [
+        {
+          "id": "restore-and-redo-carefully",
+          "label": "Restaurer la sauvegarde de l'état, redéplacer les ressources avec les commandes dédiées et vérifier un plan vide de chaque côté",
+          "competencyScores": { "state-decomposition": 30, "execution-performance": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On repart d'une base saine et on refait le découpage de façon contrôlée et vérifiée : l'état redevient fidèle au réel."
+        },
+        {
+          "id": "apply-and-sort-out",
+          "label": "Appliquer tel quel : Terraform recréera ce qui manque et on démêlera l'état ensuite",
+          "competencyScores": { "state-decomposition": 0, "execution-performance": 0 },
+          "effects": [
+            { "variable": "stateIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Appliquer un découpage incohérent dédouble ou abandonne des ressources réelles : l'état ne correspond plus au cloud (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "stateIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'état est découpé selon des frontières claires, la configuration reste DRY et les coûts sont estimés avant apply : la base passe à l'échelle sainement.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un découpage bâclé a laissé l'état incohérent avec le réel : des ressources sont orphelines ou dupliquées.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

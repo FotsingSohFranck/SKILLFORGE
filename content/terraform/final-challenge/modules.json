@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "terraform-modules-reutilisables",
+  "nodeSlug": "modules",
+  "title": "Un module partagé qui tient la route",
+  "objective": "Concevoir et faire consommer un module réutilisable avec une interface claire et une version épinglée, pour que plusieurs équipes l'utilisent sans surprise ni mise à jour subie en production.",
+  "briefing": "Trois équipes copient-collent le même code réseau dans leurs projets, avec des variantes qui divergent. Tu veux en faire un module partagé. Mais une première tentative a référencé le module sur sa branche principale, et une évolution incompatible poussée un matin a cassé la prod de deux équipes d'un coup. On te demande de reprendre cela proprement.",
+  "competencies": ["module-interface", "module-versioning", "composition-design"],
+  "competencyWeights": { "module-interface": 40, "module-versioning": 30, "composition-design": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-interface",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "breaking-change-all-prod",
+      "description": "Une évolution incompatible du module a été propagée sans version à toutes les équipes : leurs productions ont cassé simultanément et aucune ne peut revenir en arrière proprement.",
+      "whenState": "releaseIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-interface",
+      "title": "Définir l'interface du module",
+      "context": "Le code à mutualiser expose aujourd'hui trop de détails internes et manque de variables d'entrée claires.",
+      "event": "Comment concevoir le module ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["module-interface", "composition-design"],
+      "choices": [
+        {
+          "id": "clear-inputs-outputs",
+          "label": "Exposer une interface minimale d'entrées typées et de sorties utiles, et garder le module agnostique de l'environnement appelant",
+          "competencyScores": { "module-interface": 40, "composition-design": 20 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Une interface claire et agnostique rend le module réutilisable par toutes les équipes sans le modifier. C'est le cœur d'un bon module."
+        },
+        {
+          "id": "flags-for-each-team",
+          "label": "Ajouter une option conditionnelle par équipe à l'intérieur du module pour couvrir chaque cas particulier",
+          "competencyScores": { "module-interface": 15, "composition-design": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Multiplier les drapeaux spécifiques transforme le module en sac de cas particuliers : difficile à maintenir et à composer."
+        },
+        {
+          "id": "hardcode-one-team",
+          "label": "Figer dans le module les choix de l'équipe principale ; les autres s'adapteront",
+          "competencyScores": { "module-interface": 0, "composition-design": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un module couplé à un seul contexte n'est pas réutilisable : les autres équipes repartiront en copier-coller."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-versioning" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-versioning",
+      "title": "Publier et consommer avec des versions",
+      "context": "Les équipes doivent référencer le module sans subir une évolution incompatible du jour au lendemain.",
+      "event": "Comment gérer les versions du module ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["module-versioning", "composition-design"],
+      "choices": [
+        {
+          "id": "semver-pinned",
+          "label": "Versionner le module en semver via des tags, et faire référencer par les équipes une contrainte de version maîtrisée",
+          "competencyScores": { "module-versioning": 30, "composition-design": 15 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Chaque équipe choisit quand migrer ; une version majeure ne s'impose pas en silence. Publication professionnelle."
+        },
+        {
+          "id": "pin-a-commit",
+          "label": "Faire pointer chaque équipe sur un commit précis du module, sans tags ni versions",
+          "competencyScores": { "module-versioning": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Épingler un commit fige mais ne communique aucune compatibilité : les montées de version deviennent opaques et manuelles."
+        },
+        {
+          "id": "track-main",
+          "label": "Référencer la branche principale du module pour que tout le monde ait toujours la dernière version",
+          "competencyScores": { "module-versioning": 0, "composition-design": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Suivre la branche principale propage toute évolution incompatible instantanément : c'est la cause exacte de la casse."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "breaking-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "breaking-incident",
+      "title": "Incident : évolution incompatible propagée",
+      "context": "Une modification incompatible du module a cassé plusieurs prods référençant la branche principale.",
+      "event": "Comment stopper l'hémorragie et éviter la récidive ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["module-versioning", "module-interface"],
+      "choices": [
+        {
+          "id": "pin-versions-recover",
+          "label": "Épingler chaque équipe sur la dernière version compatible connue, puis introduire un versionnage semver pour l'avenir",
+          "competencyScores": { "module-versioning": 30, "module-interface": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On fige d'abord sur du compatible pour rétablir, puis on met en place les versions pour que ça ne se reproduise plus. Cause traitée."
+        },
+        {
+          "id": "hotfix-main",
+          "label": "Corriger en urgence sur la branche principale et laisser toutes les équipes reprendre la dernière version",
+          "competencyScores": { "module-versioning": 0, "module-interface": 0 },
+          "effects": [
+            { "variable": "releaseIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Sans versions, chaque correctif se propage aveuglément à toutes les prods : on empile les ruptures sans retour arrière (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "releaseIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le module a une interface claire et agnostique, publié en versions semver : chaque équipe l'utilise et migre à son rythme, sans surprise.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une évolution incompatible s'est propagée sans version à toutes les équipes : plusieurs productions ont cassé sans possibilité de retour arrière propre.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

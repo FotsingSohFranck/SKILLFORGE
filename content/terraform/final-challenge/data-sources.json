@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "terraform-data-sources-lecture",
+  "nodeSlug": "data-sources",
+  "title": "Lire l'existant sans se tromper",
+  "objective": "Interroger des ressources existantes avec des data sources au bon moment et surveiller une hypothèse critique, sans coder en dur des valeurs volatiles ni dépendre d'une donnée lue trop tôt.",
+  "briefing": "Ton code applicatif doit se brancher sur un réseau et une image gérés par une autre équipe. Un précédent choix a figé en dur l'identifiant de l'image ; le jour où l'autre équipe l'a mise à jour, les déploiements ont pointé vers une image qui n'existait plus. On te demande de lire l'existant proprement et de te prémunir contre ce genre de surprise.",
+  "competencies": ["data-source-usage", "read-timing", "continuous-validation"],
+  "competencyWeights": { "data-source-usage": 40, "read-timing": 30, "continuous-validation": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-lookup",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "deployed-on-missing-resource",
+      "description": "Un déploiement a été lancé sur une ressource référencée en dur qui n'existe plus : l'application pointe vers une cible inexistante et le service est hors ligne.",
+      "whenState": "deployIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-lookup",
+      "title": "Interroger l'existant plutôt que figer",
+      "context": "L'identifiant de l'image et celui du réseau sont aujourd'hui copiés en dur dans le code.",
+      "event": "Comment récupérer ces valeurs gérées ailleurs ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["data-source-usage", "read-timing"],
+      "choices": [
+        {
+          "id": "data-source-lookup",
+          "label": "Utiliser des data sources pour lire dynamiquement le réseau et la dernière image valides au moment de l'exécution",
+          "competencyScores": { "data-source-usage": 40, "read-timing": 15 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La data source lit l'existant sans le gérer : le code suit automatiquement la bonne valeur, même quand l'autre équipe la change."
+        },
+        {
+          "id": "variable-instead",
+          "label": "Transformer les ids en variables à renseigner à la main dans un tfvars",
+          "competencyScores": { "data-source-usage": 15, "read-timing": 8 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Mieux qu'en dur, mais quelqu'un doit mettre à jour le tfvars à chaque changement : la désynchronisation reste possible."
+        },
+        {
+          "id": "keep-hardcoded",
+          "label": "Garder les ids en dur et les corriger manuellement quand ça casse",
+          "competencyScores": { "data-source-usage": 0, "read-timing": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "C'est exactement le défaut d'origine : un id figé devient faux dès que la ressource évolue chez l'autre équipe."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-validation" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-validation",
+      "title": "Surveiller une hypothèse critique",
+      "context": "Le déploiement suppose que l'image lue reste disponible et conforme à une politique ; cette hypothèse n'est vérifiée nulle part.",
+      "event": "Comment se prémunir si l'hypothèse devient fausse ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["continuous-validation", "data-source-usage"],
+      "choices": [
+        {
+          "id": "check-block",
+          "label": "Ajouter un check block qui vérifie en continu que l'image lue existe et respecte la politique, et alerte sinon",
+          "competencyScores": { "continuous-validation": 30, "data-source-usage": 15 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le check surveille l'hypothèse sans bloquer le moteur : on est prévenu avant que la cible ne disparaisse. Filet de sécurité propre."
+        },
+        {
+          "id": "manual-review",
+          "label": "Relire à la main la disponibilité de l'image avant chaque déploiement important",
+          "competencyScores": { "continuous-validation": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une vérification humaine ponctuelle oublie les déploiements automatiques et les cas urgents : fragile et non reproductible."
+        },
+        {
+          "id": "assume-stable",
+          "label": "Supposer que l'image lue sera toujours là : elle n'a jamais disparu jusqu'ici",
+          "competencyScores": { "continuous-validation": 0, "data-source-usage": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Aucune garde sur une dépendance externe : le jour où elle change, le déploiement part sur une cible invalide sans prévenir."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "stale-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "stale-incident",
+      "title": "Incident : la cible lue n'existe plus",
+      "context": "Une image référencée a été supprimée par l'autre équipe ; un déploiement est prêt à partir sur cette cible disparue.",
+      "event": "Comment réagir avant de déployer ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["continuous-validation", "read-timing"],
+      "choices": [
+        {
+          "id": "block-and-fix-source",
+          "label": "Bloquer le déploiement grâce au contrôle de validité, corriger la data source pour pointer sur une image valide, puis replanifier",
+          "competencyScores": { "continuous-validation": 30, "read-timing": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On arrête avant la casse grâce à la validation, puis on rétablit une lecture correcte. Cause et symptôme traités."
+        },
+        {
+          "id": "deploy-anyway",
+          "label": "Déployer quand même : le fournisseur retrouvera peut-être l'image à l'exécution",
+          "competencyScores": { "continuous-validation": 0, "read-timing": 0 },
+          "effects": [
+            { "variable": "deployIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Déployer sur une cible inexistante met l'application hors ligne : la panne est réelle et immédiate (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "deployIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le réseau et l'image sont lus dynamiquement via des data sources, et un contrôle continu surveille leur disponibilité : plus d'id figé ni de cible fantôme.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un déploiement est parti sur une ressource qui n'existait plus : l'application est hors ligne faute de lecture dynamique et de contrôle.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "terraform-state-backend-distant",
+  "nodeSlug": "state-management",
+  "title": "Sécuriser l'état d'une équipe",
+  "objective": "Faire passer un état local partagé maladroitement vers un backend distant verrouillé et chiffré, sans perdre l'état ni exposer ses secrets, et sans corruption par applies concurrents.",
+  "briefing": "Une équipe grandit vite et son terraform.tfstate circule par e-mail et par le dépôt Git, mot de passe de base compris. Deux apply simultanés ont déjà produit un état incohérent la semaine dernière. On te charge de professionnaliser la gestion de l'état avant que cela ne recommence.",
+  "competencies": ["remote-state", "state-locking", "state-security"],
+  "competencyWeights": { "remote-state": 35, "state-locking": 35, "state-security": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-backend",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "state-corrupted",
+      "description": "Deux applies concurrents ont écrit l'état en même temps sans verrou : le state est corrompu et ne reflète plus l'infrastructure réelle.",
+      "whenState": "stateIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-backend",
+      "title": "Choisir où vit l'état",
+      "context": "Le state est local et partagé à la main entre les postes, avec des copies qui divergent.",
+      "event": "Comment partager l'état sainement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["remote-state", "state-security"],
+      "choices": [
+        {
+          "id": "remote-encrypted",
+          "label": "Migrer vers un backend distant partagé, chiffré au repos et à accès restreint par IAM",
+          "competencyScores": { "remote-state": 35, "state-security": 20 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un backend distant donne une source de vérité unique, chiffrée et à accès contrôlé. C'est le prérequis du travail en équipe."
+        },
+        {
+          "id": "git-shared-state",
+          "label": "Committer le state dans Git pour que toute l'équipe l'ait au même endroit",
+          "competencyScores": { "remote-state": 8, "state-security": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Git partage mais expose les secrets en clair dans l'historique et n'offre aucun verrouillage adapté. Faux partage."
+        },
+        {
+          "id": "keep-local-sync",
+          "label": "Garder le state local et se synchroniser par un dossier partagé",
+          "competencyScores": { "remote-state": 0, "state-security": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Des copies locales divergent fatalement et rien n'empêche deux écritures concurrentes : c'est la source du problème."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-locking" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-locking",
+      "title": "Empêcher les applies concurrents",
+      "context": "La CI et des développeurs peuvent lancer apply au même moment sur la même infrastructure.",
+      "event": "Comment rendre les écritures d'état sûres ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["state-locking", "remote-state"],
+      "choices": [
+        {
+          "id": "enable-locking",
+          "label": "Activer le verrouillage d'état fourni par le backend pour sérialiser les opérations d'écriture",
+          "competencyScores": { "state-locking": 35, "remote-state": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le lock sérialise les applies : le second attend ou échoue proprement au lieu de corrompre l'état. Protection attendue."
+        },
+        {
+          "id": "team-agreement",
+          "label": "Convenir oralement que l'on ne lance jamais deux apply en même temps",
+          "competencyScores": { "state-locking": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une convention humaine ne tient pas face à une CI automatique ou à une urgence : il faut un verrou technique."
+        },
+        {
+          "id": "disable-locking-speed",
+          "label": "Désactiver le verrouillage pour que personne ne soit jamais bloqué par un lock",
+          "competencyScores": { "state-locking": 0, "remote-state": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans verrou, deux applies simultanés écrasent mutuellement l'état : corruption garantie à la première collision."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "lock-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "lock-incident",
+      "title": "Incident : deux applies en même temps",
+      "context": "Sans verrou, un apply de la CI et un apply manuel tournent simultanément ; l'état risque d'être écrit deux fois.",
+      "event": "Comment éviter la corruption ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["state-locking", "state-security"],
+      "choices": [
+        {
+          "id": "stop-and-lock",
+          "label": "Arrêter l'un des deux applies, activer le verrouillage, puis reprendre une seule opération à la fois",
+          "competencyScores": { "state-locking": 30, "state-security": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Sérialiser avant d'écrire protège l'intégrité du state. On traite la cause : plus d'écriture concurrente."
+        },
+        {
+          "id": "let-both-run",
+          "label": "Laisser les deux finir : le dernier qui écrit aura forcément raison",
+          "competencyScores": { "state-locking": 0, "state-security": 0 },
+          "effects": [
+            { "variable": "stateIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Les écritures s'entremêlent et le state devient incohérent : ressources dupliquées ou orphelines. Corruption (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "stateIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'état vit dans un backend distant chiffré et à accès restreint, avec verrouillage actif : le travail concurrent est désormais sûr.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Deux applies concurrents ont corrompu l'état : le lien entre le code et l'infrastructure réelle n'est plus fiable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

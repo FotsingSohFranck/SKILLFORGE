@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "terraform-clickops-vers-iac",
+  "nodeSlug": "what-is-terraform",
+  "title": "Sortir l'équipe du clickops",
+  "objective": "Reprendre en main une infrastructure créée à la main dans la console cloud, sans la casser, en posant les bases d'une gestion par Infrastructure as Code déclarative.",
+  "briefing": "Tu rejoins une petite équipe dont tout l'environnement de production a été monté à la main dans la console du cloud, sur plusieurs mois. Personne ne sait exactement ce qui tourne, et une ressource modifiée à la main hier a déjà cassé un déploiement. On te demande de proposer la bonne approche pour reprendre le contrôle, sans tout détruire ni promettre une refonte impossible.",
+  "competencies": ["iac-fundamentals", "declarative-modeling", "drift-awareness"],
+  "competencyWeights": { "iac-fundamentals": 40, "declarative-modeling": 30, "drift-awareness": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-approach",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "untracked-prod-destroyed",
+      "description": "Des ressources de production non décrites ont été détruites sans suivi : l'environnement réel n'est plus récupérable proprement.",
+      "whenState": "prodIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-approach",
+      "title": "Choisir comment reprendre l'existant",
+      "context": "La production existe déjà, créée par clickops. Tu veux la gérer en code sans interruption de service.",
+      "event": "Par où commencer pour passer à l'Infrastructure as Code ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["iac-fundamentals", "declarative-modeling"],
+      "choices": [
+        {
+          "id": "describe-then-import",
+          "label": "Décrire l'existant en code déclaratif puis l'adopter progressivement, sans recréer les ressources en place",
+          "competencyScores": { "iac-fundamentals": 40, "declarative-modeling": 30 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'IaC déclarative décrit l'état voulu ; adopter l'existant évite de détruire/recréer de la prod qui fonctionne. C'est l'entrée correcte."
+        },
+        {
+          "id": "parallel-rebuild",
+          "label": "Reconstruire tout en parallèle avec du code, puis basculer d'un coup",
+          "competencyScores": { "iac-fundamentals": 18, "declarative-modeling": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'idée IaC est bonne mais la bascule big-bang d'une prod inconnue est risquée et coûteuse : partiellement juste, loin d'être sûr."
+        },
+        {
+          "id": "keep-clicking-scripts",
+          "label": "Garder le clickops et documenter les étapes dans un wiki de procédures manuelles",
+          "competencyScores": { "iac-fundamentals": 0, "declarative-modeling": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On reste en impératif manuel : aucune reproductibilité, la dérive continue. C'est précisément le problème qu'on doit résoudre."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "handle-drift" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "handle-drift",
+      "title": "Gérer la dérive de configuration",
+      "context": "Même en adoptant l'existant, des gens continuent de modifier des ressources à la main dans la console.",
+      "event": "Comment éviter que le réel ne s'écarte en silence du code ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["drift-awareness", "iac-fundamentals"],
+      "choices": [
+        {
+          "id": "code-source-of-truth",
+          "label": "Faire du code la source de vérité : tout changement passe par le code, et on détecte la dérive régulièrement",
+          "competencyScores": { "drift-awareness": 30, "iac-fundamentals": 15 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Un seul chemin de changement + détection de dérive maintient le réel aligné sur le voulu. C'est le réflexe professionnel."
+        },
+        {
+          "id": "occasional-checks",
+          "label": "Laisser les modifications manuelles urgentes, et réconcilier le code de temps en temps",
+          "competencyScores": { "drift-awareness": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Toléré ponctuellement mais la dérive s'accumule : le code finit par mentir sur la réalité."
+        },
+        {
+          "id": "ignore-manual-changes",
+          "label": "Laisser chacun modifier à la main ce qui l'arrange, le code servira de documentation indicative",
+          "competencyScores": { "drift-awareness": 0, "iac-fundamentals": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Deux sources de vérité contradictoires : la dérive devient ingérable et le prochain apply détruira ce qu'il ne connaît pas."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "drift-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "drift-incident",
+      "title": "Incident : un apply veut détruire de la prod",
+      "context": "Un plan propose de détruire des ressources créées à la main que le code ne connaît pas. Un collègue a déjà cliqué pour appliquer.",
+      "event": "Comment réagir face à ce plan destructeur ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["drift-awareness", "declarative-modeling"],
+      "choices": [
+        {
+          "id": "stop-adopt-reconcile",
+          "label": "Arrêter l'apply, adopter d'abord les ressources manquantes dans le code, puis revérifier un plan sans destruction",
+          "competencyScores": { "drift-awareness": 30, "declarative-modeling": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On fait entrer le réel dans le périmètre géré avant d'agir : le plan ne détruit plus rien d'utile. Dérive corrigée à la source."
+        },
+        {
+          "id": "apply-anyway",
+          "label": "Appliquer quand même : si c'est dans le plan, c'est que le code a raison",
+          "competencyScores": { "drift-awareness": 0, "declarative-modeling": 0 },
+          "effects": [
+            { "variable": "prodIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Le code ignore ces ressources ; les détruire supprime de la prod réelle non suivie. Atteinte directe et irréversible (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "prodIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'existant est décrit en code déclaratif, adopté sans destruction, et la dérive est détectée : le code est devenu la source de vérité.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un apply a détruit de la production non suivie : la reprise en IaC a causé l'incident qu'elle devait prévenir.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

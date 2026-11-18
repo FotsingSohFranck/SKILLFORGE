@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "terraform-securite-conformite",
+  "nodeSlug": "security",
+  "title": "Verrouiller la sécurité avant l'apply",
+  "objective": "Sécuriser une configuration Terraform en gérant les secrets hors du state, en imposant des règles de conformité automatiquement et en appliquant le moindre privilège, sans laisser passer une ressource dangereuse ni exposer un secret.",
+  "briefing": "Un audit a révélé trois problèmes : un mot de passe de base en clair dans le state, un bucket de stockage public créé sans que personne ne s'en aperçoive, et un rôle d'exécution Terraform doté de droits d'administrateur complet. On te demande de combler ces failles avant le prochain déploiement.",
+  "competencies": ["secrets-management", "policy-as-code", "least-privilege"],
+  "competencyWeights": { "secrets-management": 35, "policy-as-code": 35, "least-privilege": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-secrets",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "public-bucket-shipped",
+      "description": "Un stockage contenant des données sensibles a été déployé en accès public sans garde-fou de conformité : les données sont exposées à tout Internet.",
+      "whenState": "exposureSafety < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-secrets",
+      "title": "Sortir les secrets du state",
+      "context": "Un mot de passe généré est stocké en clair dans l'état, lisible par quiconque y accède.",
+      "event": "Comment gérer ce secret proprement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["secrets-management", "least-privilege"],
+      "choices": [
+        {
+          "id": "vault-ephemeral",
+          "label": "Récupérer le secret depuis un coffre dédié avec des valeurs éphémères qui ne sont jamais écrites dans le state",
+          "competencyScores": { "secrets-management": 35, "least-privilege": 15 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un coffre + valeurs éphémères gardent le secret hors du state et des logs : il est utilisé puis oublié. Meilleure pratique actuelle."
+        },
+        {
+          "id": "encrypt-state-only",
+          "label": "Laisser le secret dans le state mais s'assurer que le state est chiffré au repos",
+          "competencyScores": { "secrets-management": 15, "least-privilege": 8 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le chiffrement au repos aide, mais quiconque peut lire le state voit le secret en clair : la fuite reste possible. Insuffisant seul."
+        },
+        {
+          "id": "secret-in-tfvars",
+          "label": "Déplacer le secret dans un tfvars partagé et considérer le problème réglé",
+          "competencyScores": { "secrets-management": 0, "least-privilege": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un tfvars partagé n'est pas un coffre et le secret retombera dans le state de toute façon : aucune protection réelle."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-policy" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-policy",
+      "title": "Imposer la conformité et le moindre privilège",
+      "context": "Rien n'empêche aujourd'hui de créer un stockage public, et le rôle d'exécution a tous les droits.",
+      "event": "Comment empêcher les configurations dangereuses ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["policy-as-code", "least-privilege"],
+      "choices": [
+        {
+          "id": "scan-policy-least-priv",
+          "label": "Scanner la configuration et imposer des règles de policy as code en pipeline, et restreindre le rôle Terraform au strict nécessaire",
+          "competencyScores": { "policy-as-code": 30, "least-privilege": 15 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le scan + les politiques bloquent une ressource non conforme avant l'apply, et le moindre privilège limite la casse. Défense en couches."
+        },
+        {
+          "id": "scan-warn-only",
+          "label": "Lancer un scanner qui signale les problèmes mais sans jamais bloquer le pipeline",
+          "competencyScores": { "policy-as-code": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un scan purement informatif se fait ignorer sous la pression : sans blocage, la ressource dangereuse passe quand même."
+        },
+        {
+          "id": "trust-reviewers",
+          "label": "Compter sur la vigilance des relecteurs et garder le rôle administrateur pour ne jamais être bloqué",
+          "competencyScores": { "policy-as-code": 0, "least-privilege": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans contrôle automatique ni limitation de droits, un bucket public finira par passer et pourra tout casser : failles intactes."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "exposure-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "exposure-incident",
+      "title": "Incident : un stockage public en partance",
+      "context": "Faute de contrôle bloquant, un stockage de données sensibles configuré en accès public est sur le point d'être déployé.",
+      "event": "Comment empêcher l'exposition ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["policy-as-code", "secrets-management"],
+      "choices": [
+        {
+          "id": "block-with-policy",
+          "label": "Faire échouer le pipeline sur la règle de conformité, corriger l'accès en privé, puis replanifier",
+          "competencyScores": { "policy-as-code": 30, "secrets-management": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La politique bloque avant l'apply et force la correction : l'exposition n'a jamais lieu. Cause traitée à la racine."
+        },
+        {
+          "id": "deploy-fix-later",
+          "label": "Déployer maintenant et repasser le bucket en privé juste après la mise en ligne",
+          "competencyScores": { "policy-as-code": 0, "secrets-management": 0 },
+          "effects": [
+            { "variable": "exposureSafety", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Même brève, une fenêtre d'accès public expose les données et peut être exploitée ou indexée immédiatement (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "exposureSafety < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les secrets restent hors du state, la policy as code bloque les configurations dangereuses avant l'apply et le rôle Terraform est au moindre privilège.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un stockage de données sensibles a été déployé en accès public faute de contrôle bloquant : les données sont exposées.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

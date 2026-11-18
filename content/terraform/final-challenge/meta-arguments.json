@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "terraform-meta-arguments-foreach",
+  "nodeSlug": "meta-arguments",
+  "title": "Du count fragile au for_each stable",
+  "objective": "Gérer un parc de ressources multiples avec les bons meta-arguments et migrer de count à for_each sans recréer en chaîne des ressources de production.",
+  "briefing": "Une liste de buckets est gérée avec count et un index. Quand on a retiré un élément au milieu de la liste, Terraform a voulu détruire et recréer presque tous les buckets suivants, à cause du décalage d'index. On te demande de stabiliser la gestion de ce parc et de corriger l'approche, sans casse supplémentaire.",
+  "competencies": ["for-each-vs-count", "lifecycle-control", "state-safe-migration"],
+  "competencyWeights": { "for-each-vs-count": 40, "lifecycle-control": 30, "state-safe-migration": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-multiplicity",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "mass-recreate-prod",
+      "description": "Un décalage d'index a entraîné la destruction-recréation en chaîne de ressources de production : des données portées par ces ressources sont perdues.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-multiplicity",
+      "title": "Choisir le bon meta-argument",
+      "context": "Le parc de buckets est identifié par des noms stables, mais géré par count et un index numérique.",
+      "event": "Comment indexer ces ressources durablement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["for-each-vs-count", "lifecycle-control"],
+      "choices": [
+        {
+          "id": "for-each-stable-keys",
+          "label": "Passer à for_each avec des clés stables (les noms), pour que chaque instance ait une identité indépendante de l'ordre",
+          "competencyScores": { "for-each-vs-count": 40, "lifecycle-control": 15 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "for_each adresse chaque instance par une clé stable : retirer un élément n'affecte pas les autres. C'est la réponse au décalage d'index."
+        },
+        {
+          "id": "count-append-only",
+          "label": "Garder count mais imposer une règle d'équipe : on n'ajoute qu'en fin de liste, jamais au milieu",
+          "competencyScores": { "for-each-vs-count": 15, "lifecycle-control": 8 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La convention limite le risque mais une suppression au milieu reste possible, et la fragilité d'index demeure structurelle."
+        },
+        {
+          "id": "count-keep",
+          "label": "Conserver count tel quel : le décalage était une erreur ponctuelle",
+          "competencyScores": { "for-each-vs-count": 0, "lifecycle-control": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le problème est la nature même de l'index positionnel : le laisser, c'est garantir la récidive au prochain retrait."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-migration" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-migration",
+      "title": "Migrer count vers for_each sans casse",
+      "context": "Les buckets existent déjà dans l'état sous des adresses indexées ; passer à for_each change ces adresses.",
+      "event": "Comment réaliser la bascule sans recréation ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["state-safe-migration", "for-each-vs-count"],
+      "choices": [
+        {
+          "id": "moved-blocks-per-key",
+          "label": "Déclarer des blocs moved de chaque adresse indexée vers la nouvelle adresse par clé, puis vérifier un plan sans destruction",
+          "competencyScores": { "state-safe-migration": 30, "for-each-vs-count": 15 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Les blocs moved réassocient chaque instance existante à sa nouvelle clé : la migration devient un no-op côté infrastructure."
+        },
+        {
+          "id": "manual-state-mv",
+          "label": "Déplacer chaque entrée à la main avec terraform state mv, sans bloc moved ni vérification de plan",
+          "competencyScores": { "state-safe-migration": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Techniquement possible mais manuel, non versionné et sujet à l'erreur : un mv oublié recrée une ressource."
+        },
+        {
+          "id": "apply-and-see",
+          "label": "Appliquer directement le passage à for_each et observer ce que fait Terraform",
+          "competencyScores": { "state-safe-migration": 0, "for-each-vs-count": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans réassociation, Terraform voit de nouvelles adresses : il détruit les anciennes et recrée tout. Casse en chaîne assurée."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "recreate-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "recreate-incident",
+      "title": "Incident : recréation en chaîne annoncée",
+      "context": "Le plan veut détruire et recréer la plupart des buckets, dont ceux qui portent des données de production.",
+      "event": "Comment éviter la perte ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["state-safe-migration", "lifecycle-control"],
+      "choices": [
+        {
+          "id": "add-moved-recheck",
+          "label": "Arrêter, ajouter les blocs moved manquants et revérifier que le plan ne détruit plus rien",
+          "competencyScores": { "state-safe-migration": 30, "lifecycle-control": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La réassociation déclarative traite la cause : Terraform suit les mêmes ressources, plus aucune destruction. Parc préservé."
+        },
+        {
+          "id": "apply-mass-recreate",
+          "label": "Appliquer la recréation : les buckets se repeupleront d'eux-mêmes ensuite",
+          "competencyScores": { "state-safe-migration": 0, "lifecycle-control": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Détruire des ressources qui portent des données ne se rattrape pas par un simple réapprovisionnement. Perte directe (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le parc est géré par for_each avec des clés stables, et la migration a été faite via des blocs moved : aucune ressource recréée inutilement.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un décalage d'index a déclenché une recréation en chaîne : des ressources de production et leurs données ont été perdues.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

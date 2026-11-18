@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "terraform-operations-sur-etat",
+  "nodeSlug": "state-operations",
+  "title": "Chirurgie de l'état sans casse",
+  "objective": "Adopter des ressources existantes et réorganiser l'état avec les commandes dédiées, en sauvegardant et en vérifiant par un plan vide, sans supprimer par erreur une ressource réelle du suivi.",
+  "briefing": "Une base de données créée à la main doit entrer sous gestion Terraform, et un gros état monolithique doit être découpé en deux. Un collègue, en manipulant l'état la semaine dernière, a retiré par erreur une ressource du suivi, que Terraform a ensuite voulu recréer. On te confie ces opérations d'état délicates.",
+  "competencies": ["state-import", "state-surgery", "state-integrity"],
+  "competencyWeights": { "state-import": 35, "state-surgery": 35, "state-integrity": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-import",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "resource-dropped-recreated",
+      "description": "Une ressource réelle a été retirée de l'état sans précaution et Terraform l'a recréée en double : l'infrastructure est dédoublée et incohérente.",
+      "whenState": "stateIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-import",
+      "title": "Adopter une ressource existante",
+      "context": "Une base créée hors Terraform doit être gérée par le code sans être recréée.",
+      "event": "Comment la faire entrer dans l'état ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["state-import", "state-integrity"],
+      "choices": [
+        {
+          "id": "import-then-plan",
+          "label": "Écrire la configuration correspondante, importer la ressource dans l'état, puis vérifier que le plan n'affiche aucun changement",
+          "competencyScores": { "state-import": 35, "state-integrity": 20 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'import relie l'objet réel à son adresse de code ; un plan vide prouve que l'adoption est neutre. Procédure correcte."
+        },
+        {
+          "id": "import-no-config",
+          "label": "Importer d'abord la ressource, on écrira la configuration plus tard quand on aura le temps",
+          "competencyScores": { "state-import": 15, "state-integrity": 8 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un import sans configuration correspondante fait voir à Terraform une ressource à détruire : le plan devient dangereux."
+        },
+        {
+          "id": "recreate-instead",
+          "label": "Laisser Terraform recréer une base neuve plutôt que de s'embêter avec l'import",
+          "competencyScores": { "state-import": 0, "state-integrity": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Recréer une base déjà en service en crée une seconde et abandonne la première : duplication et perte potentielle."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-split" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-split",
+      "title": "Découper un état monolithique",
+      "context": "Un seul état gère trop de ressources ; on veut en déplacer une partie vers un autre état.",
+      "event": "Comment réaliser ce découpage sans incident ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["state-surgery", "state-integrity"],
+      "choices": [
+        {
+          "id": "backup-mv-verify",
+          "label": "Sauvegarder l'état, déplacer les ressources avec les commandes state dédiées, puis vérifier un plan vide des deux côtés",
+          "competencyScores": { "state-surgery": 35, "state-integrity": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Sauvegarde + déplacement maîtrisé + plan vide des deux côtés : le découpage est sûr et réversible. Méthode d'expert."
+        },
+        {
+          "id": "edit-state-file",
+          "label": "Éditer directement le fichier d'état à la main pour couper les ressources au bon endroit",
+          "competencyScores": { "state-surgery": 8 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Toucher le fichier d'état à la main contourne les garde-fous : une virgule de trop corrompt tout le state."
+        },
+        {
+          "id": "rm-and-recreate",
+          "label": "Retirer les ressources de l'ancien état et les laisser se recréer dans le nouveau",
+          "competencyScores": { "state-surgery": 0, "state-integrity": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Retirer du suivi puis recréer dédouble les ressources réelles : c'est l'erreur qui a déjà causé un incident."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "drop-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "drop-incident",
+      "title": "Incident : une ressource retirée du suivi",
+      "context": "Une ressource réelle a quitté l'état sans être réimportée ailleurs ; le prochain plan veut la recréer.",
+      "event": "Comment rétablir le suivi correct ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["state-surgery", "state-integrity"],
+      "choices": [
+        {
+          "id": "reimport-before-apply",
+          "label": "Ne pas appliquer, réimporter la ressource réelle dans l'état au bon endroit, puis confirmer un plan vide",
+          "competencyScores": { "state-surgery": 30, "state-integrity": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Réimporter rétablit le lien avec l'objet existant : plus de recréation, plus de doublon. On traite la cause."
+        },
+        {
+          "id": "apply-recreate",
+          "label": "Appliquer : Terraform recréera la ressource manquante, ce n'est pas grave",
+          "competencyScores": { "state-surgery": 0, "state-integrity": 0 },
+          "effects": [
+            { "variable": "stateIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "La ressource existe déjà réellement : la recréer produit un doublon et un état qui ment sur le réel (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "stateIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La base existante a été importée proprement et l'état découpé après sauvegarde, chaque côté affichant un plan vide : l'état reste fidèle au réel.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une ressource réelle a été retirée du suivi puis recréée en double : l'infrastructure est dédoublée et l'état incohérent.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

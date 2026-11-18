@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "terraform-tester-son-code",
+  "nodeSlug": "testing",
+  "title": "Tester un module sans tout casser",
+  "objective": "Mettre en place une stratégie de tests pour un module réutilisable, en vérifiant son comportement de façon rapide et répétable sans créer de vraies ressources coûteuses ni toucher à la production.",
+  "briefing": "Un module critique est modifié régulièrement sans aucun test, et chaque changement joue à la roulette en prod. Une première tentative de tests a lancé de vraies créations de ressources sur le compte de production, générant des coûts et un risque réels. On te demande de bâtir une vraie stratégie de tests pour ce module.",
+  "competencies": ["test-strategy", "module-testing", "mocking-providers"],
+  "competencyWeights": { "test-strategy": 35, "module-testing": 35, "mocking-providers": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-strategy",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "tests-ran-on-prod",
+      "description": "Une suite de tests a créé et détruit de vraies ressources sur le compte de production : l'environnement réel a été impacté par des tests.",
+      "whenState": "prodIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-strategy",
+      "title": "Choisir la stratégie de tests",
+      "context": "Le module n'a aucun test ; il faut couvrir son comportement sans tout vérifier par des déploiements réels lents.",
+      "event": "Comment structurer les tests ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["test-strategy", "module-testing"],
+      "choices": [
+        {
+          "id": "pyramid-unit-first",
+          "label": "Bâtir une pyramide : beaucoup de tests rapides sur les entrées/sorties et le plan, quelques tests d'intégration réels ciblés",
+          "competencyScores": { "test-strategy": 35, "module-testing": 20 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La pyramide concentre le volume sur des tests rapides et réserve le réel aux cas critiques : rapide, répétable, soutenable."
+        },
+        {
+          "id": "only-e2e",
+          "label": "Ne faire que des tests de bout en bout qui déploient réellement tout le module à chaque fois",
+          "competencyScores": { "test-strategy": 15, "module-testing": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le end-to-end a sa place mais tout y mettre rend la suite lente, coûteuse et fragile. Déséquilibré."
+        },
+        {
+          "id": "manual-review-only",
+          "label": "Continuer sans tests automatisés mais relire le code plus attentivement avant chaque merge",
+          "competencyScores": { "test-strategy": 0, "module-testing": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "La relecture seule ne rattrape pas les régressions de comportement : c'est l'absence de tests qui laisse jouer la roulette."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-isolation" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-isolation",
+      "title": "Tester sans créer de vraies ressources",
+      "context": "Les tests rapides ne doivent rien provisionner de réel, surtout pas sur la prod.",
+      "event": "Comment isoler les tests des vrais comptes ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["mocking-providers", "module-testing"],
+      "choices": [
+        {
+          "id": "mock-providers",
+          "label": "Simuler les ressources avec un provider mocké pour vérifier le comportement sans rien créer réellement",
+          "competencyScores": { "mocking-providers": 30, "module-testing": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le mock renvoie des valeurs simulées : on teste la logique du module vite, sans coût ni risque sur un compte réel. Idéal pour le gros des tests."
+        },
+        {
+          "id": "sandbox-account",
+          "label": "Exécuter les tests réels sur un compte bac à sable séparé, jamais sur la prod",
+          "competencyScores": { "mocking-providers": 12, "module-testing": 8 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un compte isolé évite de toucher la prod, mais reste lent et coûteux pour tous les tests : à réserver à l'intégration, pas au volume."
+        },
+        {
+          "id": "test-on-prod-creds",
+          "label": "Lancer les tests avec les identifiants de prod disponibles sur la machine, c'est plus simple",
+          "competencyScores": { "mocking-providers": 0, "module-testing": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Tester avec les accès de prod crée et détruit de vraies ressources de production : c'est exactement l'incident à éviter."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "prod-test-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "prod-test-incident",
+      "title": "Incident : des tests visent la prod",
+      "context": "Une suite de tests est configurée avec des accès de production et s'apprête à créer de vraies ressources.",
+      "event": "Comment l'empêcher ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["mocking-providers", "test-strategy"],
+      "choices": [
+        {
+          "id": "switch-to-mocks",
+          "label": "Arrêter la suite, basculer les tests rapides sur des providers mockés et isoler les tests réels sur un compte dédié",
+          "competencyScores": { "mocking-providers": 30, "test-strategy": 10 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On supprime la cause : plus aucun test n'a les moyens de toucher la prod. Rapide pour le volume, isolé pour le réel."
+        },
+        {
+          "id": "run-and-cleanup",
+          "label": "Laisser les tests créer les ressources en prod et compter sur l'étape de nettoyage pour tout détruire ensuite",
+          "competencyScores": { "mocking-providers": 0, "test-strategy": 0 },
+          "effects": [
+            { "variable": "prodIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Créer puis détruire en prod impacte le réel, et un nettoyage qui échoue laisse des ressources orphelines. Impact direct (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "prodIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le module a une pyramide de tests rapides sur providers mockés, et quelques tests réels isolés : les régressions sont attrapées sans toucher la prod.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des tests ont créé de vraies ressources sur le compte de production : l'environnement réel a été impacté par la suite de tests.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
