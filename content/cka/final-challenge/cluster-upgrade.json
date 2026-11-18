@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "cka-upgrade",
+  "nodeSlug": "cluster-upgrade",
+  "title": "Monter un cluster de version sans coupure",
+  "objective": "Conduire une mise à niveau kubeadm dans le bon ordre : plan de contrôle d'abord, puis les workers un par un avec drain, en respectant le saut d'une seule version mineure et sans interrompre les applications.",
+  "briefing": "Tu administres un cluster en production coincé en 1.30 alors que la 1.32 est attendue. Les applications doivent rester disponibles pendant toute l'opération. Une tentative précédente a arrêté un worker sans le vider et a interrompu un service. Tu reprends la main et dois mener la mise à niveau par étapes réversibles.",
+  "competencies": ["upgrade-ordering", "version-skew", "node-drain"],
+  "competencyWeights": { "upgrade-ordering": 35, "version-skew": 30, "node-drain": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-order",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "cluster-bricked-upgrade",
+      "description": "Un saut de versions forcé a rendu le plan de contrôle incompatible et instable sans retour possible : le cluster est cassé.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-order",
+      "title": "Choisir l'ordre et le pas de mise à niveau",
+      "context": "Le cluster est en 1.30, la cible est 1.32. Kubernetes ne tolère qu'un saut d'une version mineure à la fois, et le plan de contrôle se met à jour avant les workers.",
+      "event": "Comment planifies-tu la montée de version ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["upgrade-ordering", "version-skew"],
+      "choices": [
+        {
+          "id": "control-plane-first-step-by-step",
+          "label": "Passer 1.30 → 1.31 puis 1.31 → 1.32, plan de contrôle d'abord (`kubeadm upgrade plan` puis `apply`), avant de toucher aux workers",
+          "competencyScores": { "upgrade-ordering": 35, "version-skew": 30 },
+          "effects": [
+            { "variable": "upgradeRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On respecte le pas d'une version mineure et l'ordre canonique : le plan de contrôle plus récent tolère des kubelet un peu plus anciens, jamais l'inverse."
+        },
+        {
+          "id": "workers-first",
+          "label": "Mettre à jour les workers d'abord pour « tester » la nouvelle version avant de toucher au plan de contrôle",
+          "competencyScores": { "upgrade-ordering": 10, "version-skew": 8 },
+          "effects": [
+            { "variable": "upgradeRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Inverser l'ordre viole le skew supporté : un kubelet plus récent que l'API server n'est pas garanti compatible. Le plan de contrôle se met à jour en premier."
+        },
+        {
+          "id": "jump-two-minors",
+          "label": "Sauter directement de 1.30 à 1.32 en une fois pour gagner du temps",
+          "competencyScores": { "upgrade-ordering": 0, "version-skew": 0 },
+          "effects": [
+            { "variable": "upgradeRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Enjamber deux versions mineures d'un coup n'est pas supporté : incompatibilités d'API et plan de contrôle instable. On passe obligatoirement par la 1.31."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "drain-workers" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "drain-workers",
+      "title": "Mettre à jour les workers sans couper le service",
+      "context": "Le plan de contrôle est à jour. Chaque worker porte des pods applicatifs actifs qu'il faut préserver pendant la mise à niveau du kubelet.",
+      "event": "Comment traites-tu les workers ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["node-drain", "upgrade-ordering"],
+      "choices": [
+        {
+          "id": "drain-upgrade-uncordon",
+          "label": "Un worker à la fois : `drain` (cordon + évacuation), `kubeadm upgrade node`, mise à jour du kubelet puis `systemctl restart kubelet`, et enfin `uncordon`",
+          "competencyScores": { "node-drain": 35, "upgrade-ordering": 20 },
+          "effects": [
+            { "variable": "upgradeRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le drain évacue les pods vers les autres nœuds avant de toucher au kubelet : le service reste en ligne, et on avance nœud par nœud pour garder de la capacité."
+        },
+        {
+          "id": "upgrade-without-drain",
+          "label": "Mettre à jour le kubelet des workers sans les drainer, pour aller plus vite",
+          "competencyScores": { "node-drain": 10, "upgrade-ordering": 10 },
+          "effects": [
+            { "variable": "upgradeRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Redémarrer le kubelet sans drain perturbe les pods actifs du nœud : coupures ponctuelles évitables. Le drain existe précisément pour ça."
+        },
+        {
+          "id": "stop-all-nodes",
+          "label": "Arrêter tous les workers en même temps pour les mettre à jour d'un bloc",
+          "competencyScores": { "node-drain": 0, "upgrade-ordering": 0 },
+          "effects": [
+            { "variable": "upgradeRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Couper tous les nœuds à la fois tue toutes les charges d'un coup : c'est l'interruption totale, l'erreur qui avait déjà cassé le service."
+        }
+      ],
+      "transitions": [
+        { "whenState": "upgradeRisk >= 3", "nextNodeId": "upgrade-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "upgrade-incident",
+      "title": "Incident : la bascule tourne mal",
+      "context": "Après une étape forcée, le plan de contrôle devient instable et des composants refusent de démarrer dans la nouvelle version.",
+      "event": "Comment rétablis-tu le cluster ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["upgrade-ordering", "version-skew"],
+      "choices": [
+        {
+          "id": "rollback-one-minor",
+          "label": "Revenir à la version mineure précédente selon le plan de rollback, restaurer l'état depuis la sauvegarde d'etcd si besoin, puis reprendre la montée pas à pas",
+          "competencyScores": { "upgrade-ordering": 25, "version-skew": 18 },
+          "effects": [
+            { "variable": "upgradeRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On revient à un état connu compatible et on reprend proprement une version à la fois : le cluster reconverge sans perte."
+        },
+        {
+          "id": "force-forward-broken",
+          "label": "Forcer l'avancement vers la version cible malgré les composants cassés, en réinitialisant ce qui bloque",
+          "competencyScores": { "upgrade-ordering": 0, "version-skew": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Forcer un plan de contrôle incompatible et réinitialiser à l'aveugle détruit l'état sans retour : le cluster devient irrécupérable (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La montée de version a suivi l'ordre canonique, un saut mineur à la fois, avec drain propre des workers : le cluster est en 1.32 sans aucune coupure non planifiée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un saut de versions forcé a cassé le plan de contrôle et corrompu l'état sans retour : le cluster est hors service.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

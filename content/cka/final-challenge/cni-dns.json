@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "cka-cni",
+  "nodeSlug": "cni-dns",
+  "title": "Réparer le réseau des pods et la résolution de noms",
+  "objective": "Rétablir la couche réseau du cluster : diagnostiquer un CNI défaillant qui laisse les nœuds NotReady, puis réparer la résolution DNS en distinguant panne CoreDNS et panne de connectivité.",
+  "briefing": "Tu administres un cluster où, après une manipulation, les nœuds sont repassés NotReady et des pods restent bloqués en ContainerCreating. Dès que le réseau revient, un développeur signale que ses pods ne résolvent plus les noms de Services. Tu dois remettre d'aplomb le CNI puis CoreDNS, deux couches distinctes à ne pas confondre.",
+  "competencies": ["cni-plugin", "coredns", "kube-proxy"],
+  "competencyWeights": { "cni-plugin": 35, "coredns": 35, "kube-proxy": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-cni-fix",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "network-layer-destroyed",
+      "description": "Des plugins réseau concurrents et des manipulations à l'aveugle ont détruit la couche réseau du cluster sans configuration récupérable : plus aucun pod ne communique.",
+      "whenState": "connectivity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-cni-fix",
+      "title": "Remettre les nœuds Ready",
+      "context": "`kubectl get nodes` montre tous les nœuds NotReady, les pods applicatifs en ContainerCreating. Sans CNI, le sandbox réseau des pods ne peut pas être créé. On installe un seul CNI par cluster.",
+      "event": "Comment rétablis-tu le réseau des pods ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["cni-plugin", "kube-proxy"],
+      "choices": [
+        {
+          "id": "diagnose-and-reapply-cni",
+          "label": "Vérifier `/etc/cni/net.d` et les pods du CNI dans kube-system, lire les messages (`cni config uninitialized`), puis réappliquer le manifeste du plugin CNI existant",
+          "competencyScores": { "cni-plugin": 35, "kube-proxy": 20 },
+          "effects": [
+            { "variable": "cniRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le NotReady et le ContainerCreating viennent du CNI : on confirme via les fichiers et les pods réseau, puis on rétablit le plugin en place. Les nœuds repassent Ready."
+        },
+        {
+          "id": "restart-everything",
+          "label": "Redémarrer tous les kubelet et reboot les nœuds en espérant que le réseau revienne",
+          "competencyScores": { "cni-plugin": 10, "kube-proxy": 8 },
+          "effects": [
+            { "variable": "cniRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Rebooter ne réinstalle pas un CNI absent ou cassé : les nœuds reviennent NotReady. Il faut diagnostiquer la couche réseau elle-même."
+        },
+        {
+          "id": "install-second-cni",
+          "label": "Installer un deuxième plugin CNI en parallèle pour « compenser » celui qui semble cassé",
+          "competencyScores": { "cni-plugin": 0, "kube-proxy": 0 },
+          "effects": [
+            { "variable": "cniRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Deux CNI concurrents produisent des routes et un IPAM incohérents : le réseau empire. On répare le plugin unique existant, on n'en empile pas un second."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-dns-fix" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-dns-fix",
+      "title": "Réparer la résolution de noms",
+      "context": "Les nœuds sont Ready mais un pod ne résout plus `mon-api.prod.svc.cluster.local`. CoreDNS tourne dans kube-system, exposé par le Service kube-dns. Un échec DNS n'est pas un échec de connectivité.",
+      "event": "Comment diagnostiques-tu la panne DNS ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["coredns", "cni-plugin"],
+      "choices": [
+        {
+          "id": "test-coredns-chain",
+          "label": "Tester depuis un pod avec nslookup sur le FQDN, vérifier que les pods CoreDNS tournent et lire leurs logs, puis contrôler le Service kube-dns et son IP dans resolv.conf",
+          "competencyScores": { "coredns": 35, "cni-plugin": 20 },
+          "effects": [
+            { "variable": "cniRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On remonte la chaîne DNS méthodiquement : pod, pods CoreDNS, Service kube-dns. Tester le FQDN isole un problème de suffixe de recherche d'un vrai échec de résolution."
+        },
+        {
+          "id": "edit-resolv-conf-manually",
+          "label": "Éditer à la main le `/etc/resolv.conf` de chaque pod pour y coller une IP DNS fixe",
+          "competencyScores": { "coredns": 10, "cni-plugin": 8 },
+          "effects": [
+            { "variable": "cniRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le resolv.conf des pods est géré par le kubelet : le bricoler à la main ne tient pas et masque la vraie cause. On répare CoreDNS ou le Service kube-dns."
+        },
+        {
+          "id": "delete-coredns",
+          "label": "Supprimer le déploiement CoreDNS en pensant qu'il se recréera « propre »",
+          "competencyScores": { "coredns": 0, "cni-plugin": 0 },
+          "effects": [
+            { "variable": "cniRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Supprimer CoreDNS sans comprendre coupe tout le DNS du cluster : plus aucun nom ne se résout. On diagnostique avant d'agir."
+        }
+      ],
+      "transitions": [
+        { "whenState": "cniRisk >= 3", "nextNodeId": "net-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "net-incident",
+      "title": "Incident : la couche réseau s'effondre",
+      "context": "Les manipulations à l'aveugle ont déstabilisé CNI et DNS ; plus rien ne communique de façon fiable dans le cluster.",
+      "event": "Comment remets-tu le réseau debout ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["cni-plugin", "coredns"],
+      "choices": [
+        {
+          "id": "single-cni-restore-dns",
+          "label": "Remettre un seul CNI cohérent, confirmer les nœuds Ready, puis restaurer CoreDNS et le Service kube-dns et tester la résolution depuis un pod",
+          "competencyScores": { "cni-plugin": 28, "coredns": 15 },
+          "effects": [
+            { "variable": "cniRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On repart d'une base saine couche par couche : CNI unique d'abord, DNS ensuite. La connectivité et la résolution reviennent proprement."
+        },
+        {
+          "id": "pile-on-plugins",
+          "label": "Empiler encore des manifestes réseau au hasard pour forcer quelque chose à marcher",
+          "competencyScores": { "cni-plugin": 0, "coredns": 0 },
+          "effects": [
+            { "variable": "connectivity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Accumuler des plugins concurrents détruit définitivement la configuration réseau : plus aucun pod ne communique (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "connectivity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Un CNI unique rétablit le réseau des pods et les nœuds sont Ready, CoreDNS résout de nouveau les noms : les deux couches réseau sont saines et distinctes.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des plugins concurrents et des manipulations à l'aveugle ont détruit la couche réseau sans configuration récupérable : plus aucun pod ne communique.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

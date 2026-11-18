@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "cka-storageclass",
+  "nodeSlug": "storage-classes",
+  "title": "Provisionner un volume dynamiquement pour une base",
+  "objective": "Fournir du stockage à l'échelle avec une StorageClass : provisionner dynamiquement un volume sans créer de PV à la main, en réglant reclaimPolicy et volumeBindingMode pour une base de données critique.",
+  "briefing": "Tu dois fournir un volume persistant de 10Gi à une base PostgreSQL de façon entièrement dynamique : aucun PersistentVolume créé à la main. Le cluster dispose d'un provisioner CSI. La base est critique et ne doit pas perdre ses données si le PVC est supprimé. Un précédent déploiement provisionnait les volumes dans la mauvaise zone, loin du pod qui les consommait.",
+  "competencies": ["dynamic-provisioning", "storage-class", "volume-binding"],
+  "competencyWeights": { "dynamic-provisioning": 35, "storage-class": 35, "volume-binding": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-provisioning",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "db-data-lost",
+      "description": "Une StorageClass en reclaimPolicy Delete a détruit le volume de la base à la suppression du PVC, sans sauvegarde : les données sont définitivement perdues.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-provisioning",
+      "title": "Choisir le mode de provisionnement",
+      "context": "Créer chaque PV à la main ne tient pas à l'échelle. Une StorageClass avec un provisioner (driver CSI) crée automatiquement le PV adapté quand un PVC la référence.",
+      "event": "Comment fournis-tu le volume à la base ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["dynamic-provisioning", "storage-class"],
+      "choices": [
+        {
+          "id": "storageclass-dynamic",
+          "label": "Créer une StorageClass qui s'appuie sur le provisioner CSI, puis un PVC de 10Gi qui la référence : Kubernetes crée le PV automatiquement, sans PV écrit à la main",
+          "competencyScores": { "dynamic-provisioning": 35, "storage-class": 25 },
+          "effects": [
+            { "variable": "scRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le provisionnement dynamique via StorageClass crée le PV à la demande : c'est exactement l'exigence (aucun PV manuel) et l'approche qui tient à l'échelle."
+        },
+        {
+          "id": "manual-pv-still",
+          "label": "Créer malgré tout un PV statique de 10Gi à la main et y lier le PVC",
+          "competencyScores": { "dynamic-provisioning": 10, "storage-class": 8 },
+          "effects": [
+            { "variable": "scRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un PV manuel contredit la consigne de provisionnement entièrement dynamique et ne tient pas à l'échelle : la StorageClass est faite pour éviter ce travail répétitif."
+        },
+        {
+          "id": "no-provisioner",
+          "label": "Définir une StorageClass avec `provisioner: kubernetes.io/no-provisioner` tout en comptant sur un provisionnement automatique",
+          "competencyScores": { "dynamic-provisioning": 0, "storage-class": 0 },
+          "effects": [
+            { "variable": "scRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "`no-provisioner` ne crée aucun volume automatiquement : le PVC reste Pending. Pour du dynamique, la StorageClass doit pointer le vrai driver CSI."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-policies" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-policies",
+      "title": "Régler reclaimPolicy et volumeBindingMode",
+      "context": "La base est critique et le volume doit atterrir sur le bon nœud/zone. reclaimPolicy décide du sort du PV (Delete détruit, Retain conserve) ; volumeBindingMode fixe le moment de la liaison (Immediate ou WaitForFirstConsumer).",
+      "event": "Comment règles-tu la StorageClass ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["storage-class", "volume-binding"],
+      "choices": [
+        {
+          "id": "retain-waitforconsumer",
+          "label": "`reclaimPolicy: Retain` pour préserver les données, et `volumeBindingMode: WaitForFirstConsumer` pour provisionner le volume là où le pod sera planifié",
+          "competencyScores": { "storage-class": 30, "volume-binding": 20 },
+          "effects": [
+            { "variable": "scRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Retain protège les données d'une base, et WaitForFirstConsumer évite les problèmes de zone en provisionnant le volume sur le nœud réel du pod : les deux bons réglages."
+        },
+        {
+          "id": "delete-immediate",
+          "label": "Laisser `reclaimPolicy: Delete` et `volumeBindingMode: Immediate` par simplicité",
+          "competencyScores": { "storage-class": 12, "volume-binding": 8 },
+          "effects": [
+            { "variable": "scRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Immediate peut provisionner le volume dans une zone où le pod ne sera pas planifié (le problème déjà rencontré), et Delete met les données de la base en danger."
+        },
+        {
+          "id": "delete-critical-db",
+          "label": "Choisir `reclaimPolicy: Delete` pour la base afin de « ne pas laisser traîner de volumes »",
+          "competencyScores": { "storage-class": 0, "volume-binding": 0 },
+          "effects": [
+            { "variable": "scRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Delete sur une base critique détruit le volume dès la suppression du PVC : exactement ce qu'il fallait éviter. Une base penche vers Retain."
+        }
+      ],
+      "transitions": [
+        { "whenState": "scRisk >= 3", "nextNodeId": "sc-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "sc-incident",
+      "title": "Incident : le volume de la base menacé",
+      "context": "Un mauvais réglage de StorageClass expose le volume de la base à la destruction ou le place au mauvais endroit, et le PVC vient d'être supprimé par erreur.",
+      "event": "Comment sauves-tu les données ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["storage-class", "volume-binding"],
+      "choices": [
+        {
+          "id": "switch-to-retain-recover",
+          "label": "Vérifier la reclaimPolicy du PV, s'appuyer sur Retain pour conserver le volume et le réassocier à un nouveau PVC, et corriger la StorageClass pour les futurs volumes",
+          "competencyScores": { "storage-class": 28, "volume-binding": 15 },
+          "effects": [
+            { "variable": "scRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Si le PV est en Retain, il survit : on le récupère et on durcit la StorageClass. On transforme l'incident en correction durable."
+        },
+        {
+          "id": "accept-delete-destruction",
+          "label": "Constater que le PV en Delete a été supprimé avec le PVC et abandonner, faute de sauvegarde",
+          "competencyScores": { "storage-class": 0, "volume-binding": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un PV dynamique en Delete est détruit avec son PVC : sans sauvegarde ni Retain, les données de la base sont perdues (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le volume de 10Gi est provisionné dynamiquement par la StorageClass, sans PV manuel, avec Retain qui protège les données et WaitForFirstConsumer qui le place au bon endroit.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une StorageClass en reclaimPolicy Delete a détruit le volume de la base à la suppression du PVC, sans sauvegarde : les données sont perdues.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

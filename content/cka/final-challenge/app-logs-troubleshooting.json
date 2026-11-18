@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "cka-app-troubleshooting",
+  "nodeSlug": "app-logs-troubleshooting",
+  "title": "Remettre debout une application et sa connectivité",
+  "objective": "Dépanner une charge applicative : lire le statut d'un pod pour relier symptôme et cause (CrashLoopBackOff, ImagePullBackOff), puis réparer un Service muet en partant des Endpoints.",
+  "briefing": "Tu administres un cluster où une application du namespace boutique dysfonctionne. Un pod boucle en CrashLoopBackOff, et le Service web ne répond plus alors que ses pods sont Running et Ready. L'équipe veut une remise en service rapide. Tu dois diagnostiquer avec la trilogie get/describe/logs plutôt que de redémarrer au hasard.",
+  "competencies": ["pod-failures", "log-analysis", "connectivity-diagnosis"],
+  "competencyWeights": { "pod-failures": 35, "log-analysis": 30, "connectivity-diagnosis": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-pod-diagnosis",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "prod-left-broken",
+      "description": "L'application a été laissée cassée après des redémarrages aveugles, sans jamais lire la cause, et le service de production reste indisponible.",
+      "whenState": "serviceHealth < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-pod-diagnosis",
+      "title": "Diagnostiquer le pod en CrashLoopBackOff",
+      "context": "Un pod boucle en CrashLoopBackOff : le conteneur démarre puis s'arrête. La vraie erreur est dans les logs de l'instance précédente, pas forcément l'actuelle.",
+      "event": "Comment trouves-tu la cause du crash ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["pod-failures", "log-analysis"],
+      "choices": [
+        {
+          "id": "describe-logs-previous",
+          "label": "Lire `kubectl describe pod` pour les events, puis `kubectl logs --previous` pour l'erreur applicative, et vérifier les sondes (une livenessProbe trop stricte peut tuer un conteneur sain)",
+          "competencyScores": { "pod-failures": 35, "log-analysis": 25 },
+          "effects": [
+            { "variable": "appRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le CrashLoopBackOff cache souvent une config manquante ou une sonde trop stricte : `logs --previous` donne l'erreur réelle de l'instance qui a planté, describe montre les sondes."
+        },
+        {
+          "id": "delete-pod-loop",
+          "label": "Supprimer le pod plusieurs fois pour qu'il reparte, sans lire ses logs",
+          "competencyScores": { "pod-failures": 10, "log-analysis": 8 },
+          "effects": [
+            { "variable": "appRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Recréer le pod ne corrige pas une variable d'environnement manquante ou une sonde mal réglée : il reboucle en CrashLoopBackOff. Il faut lire la cause."
+        },
+        {
+          "id": "increase-resources-blind",
+          "label": "Augmenter CPU et mémoire du pod à l'aveugle, en supposant un manque de ressources",
+          "competencyScores": { "pod-failures": 0, "log-analysis": 0 },
+          "effects": [
+            { "variable": "appRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un CrashLoopBackOff vient rarement des ressources (ce serait OOMKilled ou Pending) : gonfler les limits sans lire les logs masque la vraie cause et gaspille la capacité."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "fix-connectivity" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "fix-connectivity",
+      "title": "Réparer le Service muet",
+      "context": "Le pod est réparé, mais le Service web ne répond pas alors que ses pods sont Running et Ready. Un Service route vers les IP des pods Ready listés dans ses Endpoints, construits à partir du selector.",
+      "event": "Comment diagnostiques-tu la connectivité ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["connectivity-diagnosis", "pod-failures"],
+      "choices": [
+        {
+          "id": "endpoints-selector-check",
+          "label": "Vérifier `kubectl get endpoints` : si vide, comparer le selector du Service aux labels réels des pods, aligner l'un sur l'autre, puis retester depuis un pod éphémère",
+          "competencyScores": { "connectivity-diagnosis": 35, "pod-failures": 20 },
+          "effects": [
+            { "variable": "appRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Des Endpoints vides avec des pods Ready pointent vers un selector qui ne matche pas les labels : on corrige la divergence et le Service route de nouveau. Le test numéro un."
+        },
+        {
+          "id": "recreate-service",
+          "label": "Supprimer et recréer le Service à l'identique sans comparer selector et labels",
+          "competencyScores": { "connectivity-diagnosis": 12, "pod-failures": 8 },
+          "effects": [
+            { "variable": "appRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Recréer le même Service garde le même selector erroné : les Endpoints restent vides. On aligne selector et labels, on ne recrée pas à l'aveugle."
+        },
+        {
+          "id": "blame-networkpolicy-first",
+          "label": "Conclure directement à une NetworkPolicy bloquante et en supprimer plusieurs sans vérifier les Endpoints",
+          "competencyScores": { "connectivity-diagnosis": 0, "pod-failures": 0 },
+          "effects": [
+            { "variable": "appRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Si les Endpoints sont vides, le problème n'est pas réseau mais selector/labels : supprimer des policies à l'aveugle ouvre des failles sans régler la panne. On vérifie les Endpoints d'abord."
+        }
+      ],
+      "transitions": [
+        { "whenState": "appRisk >= 3", "nextNodeId": "app-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "app-incident",
+      "title": "Incident : l'application reste à terre",
+      "context": "Les actions précipitées ont laissé l'application instable et le service toujours injoignable, sans cause clairement établie.",
+      "event": "Comment remets-tu le service debout ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["connectivity-diagnosis", "log-analysis"],
+      "choices": [
+        {
+          "id": "methodical-get-describe-logs",
+          "label": "Reprendre la trilogie get/describe/logs, confirmer les Endpoints et le selector, tester depuis un pod éphémère, et corriger la cause réelle une fois établie",
+          "competencyScores": { "connectivity-diagnosis": 28, "log-analysis": 15 },
+          "effects": [
+            { "variable": "appRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On revient à la méthode : statut, events, logs, Endpoints. La cause confirmée, la correction ciblée remet le service en ligne."
+        },
+        {
+          "id": "keep-restarting-blind",
+          "label": "Continuer à redémarrer pods et Services au hasard sans jamais lire les logs",
+          "competencyScores": { "connectivity-diagnosis": 0, "log-analysis": 0 },
+          "effects": [
+            { "variable": "serviceHealth", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Redémarrer à l'aveugle sans diagnostiquer laisse la cause intacte : le service de production reste indisponible (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "serviceHealth < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le pod en CrashLoopBackOff a été corrigé après lecture des logs précédents, et le Service route de nouveau après alignement du selector sur les labels : l'application est rétablie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "L'application a été laissée cassée après des redémarrages aveugles, sans jamais lire la cause : le service de production reste indisponible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

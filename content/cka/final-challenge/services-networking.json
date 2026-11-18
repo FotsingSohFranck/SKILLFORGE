@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "cka-networking",
+  "nodeSlug": "services-networking",
+  "title": "Rétablir et isoler le trafic d'un service",
+  "objective": "Diagnostiquer un Service qui ne répond pas en partant des Endpoints, distinguer échec DNS et échec réseau, et sécuriser les flux avec une NetworkPolicy sans tout bloquer.",
+  "briefing": "Tu administres le réseau d'un cluster. Une application web ne répond plus alors que ses pods tournent et sont Ready, et l'équipe sécurité demande d'isoler ce namespace avec des NetworkPolicies. Une tentative précédente a appliqué une policy deny-all qui a coupé jusqu'au DNS. Tu dois rétablir le service puis l'isoler proprement.",
+  "competencies": ["service-endpoints", "dns-resolution", "network-policies"],
+  "competencyWeights": { "service-endpoints": 35, "dns-resolution": 30, "network-policies": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-diagnosis",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "namespace-cut-off",
+      "description": "Une NetworkPolicy deny-all sans exception a coupé tout le trafic du namespace, y compris le DNS, rendant les applications inutilisables sans qu'on sache le défaire.",
+      "whenState": "connectivity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-diagnosis",
+      "title": "Trouver pourquoi le Service est muet",
+      "context": "Les pods web sont Running et Ready, mais une requête vers le Service tombe dans le vide. Un Service route vers les IP des pods Ready listés dans ses Endpoints.",
+      "event": "Par où commences-tu le diagnostic ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["service-endpoints", "dns-resolution"],
+      "choices": [
+        {
+          "id": "check-endpoints-first",
+          "label": "Vérifier `kubectl get endpoints` : si la liste est vide, comparer le selector du Service aux labels réels des pods et corriger la divergence",
+          "competencyScores": { "service-endpoints": 35, "dns-resolution": 20 },
+          "effects": [
+            { "variable": "netRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Des Endpoints vides alors que les pods tournent pointent droit vers un selector qui ne matche aucun label : c'est le test numéro un et la cause la plus fréquente."
+        },
+        {
+          "id": "restart-pods",
+          "label": "Redémarrer les pods web en espérant que le Service se « reconnecte »",
+          "competencyScores": { "service-endpoints": 10, "dns-resolution": 8 },
+          "effects": [
+            { "variable": "netRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Les pods sont sains : les redémarrer ne change rien si le selector du Service ne correspond pas à leurs labels. On inspecte la jonction, pas les pods."
+        },
+        {
+          "id": "recreate-service-random",
+          "label": "Supprimer et recréer le Service à l'identique sans regarder les Endpoints ni les labels",
+          "competencyScores": { "service-endpoints": 0, "dns-resolution": 0 },
+          "effects": [
+            { "variable": "netRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Recréer le même Service reproduit le même selector erroné : les Endpoints restent vides. On ne corrige rien sans diagnostiquer la cause."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-policy" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-policy",
+      "title": "Isoler le namespace sans tout casser",
+      "context": "Le service répond de nouveau. Il faut maintenant restreindre les flux entrants avec une NetworkPolicy. Sans policy, tout pod joint tout pod ; une policy deny-all coupe aussi le DNS si on n'autorise rien.",
+      "event": "Comment écris-tu l'isolation réseau ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["network-policies", "dns-resolution"],
+      "choices": [
+        {
+          "id": "default-deny-plus-allow",
+          "label": "Un default-deny ingress, puis des règles explicites autorisant les sources légitimes et le trafic DNS vers kube-system (port 53)",
+          "competencyScores": { "network-policies": 35, "dns-resolution": 20 },
+          "effects": [
+            { "variable": "netRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Refuser par défaut puis autoriser au cas par cas, DNS inclus, donne une isolation réelle sans casser la résolution de noms : l'approche recommandée."
+        },
+        {
+          "id": "deny-all-no-exception",
+          "label": "Appliquer une policy deny-all ingress et egress, et ajuster plus tard si quelque chose casse",
+          "competencyScores": { "network-policies": 12, "dns-resolution": 8 },
+          "effects": [
+            { "variable": "netRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un deny-all egress sans exception coupe aussi le trafic DNS vers CoreDNS : les applications ne résolvent plus rien. Il faut prévoir les exceptions dès le départ."
+        },
+        {
+          "id": "no-policy-open",
+          "label": "Renoncer aux NetworkPolicies et laisser tous les pods se joindre librement",
+          "competencyScores": { "network-policies": 0, "dns-resolution": 0 },
+          "effects": [
+            { "variable": "netRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans aucune policy, l'exigence d'isolation de l'équipe sécurité n'est pas remplie : tout reste exposé. L'objectif était précisément de restreindre les flux."
+        }
+      ],
+      "transitions": [
+        { "whenState": "netRisk >= 3", "nextNodeId": "net-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "net-incident",
+      "title": "Incident : le namespace s'est coupé",
+      "context": "Une policy trop large a coupé des flux essentiels et les applications ne résolvent plus les noms ni ne se joignent entre elles.",
+      "event": "Comment rétablis-tu la connectivité ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["network-policies", "dns-resolution"],
+      "choices": [
+        {
+          "id": "add-dns-and-needed-allows",
+          "label": "Garder le default-deny mais ajouter les règles manquantes : DNS vers kube-system et les flux applicatifs légitimes, puis tester depuis un pod",
+          "competencyScores": { "network-policies": 28, "dns-resolution": 15 },
+          "effects": [
+            { "variable": "netRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On conserve l'isolation voulue en rouvrant précisément ce qui est nécessaire, DNS d'abord : la connectivité revient sans sacrifier la sécurité."
+        },
+        {
+          "id": "keep-deny-all",
+          "label": "Laisser la policy deny-all en place, en estimant que les applications s'adapteront",
+          "competencyScores": { "network-policies": 0, "dns-resolution": 0 },
+          "effects": [
+            { "variable": "connectivity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un deny-all sans exception laisse le namespace totalement coupé, DNS compris : les applications restent inutilisables (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "connectivity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le Service route de nouveau vers ses pods après correction du selector, et le namespace est isolé par un default-deny assorti des exceptions nécessaires, DNS inclus.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une NetworkPolicy deny-all sans exception a coupé tout le trafic du namespace, DNS compris : les applications sont inutilisables.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

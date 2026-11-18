@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "cka-storage",
+  "nodeSlug": "storage",
+  "title": "Faire passer un PVC de Pending à Bound",
+  "objective": "Relier l'offre et la demande de stockage : diagnostiquer un PVC bloqué en Pending, aligner capacité et mode d'accès, et choisir une politique de récupération qui protège les données.",
+  "briefing": "Tu administres le stockage d'un cluster. Un pod ne démarre pas parce que son PersistentVolumeClaim reste en Pending. L'équipe a aussi demandé que les données d'une base survivent à la suppression accidentelle du PVC. Un collègue a déjà supprimé par mégarde un PVC et perdu des données faute de politique de récupération adaptée. Tu dois relier correctement PVC et PV.",
+  "competencies": ["persistent-volumes", "access-modes", "reclaim-policy"],
+  "competencyWeights": { "persistent-volumes": 35, "access-modes": 35, "reclaim-policy": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-binding",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "data-destroyed",
+      "description": "Une politique de récupération Delete sur un volume critique a détruit des données lors de la suppression du PVC, sans sauvegarde : les données sont perdues.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-binding",
+      "title": "Débloquer le PVC en Pending",
+      "context": "`kubectl describe pvc` montre un PVC qui ne trouve pas de PV. Un PVC reste Pending s'il n'existe aucun PV compatible en capacité et en mode d'accès, ni StorageClass pour en provisionner un.",
+      "event": "Comment débloques-tu la liaison ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["persistent-volumes", "access-modes"],
+      "choices": [
+        {
+          "id": "match-capacity-accessmode",
+          "label": "Lire les events du PVC, puis fournir un PV d'au moins la taille demandée avec un mode d'accès compatible (ou une StorageClass), et vérifier le passage à Bound",
+          "competencyScores": { "persistent-volumes": 35, "access-modes": 25 },
+          "effects": [
+            { "variable": "storageRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La compatibilité se joue sur la capacité et le mode d'accès : un PV offrant au moins la taille demandée et le bon accessMode lie le PVC. Les events donnent le motif exact."
+        },
+        {
+          "id": "undersized-pv",
+          "label": "Créer un PV plus petit que la demande du PVC en pensant que Kubernetes s'ajustera",
+          "competencyScores": { "persistent-volumes": 12, "access-modes": 10 },
+          "effects": [
+            { "variable": "storageRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un PV doit offrir au moins la taille demandée : s'il est plus petit, la liaison ne se fait pas et le PVC reste Pending. La capacité doit couvrir la demande."
+        },
+        {
+          "id": "mismatched-accessmode",
+          "label": "Proposer un PV ReadWriteMany pour un PVC ReadWriteOnce sur un disque bloc qui ne supporte pas RWX",
+          "competencyScores": { "persistent-volumes": 0, "access-modes": 0 },
+          "effects": [
+            { "variable": "storageRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un backend bloc cloud ne supporte pas RWX : annoncer un mode d'accès que le stockage ne tient pas mène à des montages impossibles. PV et PVC doivent partager un mode réel."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-reclaim" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-reclaim",
+      "title": "Protéger les données de la base",
+      "context": "Le PVC est Bound. La base est critique : la suppression accidentelle du PVC ne doit pas détruire le volume. La reclaimPolicy décide du sort du PV quand son PVC disparaît (Delete détruit, Retain conserve).",
+      "event": "Quelle politique de récupération choisis-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["reclaim-policy", "persistent-volumes"],
+      "choices": [
+        {
+          "id": "retain-for-critical",
+          "label": "Utiliser `persistentVolumeReclaimPolicy: Retain` pour le volume de la base, afin que les données survivent à la suppression du PVC",
+          "competencyScores": { "reclaim-policy": 30, "persistent-volumes": 20 },
+          "effects": [
+            { "variable": "storageRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Retain conserve le PV et ses données quand le PVC est supprimé : pour une base critique, c'est la prudence attendue, quitte à nettoyer le PV à la main plus tard."
+        },
+        {
+          "id": "delete-default",
+          "label": "Garder la politique Delete par défaut, en comptant sur la vigilance des équipes pour ne pas supprimer le PVC",
+          "competencyScores": { "reclaim-policy": 10, "persistent-volumes": 10 },
+          "effects": [
+            { "variable": "storageRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Avec Delete, la suppression du PVC détruit le volume et ses données : compter sur la seule vigilance humaine pour une base critique est fragile."
+        },
+        {
+          "id": "no-persistence",
+          "label": "Monter un volume éphémère (emptyDir) pour la base, « le temps de régler le PVC »",
+          "competencyScores": { "reclaim-policy": 0, "persistent-volumes": 0 },
+          "effects": [
+            { "variable": "storageRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un emptyDir disparaît avec le pod : utiliser du stockage non persistant pour une base perd les données à chaque recréation. Il faut un volume persistant."
+        }
+      ],
+      "transitions": [
+        { "whenState": "storageRisk >= 3", "nextNodeId": "storage-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "storage-incident",
+      "title": "Incident : un PVC supprimé met les données en péril",
+      "context": "Un PVC de la base vient d'être supprimé par erreur ; selon la politique du PV, les données peuvent être déjà en train de disparaître.",
+      "event": "Comment protèges-tu les données ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["reclaim-policy", "persistent-volumes"],
+      "choices": [
+        {
+          "id": "retain-and-recover",
+          "label": "S'appuyer sur la politique Retain pour conserver le PV, le rattacher à un nouveau PVC et vérifier que les données sont intactes",
+          "competencyScores": { "reclaim-policy": 28, "persistent-volumes": 15 },
+          "effects": [
+            { "variable": "storageRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Retain a préservé le PV : on le réassocie à un nouveau PVC et les données sont récupérées. La bonne politique était le filet de sécurité."
+        },
+        {
+          "id": "accept-delete-loss",
+          "label": "Constater que le volume Delete a été détruit et considérer la perte comme inévitable, sans sauvegarde",
+          "competencyScores": { "reclaim-policy": 0, "persistent-volumes": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Une politique Delete sur un volume critique sans sauvegarde détruit les données dès la suppression du PVC : perte irréversible (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le PVC est Bound sur un PV compatible en capacité et mode d'accès, et la politique Retain protège les données critiques contre une suppression accidentelle.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une politique Delete sur un volume critique a détruit des données lors de la suppression du PVC, sans sauvegarde : les données sont perdues.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

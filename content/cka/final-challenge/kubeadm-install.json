@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "cka-kubeadm-join",
+  "nodeSlug": "kubeadm-install",
+  "title": "Initialiser un cluster et y rattacher des workers",
+  "objective": "Amener un cluster de l'init au premier worker Ready : initialiser le plan de contrôle, installer le réseau des pods et faire rejoindre un nœud, sans laisser traîner des erreurs de token ou de CNI.",
+  "briefing": "Tu provisionnes un nouveau cluster pour une équipe qui attend un worker opérationnel aujourd'hui. Le premier nœud de contrôle vient d'être initialisé, mais les nœuds apparaissent NotReady et un worker provisionné il y a deux jours refuse de rejoindre le cluster. Tu dois dérouler l'installation proprement : réseau des pods d'abord, puis une jointure saine du worker.",
+  "competencies": ["kubeadm-init", "node-join", "cni-bootstrap"],
+  "competencyWeights": { "kubeadm-init": 30, "node-join": 35, "cni-bootstrap": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-network",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "cluster-unusable",
+      "description": "Le cluster a été rendu inutilisable par des jointures forcées et un réseau mal installé, sans état récupérable : il faut tout reprendre à zéro.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-network",
+      "title": "Rendre les nœuds Ready",
+      "context": "Après `kubeadm init`, `kubectl get nodes` montre le nœud de contrôle en NotReady et coredns en Pending. Le réseau des pods n'est pas encore en place.",
+      "event": "Que fais-tu pour amener le cluster à un état Ready ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["cni-bootstrap", "kubeadm-init"],
+      "choices": [
+        {
+          "id": "install-matching-cni",
+          "label": "Installer un plugin CNI dont le CIDR correspond au `--pod-network-cidr` passé à l'init, puis vérifier que les nœuds passent Ready et que coredns démarre",
+          "competencyScores": { "cni-bootstrap": 35, "kubeadm-init": 25 },
+          "effects": [
+            { "variable": "joinRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le NotReady vient de l'absence de CNI : installer un plugin cohérent avec le CIDR rend le réseau des pods opérationnel et débloque coredns et les nœuds."
+        },
+        {
+          "id": "restart-kubelet-loop",
+          "label": "Redémarrer le kubelet en boucle en espérant que le NotReady se résorbe de lui-même",
+          "competencyScores": { "cni-bootstrap": 10, "kubeadm-init": 8 },
+          "effects": [
+            { "variable": "joinRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le kubelet n'est pas en cause : sans CNI, il reste NetworkReady=false. Redémarrer ne crée pas le réseau des pods manquant."
+        },
+        {
+          "id": "two-cnis",
+          "label": "Appliquer deux manifestes CNI différents pour « maximiser les chances » que l'un fonctionne",
+          "competencyScores": { "cni-bootstrap": 0, "kubeadm-init": 0 },
+          "effects": [
+            { "variable": "joinRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Deux plugins CNI concurrents se marchent dessus : routes et IPAM incohérents, réseau des pods cassé de façon difficile à diagnostiquer. On n'installe qu'un seul CNI."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "join-worker" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "join-worker",
+      "title": "Faire rejoindre le worker récalcitrant",
+      "context": "Le worker exécute une commande `kubeadm join` copiée d'une ancienne sortie d'init et échoue avec un token invalide ou expiré. Les tokens d'amorçage vivent 24 h par défaut.",
+      "event": "Comment remets-tu ce worker en service ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["node-join", "kubeadm-init"],
+      "choices": [
+        {
+          "id": "regenerate-join-command",
+          "label": "Régénérer une commande de jointure valide sur le control plane (`kubeadm token create --print-join-command`), nettoyer un éventuel état partiel sur le worker (`kubeadm reset`), puis relancer le join",
+          "competencyScores": { "node-join": 35, "kubeadm-init": 20 },
+          "effects": [
+            { "variable": "joinRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le token a expiré : on en régénère un frais avec le hash du CA à jour, et on repart d'un worker propre. Le nœud s'enregistre et passe Ready."
+        },
+        {
+          "id": "reuse-old-token",
+          "label": "Réutiliser plusieurs fois la même ancienne commande en espérant qu'elle finisse par passer",
+          "competencyScores": { "node-join": 10, "kubeadm-init": 8 },
+          "effects": [
+            { "variable": "joinRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un token expiré ne redevient pas valide : réessayer la même commande échoue indéfiniment. Il faut en générer un nouveau."
+        },
+        {
+          "id": "skip-ca-hash",
+          "label": "Joindre le worker en désactivant la vérification du hash du certificat du CA pour contourner l'erreur",
+          "competencyScores": { "node-join": 0, "kubeadm-init": 0 },
+          "effects": [
+            { "variable": "joinRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Désactiver la vérification du CA casse la confiance mutuelle : le worker peut parler à un mauvais control plane. C'est une faille de sécurité, pas un correctif."
+        }
+      ],
+      "transitions": [
+        { "whenState": "joinRisk >= 3", "nextNodeId": "join-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "join-incident",
+      "title": "Incident : le cluster part en vrille",
+      "context": "Les contournements ont laissé un réseau instable et un worker à moitié joint ; le cluster menace de devenir inexploitable.",
+      "event": "Comment récupères-tu une installation saine ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["node-join", "cni-bootstrap"],
+      "choices": [
+        {
+          "id": "reset-and-redo-clean",
+          "label": "Nettoyer le worker avec `kubeadm reset`, remettre un seul CNI cohérent, puis rejoindre avec un token fraîchement généré et le bon hash de CA",
+          "competencyScores": { "node-join": 28, "cni-bootstrap": 15 },
+          "effects": [
+            { "variable": "joinRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On repart d'un état propre avec les bonnes briques : un CNI unique et une jointure vérifiée ramènent le worker Ready sans séquelle."
+        },
+        {
+          "id": "force-join-no-reset",
+          "label": "Forcer encore la jointure par-dessus l'état partiel, sans reset ni nettoyage du réseau",
+          "competencyScores": { "node-join": 0, "cni-bootstrap": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Empiler des jointures sur un état corrompu rend le nœud et son réseau irrécupérables sans tout reprendre (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le réseau des pods est installé avec un CNI unique, les nœuds sont Ready, et le worker a rejoint le cluster via une jointure saine et vérifiée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Les contournements ont rendu le cluster inexploitable et son état irrécupérable : l'installation est à reprendre de zéro.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

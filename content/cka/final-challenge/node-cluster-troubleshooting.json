@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "cka-node-troubleshooting",
+  "nodeSlug": "node-cluster-troubleshooting",
+  "title": "Rétablir un nœud mort et un plan de contrôle muet",
+  "objective": "Dépanner les couches basses : remettre en marche un nœud NotReady via le kubelet, puis récupérer un API server tombé après l'édition de son pod statique, en diagnostiquant sans kubectl.",
+  "briefing": "Tu es l'administrateur de garde. Un worker est passé NotReady, et peu après toute commande kubectl échoue avec « connection refused » : l'API server ne répond plus suite à une édition de son manifeste. Les nœuds sont joignables en SSH. Tu dois rétablir le kubelet du worker, puis réparer le plan de contrôle sans l'API.",
+  "competencies": ["kubelet-diagnosis", "static-pods", "control-plane-recovery"],
+  "competencyWeights": { "kubelet-diagnosis": 35, "static-pods": 30, "control-plane-recovery": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-node-fix",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "control-plane-unrecoverable",
+      "description": "Le manifeste de l'API server a été détruit sans copie et le plan de contrôle ne peut plus démarrer : le cluster est irrécupérable sans reconstruction.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-node-fix",
+      "title": "Remettre le worker NotReady en marche",
+      "context": "Le worker est NotReady. Le kubelet publie les conditions du nœud et son Lease ; s'il s'arrête ou perd l'API, le nœud bascule. On part du cluster, on descend sur la machine (`systemctl`, `journalctl`).",
+      "event": "Comment diagnostiques-tu et rétablis-tu le worker ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["kubelet-diagnosis", "static-pods"],
+      "choices": [
+        {
+          "id": "describe-then-kubelet",
+          "label": "Lire le message de la condition Ready via `describe node`, puis sur la machine vérifier `systemctl status kubelet` et `journalctl -u kubelet`, et agir selon la cause (kubelet, CNI, certificats, disque)",
+          "competencyScores": { "kubelet-diagnosis": 35, "static-pods": 20 },
+          "effects": [
+            { "variable": "nodeRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le message de la condition Ready oriente (network, DiskPressure, TLS), et les logs du kubelet confirment : on cible la vraie cause et on remet le kubelet sain. Le nœud repasse Ready seul."
+        },
+        {
+          "id": "delete-node-object",
+          "label": "Supprimer l'objet Node du cluster pour forcer le worker à se réenregistrer",
+          "competencyScores": { "kubelet-diagnosis": 10, "static-pods": 8 },
+          "effects": [
+            { "variable": "nodeRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Supprimer l'objet Node ne répare pas un kubelet arrêté ou un CNI cassé : la cause est sur la machine. On diagnostique le kubelet avant de manipuler l'objet."
+        },
+        {
+          "id": "reinstall-node",
+          "label": "Reprovisionner entièrement le worker depuis zéro sans regarder le kubelet",
+          "competencyScores": { "kubelet-diagnosis": 0, "static-pods": 0 },
+          "effects": [
+            { "variable": "nodeRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Réinstaller un nœud pour un kubelet arrêté ou un disque plein est une surréaction coûteuse : un `systemctl enable --now kubelet` ou un nettoyage suffit souvent."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "fix-apiserver" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "fix-apiserver",
+      "title": "Récupérer l'API server sans kubectl",
+      "context": "kubectl renvoie `connection refused` : l'API server, pod statique de `/etc/kubernetes/manifests/`, ne démarre plus après une édition. Sans API, on diagnostique au niveau du runtime avec crictl et les logs du kubelet.",
+      "event": "Comment récupères-tu le plan de contrôle ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["control-plane-recovery", "static-pods"],
+      "choices": [
+        {
+          "id": "crictl-logs-fix-manifest",
+          "label": "Sur le nœud control plane, inspecter le runtime avec `crictl ps -a` et `crictl logs`, lire `journalctl -u kubelet`, puis corriger l'erreur (indentation, flag, chemin de certificat) dans le manifeste",
+          "competencyScores": { "control-plane-recovery": 35, "static-pods": 20 },
+          "effects": [
+            { "variable": "nodeRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Sans API, crictl et les logs du kubelet révèlent l'erreur exacte du conteneur apiserver ; on corrige le manifeste et le kubelet recrée le pod statique automatiquement."
+        },
+        {
+          "id": "wait-for-selfheal",
+          "label": "Attendre que l'API server se répare tout seul, puisque le kubelet surveille le pod statique",
+          "competencyScores": { "control-plane-recovery": 10, "static-pods": 10 },
+          "effects": [
+            { "variable": "nodeRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le kubelet recrée le pod mais avec le même manifeste fautif : il bouclera en échec tant que l'erreur n'est pas corrigée. Attendre ne corrige pas un flag invalide."
+        },
+        {
+          "id": "delete-manifest",
+          "label": "Supprimer le manifeste de l'API server sans sauvegarde pour « repartir de zéro »",
+          "competencyScores": { "control-plane-recovery": 0, "static-pods": 0 },
+          "effects": [
+            { "variable": "nodeRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Supprimer le manifeste sans copie fait disparaître l'API server et sa configuration : on perd le plan de contrôle sans moyen simple de le reconstruire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "nodeRisk >= 3", "nextNodeId": "cp-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "cp-incident",
+      "title": "Incident : le plan de contrôle reste muet",
+      "context": "Les manipulations ont laissé l'API server incapable de démarrer et le manifeste dans un état douteux.",
+      "event": "Comment rétablis-tu l'API server ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["control-plane-recovery", "static-pods"],
+      "choices": [
+        {
+          "id": "restore-manifest-from-backup",
+          "label": "Restaurer le manifeste depuis la copie de sauvegarde (ou corriger l'erreur lue dans crictl logs), laisser le kubelet recréer le pod et confirmer avec `crictl ps -a` puis `kubectl get nodes`",
+          "competencyScores": { "control-plane-recovery": 28, "static-pods": 15 },
+          "effects": [
+            { "variable": "nodeRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On remet un manifeste valide et le kubelet redémarre l'API server : le plan de contrôle revient et kubectl répond de nouveau."
+        },
+        {
+          "id": "destroy-manifest-no-copy",
+          "label": "Continuer à bricoler le manifeste sans copie jusqu'à le rendre inexploitable",
+          "competencyScores": { "control-plane-recovery": 0, "static-pods": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Détruire le manifeste de l'API server sans sauvegarde rend le plan de contrôle irrécupérable sans reconstruction complète (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le kubelet du worker est sain et le nœud Ready, et l'API server a été récupéré en corrigeant son manifeste, diagnostiqué via crictl sans kubectl : le plan de contrôle répond.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le manifeste de l'API server a été détruit sans copie : le plan de contrôle ne démarre plus et le cluster est irrécupérable sans reconstruction.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

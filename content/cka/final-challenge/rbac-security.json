@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "cka-rbac",
+  "nodeSlug": "rbac-security",
+  "title": "Donner un accès juste, ni trop ni trop peu",
+  "objective": "Accorder à une nouvelle recrue un accès en lecture seule strictement limité à un namespace, en séparant authentification par certificat et autorisation RBAC, au plus juste privilège.",
+  "briefing": "Tu administres un cluster partagé. Une recrue, maya, doit pouvoir consulter (lecture seule) les ressources du namespace staging, et rien d'autre, nulle part ailleurs. Elle n'a aucun accès pour l'instant. Un précédent ticket avait été « réglé » en donnant les droits cluster-admin à tout le monde : tu ne veux pas rejouer cette erreur.",
+  "competencies": ["client-certificates", "rbac-authorization", "least-privilege"],
+  "competencyWeights": { "client-certificates": 30, "rbac-authorization": 35, "least-privilege": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-identity",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "cluster-wide-admin-leak",
+      "description": "Un accès cluster-admin a été accordé largement et laissé en place : n'importe qui peut lire les secrets et modifier le cluster entier.",
+      "whenState": "securityPosture < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-identity",
+      "title": "Créer l'identité de maya",
+      "context": "Kubernetes ne stocke pas d'utilisateurs : une identité humaine vient d'un certificat client dont le CN devient le User et les O des groupes. Le certificat prouve l'identité mais n'accorde aucun droit.",
+      "event": "Comment établis-tu l'identité de maya ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["client-certificates", "rbac-authorization"],
+      "choices": [
+        {
+          "id": "csr-signed-by-cluster",
+          "label": "Générer une clé et une CSR (`CN=maya`), soumettre un CertificateSigningRequest signé par la CA du cluster (`kubernetes.io/kube-apiserver-client`), l'approuver et récupérer le certificat",
+          "competencyScores": { "client-certificates": 30, "rbac-authorization": 20 },
+          "effects": [
+            { "variable": "accessRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "C'est la voie conforme : une identité authentifiée par un certificat signé par le cluster, sans aucun droit encore accordé. Authentification et autorisation restent distinctes."
+        },
+        {
+          "id": "share-admin-kubeconfig",
+          "label": "Donner à maya une copie du kubeconfig admin pour qu'elle puisse travailler tout de suite",
+          "competencyScores": { "client-certificates": 8, "rbac-authorization": 6 },
+          "effects": [
+            { "variable": "accessRisk", "op": "INCREASE", "value": 2 }
+          ],
+          "rationale": "Le kubeconfig admin donne les pleins pouvoirs sur tout le cluster : à l'opposé du besoin de lecture seule limitée. On crée une identité propre."
+        },
+        {
+          "id": "self-signed-cert",
+          "label": "Fabriquer un certificat auto-signé hors de la CA du cluster pour aller plus vite",
+          "competencyScores": { "client-certificates": 0, "rbac-authorization": 0 },
+          "effects": [
+            { "variable": "accessRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un certificat non signé par une autorité de confiance du cluster est rejeté par l'API server : l'authentification échoue. Il faut passer par une CSR signée."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-permissions" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-permissions",
+      "title": "Accorder les droits au plus juste",
+      "context": "RBAC est purement additif, sans règle de refus : une requête est autorisée s'il existe au moins une règle qui l'accorde. Le périmètre voulu est la lecture seule, dans staging uniquement.",
+      "event": "Quels objets RBAC crées-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["least-privilege", "rbac-authorization"],
+      "choices": [
+        {
+          "id": "namespaced-role-readonly",
+          "label": "Un Role namespacé dans staging (verbs get/list/watch sur les ressources voulues) et un RoleBinding vers le User maya, puis vérifier avec `kubectl auth can-i --as maya`",
+          "competencyScores": { "least-privilege": 35, "rbac-authorization": 20 },
+          "effects": [
+            { "variable": "accessRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Role (pas ClusterRole) + verbs de lecture seule + périmètre namespacé : le moindre privilège exact, vérifié par impersonation."
+        },
+        {
+          "id": "clusterrole-view-bound-globally",
+          "label": "Lier le ClusterRole `view` à maya via un ClusterRoleBinding pour que « ça marche partout »",
+          "competencyScores": { "least-privilege": 10, "rbac-authorization": 12 },
+          "effects": [
+            { "variable": "accessRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un ClusterRoleBinding étend la lecture à tout le cluster, bien au-delà de staging : le besoin est strictement namespacé. On réutilise plutôt `view` via un RoleBinding dans staging."
+        },
+        {
+          "id": "cluster-admin-binding",
+          "label": "Lier maya à `cluster-admin` pour ne pas avoir à affiner les permissions",
+          "competencyScores": { "least-privilege": 0, "rbac-authorization": 0 },
+          "effects": [
+            { "variable": "accessRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "cluster-admin donne tous les droits sur tout : lecture et écriture des secrets, modification du cluster. C'est exactement l'erreur à ne pas reproduire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "accessRisk >= 3", "nextNodeId": "access-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "access-incident",
+      "title": "Incident : des droits trop larges en place",
+      "context": "Un audit révèle que maya (ou un ancien binding) dispose de droits bien au-delà du besoin, jusqu'à lire des secrets sensibles.",
+      "event": "Comment ramènes-tu la situation au moindre privilège ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["least-privilege", "rbac-authorization"],
+      "choices": [
+        {
+          "id": "revoke-and-scope-down",
+          "label": "Supprimer le binding trop large, le remplacer par un Role namespacé en lecture seule, et confirmer par `kubectl auth can-i` que les droits hors staging sont refusés",
+          "competencyScores": { "least-privilege": 28, "rbac-authorization": 15 },
+          "effects": [
+            { "variable": "accessRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On retire l'accès excessif et on recentre sur le strict nécessaire, vérifié par impersonation : la posture de sécurité est rétablie."
+        },
+        {
+          "id": "leave-admin-binding",
+          "label": "Laisser le ClusterRoleBinding admin en place « puisque ça fonctionne », et passer à autre chose",
+          "competencyScores": { "least-privilege": 0, "rbac-authorization": 0 },
+          "effects": [
+            { "variable": "securityPosture", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Garder un accès cluster-admin large laisse une porte ouverte sur tout le cluster et ses secrets : faille de sécurité majeure (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "securityPosture < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "maya est authentifiée par un certificat signé par le cluster et dispose d'une lecture seule strictement limitée à staging : identité et autorisation sont séparées, au moindre privilège.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un accès cluster-admin trop large a été laissé en place : la lecture des secrets et la modification du cluster sont ouvertes bien au-delà du besoin.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

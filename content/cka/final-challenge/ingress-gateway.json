@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "cka-ingress",
+  "nodeSlug": "ingress-gateway",
+  "title": "Exposer deux applications en HTTPS derrière une seule entrée",
+  "objective": "Router du HTTP de couche 7 vers plusieurs Services : installer un Ingress controller, écrire des règles par host et par path, et terminer le TLS avec un Secret correctement placé.",
+  "briefing": "Tu dois exposer un site web et son API, déjà servis par des Services ClusterIP dans le namespace shop, sous le domaine shop.exemple.fr en HTTPS : le site sous / et l'API sous /api. Un collègue a créé un objet Ingress qui « ne fait rien » parce qu'aucun controller ne tourne. Tu reprends l'exposition de bout en bout.",
+  "competencies": ["ingress-controller", "ingress-routing", "tls-termination"],
+  "competencyWeights": { "ingress-controller": 35, "ingress-routing": 35, "tls-termination": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-controller",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "apps-unreachable",
+      "description": "L'exposition a été bâclée sans controller ni règles valides et personne ne peut plus joindre les applications, sans qu'on sache quoi corriger.",
+      "whenState": "exposure < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-controller",
+      "title": "Faire agir les objets Ingress",
+      "context": "Un objet Ingress ne fait rien par lui-même : il faut un Ingress controller qui lit ces objets et configure un reverse proxy réel, et une IngressClass qui dit quel controller gère quel Ingress.",
+      "event": "Quelle base poses-tu avant de créer les règles ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["ingress-controller", "ingress-routing"],
+      "choices": [
+        {
+          "id": "install-controller-ingressclass",
+          "label": "Installer un Ingress controller (ex. ingress-nginx), vérifier ses pods, puis lister les IngressClass disponibles avant de référencer la bonne via `ingressClassName`",
+          "competencyScores": { "ingress-controller": 35, "ingress-routing": 20 },
+          "effects": [
+            { "variable": "ingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Sans controller, l'Ingress reste lettre morte : on l'installe et on repère son IngressClass, condition pour que les règles produisent un effet."
+        },
+        {
+          "id": "ingress-without-controller",
+          "label": "Recréer l'objet Ingress plus soigneusement, en supposant que Kubernetes l'applique tout seul",
+          "competencyScores": { "ingress-controller": 10, "ingress-routing": 8 },
+          "effects": [
+            { "variable": "ingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Aucun objet Ingress ne route de trafic sans controller : le soin apporté aux règles ne sert à rien tant qu'aucun composant ne les lit."
+        },
+        {
+          "id": "nodeport-everything",
+          "label": "Abandonner l'Ingress et exposer chaque application par un NodePort séparé",
+          "competencyScores": { "ingress-controller": 0, "ingress-routing": 0 },
+          "effects": [
+            { "variable": "ingRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Multiplier les NodePorts abandonne le routage HTTP de couche 7, le host/path et la terminaison TLS centralisée : c'est l'inverse de l'objectif demandé."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-rules-tls" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-rules-tls",
+      "title": "Écrire les règles et terminer le TLS",
+      "context": "Le controller tourne. Il faut router shop.exemple.fr : `/` vers le Service web (port 80), `/api` vers le Service api (port 8080), et servir en HTTPS via un Secret TLS. Le Secret doit être dans le même namespace que l'Ingress et couvrir le host.",
+      "event": "Comment écris-tu l'Ingress ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["ingress-routing", "tls-termination"],
+      "choices": [
+        {
+          "id": "host-paths-tls-same-ns",
+          "label": "Un host `shop.exemple.fr` avec deux paths Prefix vers web:80 et api:8080, un Secret TLS dans `shop` référencé dans `spec.tls`, puis `kubectl describe ingress` pour valider les backends",
+          "competencyScores": { "ingress-routing": 35, "tls-termination": 25 },
+          "effects": [
+            { "variable": "ingRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Règles host/path correctes, Secret TLS co-localisé avec l'Ingress et couvrant le host, puis vérification des backends résolus : l'exposition HTTPS est conforme."
+        },
+        {
+          "id": "tls-secret-wrong-ns",
+          "label": "Créer le Secret TLS dans un autre namespace (ex. default) et le référencer depuis l'Ingress de shop",
+          "competencyScores": { "ingress-routing": 15, "tls-termination": 8 },
+          "effects": [
+            { "variable": "ingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un Ingress ne peut référencer qu'un Secret de son propre namespace : placé ailleurs, le TLS ne se charge pas et le host n'est pas servi en HTTPS."
+        },
+        {
+          "id": "wildcard-no-pathtype",
+          "label": "Router tout vers un seul Service sans `pathType` ni distinction /api, et laisser le TLS de côté pour l'instant",
+          "competencyScores": { "ingress-routing": 0, "tls-termination": 0 },
+          "effects": [
+            { "variable": "ingRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans pathType valide ni séparation /api, l'API n'est pas joignable correctement, et sans TLS l'exigence HTTPS n'est pas remplie. Les règles doivent être précises."
+        }
+      ],
+      "transitions": [
+        { "whenState": "ingRisk >= 3", "nextNodeId": "ing-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "ing-incident",
+      "title": "Incident : rien ne répond en HTTPS",
+      "context": "Les events de l'Ingress signalent un Service introuvable ou une IngressClass manquante, et le certificat n'est pas présenté.",
+      "event": "Comment rétablis-tu l'exposition ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["ingress-routing", "tls-termination"],
+      "choices": [
+        {
+          "id": "read-events-fix",
+          "label": "Lire `kubectl describe ingress` pour voir les events, corriger le nom/port des backends, l'`ingressClassName` et placer le Secret TLS dans le bon namespace",
+          "competencyScores": { "ingress-routing": 28, "tls-termination": 15 },
+          "effects": [
+            { "variable": "ingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Les events de l'Ingress nomment précisément la cause : on corrige backends, IngressClass et Secret, et l'exposition HTTPS fonctionne."
+        },
+        {
+          "id": "give-up-expose",
+          "label": "Renoncer et laisser les applications sans aucune exposition fonctionnelle",
+          "competencyScores": { "ingress-routing": 0, "tls-termination": 0 },
+          "effects": [
+            { "variable": "exposure", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Abandonner laisse les applications injoignables alors que la cause était lisible dans les events : l'objectif d'exposition échoue (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "exposure < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le controller lit un Ingress aux règles host/path correctes, le site et l'API sont routés vers leurs Services, et le TLS est terminé par un Secret bien placé : HTTPS opérationnel.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "L'exposition a été bâclée sans controller ni règles valides : les applications restent injoignables.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

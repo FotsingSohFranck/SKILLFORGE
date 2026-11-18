@@ -21,7 +21,7 @@
 | prompt-engineering | 18 | ✅ | 18 défis, ingéré + commité |
 | dapr | 20 | ⬜ | |
 | kcna | 15 | ⬜ | certification |
-| cka | 15 | ⬜ | certification |
+| cka | 15 | ✅ | 15 défis, ingéré + commité |
 | ckad | 15 | ⬜ | certification |
 | demo | 2 | ✅ | 2 défis, ingéré + commité |
 
