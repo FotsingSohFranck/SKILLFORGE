@@ -66,6 +66,8 @@ export interface Attempt {
   mode: ChallengeMode
   /** Slug de la cinématique d'entrée (SF-93) ; null ⇒ intro générique. */
   introConcept: string | null
+  /** Nombre d'étapes de décision estimé (nœuds non terminaux) pour la barre d'avancement. */
+  estimatedSteps: number
   rules: string[]
   lessonsAllowed: boolean
   replayAllowed: boolean

@@ -14,6 +14,7 @@ public record AttemptView(
         String objective,
         ChallengeMode mode,
         String introConcept,
+        int estimatedSteps,
         NodeView node,
         GuidanceLevel guidance,
         List<DecisionReview> history,
@@ -23,13 +24,22 @@ public record AttemptView(
                                          GuidanceLevel guidance, List<DecisionReview> history) {
         return new AttemptView(attemptId, AttemptStatus.IN_PROGRESS,
                 def.briefing(), def.objective(), def.effectiveMode(), def.introConcept(),
-                NodeView.of(node), guidance, history, null);
+                estimatedSteps(def), NodeView.of(node), guidance, history, null);
     }
 
     public static AttemptView completed(UUID attemptId, ScenarioDefinition def, ChallengeResult result,
                                         List<DecisionReview> history) {
         return new AttemptView(attemptId, AttemptStatus.COMPLETED,
                 def.briefing(), def.objective(), def.effectiveMode(), def.introConcept(),
-                null, null, history, result);
+                estimatedSteps(def), null, null, history, result);
+    }
+
+    /**
+     * Nombre d'étapes de décision estimé = nœuds non terminaux. Le scénario étant un graphe à
+     * branches, c'est une estimation (le chemin réel peut être plus court) ; sert uniquement à une
+     * barre d'avancement côté apprenant, pas à la notation.
+     */
+    private static int estimatedSteps(ScenarioDefinition def) {
+        return (int) def.nodes().stream().filter(n -> !n.terminal()).count();
     }
 }
