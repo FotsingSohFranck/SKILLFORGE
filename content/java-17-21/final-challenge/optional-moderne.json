@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-optional",
+  "nodeSlug": "optional-moderne",
+  "title": "Utiliser Optional sans le détourner",
+  "objective": "Manipuler Optional de façon idiomatique avec map, flatMap et orElseThrow, sans appel nu à get() qui provoquerait une exception sur une valeur absente.",
+  "briefing": "Tu reprends un service de recherche d'utilisateur où Optional est mal employé : des get() nus, des Optional stockés en champ, des isPresent() suivis de get(). Un get() sur un Optional vide a levé une NoSuchElementException en production lors d'une recherche infructueuse. Contraintes : accès sûr à la valeur, chaînage lisible, aucune exception sur l'absence légitime.",
+  "competencies": ["optional-idioms", "map-flatmap", "optional-pitfalls"],
+  "competencyWeights": { "optional-idioms": 34, "map-flatmap": 33, "optional-pitfalls": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "nude-get-exception",
+      "description": "Un get() nu sur un Optional vide a levé une NoSuchElementException non gérée en production lors d'une absence pourtant légitime.",
+      "whenState": "nullSafety < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Lire la valeur sans get() nu",
+      "context": "Le code fait if (opt.isPresent()) { use(opt.get()); } et parfois opt.get() directement.",
+      "event": "Comment accéder à la valeur de manière sûre ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["optional-idioms", "optional-pitfalls"],
+      "choices": [
+        {
+          "id": "d1-orelse-ifpresent",
+          "label": "Utiliser ifPresent, orElse, orElseGet ou orElseThrow selon le cas, pour traiter présence et absence explicitement sans get() nu",
+          "competencyScores": { "optional-idioms": 34, "optional-pitfalls": 33 },
+          "effects": [
+            { "variable": "optionalRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Ces méthodes forcent à décider du comportement en cas d'absence : l'exception par oubli de vérification disparaît."
+        },
+        {
+          "id": "d1-ispresent-get",
+          "label": "Garder isPresent() suivi de get() mais vérifier que chaque get est bien précédé d'un isPresent",
+          "competencyScores": { "optional-idioms": 12, "optional-pitfalls": 10 },
+          "effects": [
+            { "variable": "optionalRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Ce couple reproduit un simple test de null en plus verbeux et reste sujet à l'oubli d'un garde : peu idiomatique."
+        },
+        {
+          "id": "d1-get-everywhere",
+          "label": "Appeler get() directement partout en supposant que la valeur est presque toujours présente",
+          "competencyScores": { "optional-idioms": 0, "optional-pitfalls": 0 },
+          "effects": [
+            { "variable": "optionalRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "get() sur un Optional vide lève une NoSuchElementException : c'est exactement le bug déjà subi en production."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Chaîner les transformations",
+      "context": "Il faut passer d'un Optional<Utilisateur> à son adresse email, elle-même optionnelle, puis la normaliser.",
+      "event": "Comment enchaîner ces transformations proprement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["map-flatmap", "optional-pitfalls"],
+      "choices": [
+        {
+          "id": "d2-map-flatmap",
+          "label": "Utiliser map pour les transformations simples et flatMap quand l'étape renvoie elle-même un Optional, pour éviter un Optional<Optional<...>>",
+          "competencyScores": { "map-flatmap": 33, "optional-pitfalls": 31 },
+          "effects": [
+            { "variable": "optionalRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "flatMap aplatit les Optional imbriqués là où map en créerait un double : le chaînage reste propre et typé correctement."
+        },
+        {
+          "id": "d2-map-everywhere",
+          "label": "Utiliser map partout, y compris quand l'étape renvoie un Optional, et déballer le résultat à la fin",
+          "competencyScores": { "map-flatmap": 12, "optional-pitfalls": 10 },
+          "effects": [
+            { "variable": "optionalRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "map sur une fonction renvoyant un Optional produit un Optional<Optional<...>> qu'on finit souvent par déballer avec un get() risqué."
+        },
+        {
+          "id": "d2-unwrap-each-step",
+          "label": "Déballer l'Optional à chaque étape avec get() pour travailler sur des valeurs nues",
+          "competencyScores": { "map-flatmap": 0, "optional-pitfalls": 0 },
+          "effects": [
+            { "variable": "optionalRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Déballer à chaque étape multiplie les points où une absence lève une exception : on perd tout l'intérêt d'Optional."
+        }
+      ],
+      "transitions": [
+        { "whenState": "optionalRisk >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : une recherche infructueuse plante",
+      "context": "Une recherche d'utilisateur sans résultat a levé une NoSuchElementException : un get() nu n'a pas prévu l'absence pourtant normale.",
+      "event": "Comment corriger sans laisser d'accès non sûr ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["optional-idioms", "map-flatmap"],
+      "choices": [
+        {
+          "id": "incident-orelsethrow-domain",
+          "label": "Remplacer les get() par orElseThrow avec une exception métier claire ou orElse pour un défaut, et chaîner avec map/flatMap, puis tester le cas absent",
+          "competencyScores": { "optional-idioms": 34, "map-flatmap": 33 },
+          "effects": [
+            { "variable": "optionalRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "orElseThrow rend l'absence explicite et maîtrisée, le chaînage reste sûr, et le test du cas vide empêche le retour du bug."
+        },
+        {
+          "id": "incident-catch-nse",
+          "label": "Entourer l'appel d'un try/catch de NoSuchElementException et renvoyer un utilisateur par défaut",
+          "competencyScores": { "optional-idioms": 10, "map-flatmap": 8 },
+          "effects": [
+            { "variable": "optionalRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Attraper l'exception traite l'absence par un mécanisme coûteux et imprécis au lieu de la modéliser proprement avec Optional."
+        },
+        {
+          "id": "incident-keep-get",
+          "label": "Garder le get() nu et livrer, en considérant qu'une recherche vide est un cas rare",
+          "competencyScores": { "optional-idioms": 0, "map-flatmap": 0 },
+          "effects": [
+            { "variable": "nullSafety", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser un get() nu, c'est garantir qu'une absence légitime replantera le service, échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "nullSafety < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "Optional est utilisé idiomatiquement : map/flatMap pour chaîner, orElse/orElseThrow pour l'absence, sans get() nu ni exception sur une recherche vide.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "Un get() nu sur un Optional vide a levé une exception non gérée lors d'une absence légitime : l'accès aux valeurs n'est pas sûr.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

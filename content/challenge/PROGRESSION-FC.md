@@ -11,7 +11,7 @@
 | docker | 16 | ✅ | 16 défis, ingéré + commité |
 | kubernetes | 20 | ✅ | 20 défis, ingéré + commité |
 | terraform | 19 | ✅ | 19 défis, ingéré + commité |
-| java-17-21 | 26 | 🔄 | vague 2 |
+| java-17-21 | 26 | ✅ | 26 défis, ingéré + commité |
 | rust | 20 | ✅ | 20 défis, ingéré + commité |
 | software-design | 22 | ✅ | 22 défis, ingéré + commité |
 | software-architect | 23 | ✅ | 23 défis, ingéré + commité |

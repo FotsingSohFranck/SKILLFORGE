@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-sealed",
+  "nodeSlug": "sealed-classes",
+  "title": "Fermer une hiérarchie métier avec sealed",
+  "objective": "Contrôler précisément les sous-types d'une hiérarchie métier avec sealed et permits, pour que le domaine reste fermé et vérifiable, sans laisser un sous-type non prévu briser les invariants.",
+  "briefing": "Tu modélises les moyens de paiement d'une application : carte, virement, portefeuille. Aujourd'hui, une classe de base publique et ouverte permet à n'importe quel module d'ajouter un sous-type, et un nouveau type non prévu a échappé aux traitements, laissant passer un paiement non vérifié. Contraintes : hiérarchie fermée et documentée, extensions contrôlées, aucune variante clandestine.",
+  "competencies": ["sealed-hierarchies", "permits-control", "exhaustive-modeling"],
+  "competencyWeights": { "sealed-hierarchies": 34, "permits-control": 33, "exhaustive-modeling": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "rogue-subtype-invariant-break",
+      "description": "Un sous-type non prévu a été introduit dans une hiérarchie laissée ouverte et a contourné les traitements, laissant passer un paiement non vérifié.",
+      "whenState": "domainIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Fermer la hiérarchie",
+      "context": "La classe MoyenPaiement est publique et non finale ; tout module peut en dériver sans contrôle.",
+      "event": "Comment contrôler qui peut hériter ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["sealed-hierarchies", "permits-control"],
+      "choices": [
+        {
+          "id": "d1-sealed-permits",
+          "label": "Déclarer l'interface sealed avec permits listant les seules implémentations autorisées (Carte, Virement, Portefeuille)",
+          "competencyScores": { "sealed-hierarchies": 34, "permits-control": 33 },
+          "effects": [
+            { "variable": "hierarchyRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "sealed/permits fige l'ensemble des sous-types autorisés : aucune variante clandestine ne peut apparaître ailleurs."
+        },
+        {
+          "id": "d1-package-private",
+          "label": "Rendre la classe de base package-private pour limiter l'héritage au seul paquet courant",
+          "competencyScores": { "sealed-hierarchies": 12, "permits-control": 10 },
+          "effects": [
+            { "variable": "hierarchyRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La portée paquet restreint un peu mais n'énumère pas les sous-types et n'offre pas l'exhaustivité vérifiée par le compilateur."
+        },
+        {
+          "id": "d1-keep-open",
+          "label": "Garder la hiérarchie ouverte et compter sur une revue de code pour refuser les sous-types indésirables",
+          "competencyScores": { "sealed-hierarchies": 0, "permits-control": 0 },
+          "effects": [
+            { "variable": "hierarchyRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une hiérarchie ouverte s'appuie sur la vigilance humaine : exactement ce qui a déjà laissé passer un sous-type non prévu."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Contraindre les sous-types permis",
+      "context": "Chaque sous-type autorisé doit lui-même déclarer sa stratégie d'extension ; sinon un permis peut rester ouvert en cascade.",
+      "event": "Comment verrouiller le second niveau de la hiérarchie ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["permits-control", "exhaustive-modeling"],
+      "choices": [
+        {
+          "id": "d2-final-or-sealed",
+          "label": "Déclarer chaque implémentation final (ou à nouveau sealed si elle a des variantes), pour que l'ensemble reste fermé jusqu'au bout",
+          "competencyScores": { "permits-control": 31, "exhaustive-modeling": 33 },
+          "effects": [
+            { "variable": "hierarchyRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Une sous-classe d'une classe sealed doit être final, sealed ou non-sealed ; choisir final ou sealed garde la fermeture et l'exhaustivité."
+        },
+        {
+          "id": "d2-non-sealed-one",
+          "label": "Marquer une implémentation non-sealed pour permettre une extension future au cas où",
+          "competencyScores": { "permits-control": 12, "exhaustive-modeling": 10 },
+          "effects": [
+            { "variable": "hierarchyRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "non-sealed rouvre cette branche : on réintroduit un point d'extension non contrôlé sans besoin avéré."
+        },
+        {
+          "id": "d2-leave-subtypes-open",
+          "label": "Ne rien préciser sur les sous-types permis et les laisser extensibles par défaut",
+          "competencyScores": { "permits-control": 0, "exhaustive-modeling": 0 },
+          "effects": [
+            { "variable": "hierarchyRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un sous-type de classe sealed doit préciser son ouverture ; laisser cela flou casse la fermeture et ne compile pas proprement."
+        }
+      ],
+      "transitions": [
+        { "whenState": "hierarchyRisk >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : un paiement non vérifié passe",
+      "context": "Un sous-type ajouté via une branche restée ouverte a contourné la vérification et un paiement non contrôlé est passé.",
+      "event": "Comment réagir pour rétablir l'intégrité du domaine ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["sealed-hierarchies", "exhaustive-modeling"],
+      "choices": [
+        {
+          "id": "incident-reseal-and-switch",
+          "label": "Refermer la branche fautive avec sealed/final, router les moyens de paiement par un switch exhaustif qui échoue à la compilation si un cas manque, et tester",
+          "competencyScores": { "sealed-hierarchies": 34, "exhaustive-modeling": 33 },
+          "effects": [
+            { "variable": "hierarchyRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Refermer la hiérarchie et s'appuyer sur l'exhaustivité à la compilation garantit qu'aucun moyen de paiement n'échappe aux traitements."
+        },
+        {
+          "id": "incident-add-check",
+          "label": "Ajouter une vérification runtime qui rejette les types inconnus, sans refermer la hiérarchie",
+          "competencyScores": { "sealed-hierarchies": 10, "exhaustive-modeling": 8 },
+          "effects": [
+            { "variable": "hierarchyRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une garde runtime attrape certains cas mais reste réactive ; la hiérarchie ouverte continue d'autoriser des variantes imprévues."
+        },
+        {
+          "id": "incident-leave-open",
+          "label": "Garder la hiérarchie ouverte et traiter le nouveau type comme les autres sans refermer quoi que ce soit",
+          "competencyScores": { "sealed-hierarchies": 0, "exhaustive-modeling": 0 },
+          "effects": [
+            { "variable": "domainIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser la porte ouverte garantit qu'un autre sous-type non prévu repassera à travers les contrôles, échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "domainIntegrity < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "La hiérarchie des moyens de paiement est fermée de bout en bout par sealed, et l'exhaustivité est vérifiée à la compilation : aucune variante clandestine.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "Une hiérarchie restée ouverte a laissé un sous-type non prévu contourner les traitements : un paiement non vérifié est passé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

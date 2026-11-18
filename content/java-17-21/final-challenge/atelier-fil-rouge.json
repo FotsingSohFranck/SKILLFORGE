@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-atelier",
+  "nodeSlug": "atelier-fil-rouge",
+  "title": "Assembler une mini-application Java 21 cohérente",
+  "objective": "Concevoir une mini-application de bout en bout en plaçant records, pattern matching, Sequenced Collections et Virtual Threads au bon endroit, sans sur-ingénierie ni état partagé corrompu entre tâches concurrentes.",
+  "briefing": "Tu conçois la mini-application fil rouge qui doit combiner les briques de Java 21 : modélisation du domaine, dispatch métier, parcours ordonné d'historique et traitement concurrent d'appels réseau. Un premier jet mélange tout : héritage ouvert, chaînes de if/else, collection non ordonnée, et une liste mutable partagée entre threads. Contraintes : rester simple et lisible, intégrité des données sous concurrence, pas de brique posée pour la forme.",
+  "competencies": ["feature-integration", "modern-java-design", "end-to-end-assembly"],
+  "competencyWeights": { "feature-integration": 34, "modern-java-design": 33, "end-to-end-assembly": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "shared-mutable-corruption",
+      "description": "Un état mutable partagé entre virtual threads sans protection a corrompu les résultats agrégés de l'application.",
+      "whenState": "dataConsistency < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Modéliser le domaine et le dispatch",
+      "context": "Le domaine comporte quelques variantes d'événements fermées ; le premier jet utilise une classe de base ouverte et des chaînes de if/else avec transtypages.",
+      "event": "Comment modéliser et router ces variantes proprement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["feature-integration", "modern-java-design"],
+      "choices": [
+        {
+          "id": "d1-sealed-records-switch",
+          "label": "Modéliser les variantes en records implémentant une interface scellée, puis router avec un switch par pattern matching exhaustif et record patterns",
+          "competencyScores": { "feature-integration": 34, "modern-java-design": 31 },
+          "effects": [
+            { "variable": "designRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Interface scellée plus records donne une hiérarchie fermée ; le switch par pattern matching devient exhaustif et vérifié à la compilation, sans transtypage."
+        },
+        {
+          "id": "d1-abstract-class-ifs",
+          "label": "Garder une classe de base ouverte et remplacer juste les if/else par des instanceof avec variable de motif",
+          "competencyScores": { "feature-integration": 14, "modern-java-design": 12 },
+          "effects": [
+            { "variable": "designRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "C'est un peu plus propre, mais une base ouverte interdit l'exhaustivité : une variante oubliée ne sera pas signalée à la compilation."
+        },
+        {
+          "id": "d1-generic-map-dispatch",
+          "label": "Tout généraliser dans une Map<Class, Handler> réflexive pour une architecture extensible maximale",
+          "competencyScores": { "feature-integration": 0, "modern-java-design": 0 },
+          "effects": [
+            { "variable": "designRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sur-ingénierie : une indirection réflexive pour quelques variantes fermées perd la vérification du compilateur et la lisibilité, à contre-emploi des outils de Java 21."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Historique ordonné et appels concurrents",
+      "context": "L'application doit exposer le premier et le dernier événement d'un historique, et interroger plusieurs services distants en parallèle.",
+      "event": "Quelles briques poser pour l'historique et la concurrence ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["modern-java-design", "end-to-end-assembly"],
+      "choices": [
+        {
+          "id": "d2-sequenced-and-vthreads",
+          "label": "Stocker l'historique dans une SequencedCollection (getFirst/getLast/reversed) et lancer les appels bloquants sur des virtual threads via un executor dédié",
+          "competencyScores": { "modern-java-design": 33, "end-to-end-assembly": 32 },
+          "effects": [
+            { "variable": "designRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Les Sequenced Collections unifient premier/dernier/vue inversée ; les virtual threads rendent les appels bloquants concurrents bon marché. Chaque brique est à sa place."
+        },
+        {
+          "id": "d2-list-and-platform-pool",
+          "label": "Garder une ArrayList et un petit pool de threads systèmes en indexant manuellement le premier et le dernier élément",
+          "competencyScores": { "modern-java-design": 12, "end-to-end-assembly": 10 },
+          "effects": [
+            { "variable": "designRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Ça marche mais ignore les apports de Java 21 : indexation manuelle fragile et pool de threads systèmes limité, moins adapté aux appels bloquants nombreux."
+        },
+        {
+          "id": "d2-shared-mutable-list",
+          "label": "Faire écrire tous les appels concurrents dans une même ArrayList partagée sans synchronisation pour agréger vite les résultats",
+          "competencyScores": { "modern-java-design": 0, "end-to-end-assembly": 0 },
+          "effects": [
+            { "variable": "designRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une ArrayList n'est pas thread-safe : des écritures concurrentes corrompent la structure et perdent des résultats. Les virtual threads amplifient le problème."
+        }
+      ],
+      "transitions": [
+        { "whenState": "designRisk >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : des résultats agrégés incohérents",
+      "context": "Sous charge, l'agrégat final varie d'une exécution à l'autre : des résultats disparaissent, signe d'un accès concurrent non protégé.",
+      "event": "Comment rétablir l'intégrité des données agrégées ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["feature-integration", "end-to-end-assembly"],
+      "choices": [
+        {
+          "id": "incident-safe-collection",
+          "label": "Collecter les résultats sans état mutable partagé : retours de tâches assemblés après coup, ou structure concurrente adaptée, puis revalider l'agrégat sous charge",
+          "competencyScores": { "feature-integration": 34, "end-to-end-assembly": 33 },
+          "effects": [
+            { "variable": "designRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Agréger à partir des valeurs renvoyées par chaque tâche, ou via une collection concurrente, supprime la course de données à la racine."
+        },
+        {
+          "id": "incident-add-sleep",
+          "label": "Ajouter de petites pauses entre les écritures pour espacer les accès concurrents à la liste partagée",
+          "competencyScores": { "feature-integration": 10, "end-to-end-assembly": 8 },
+          "effects": [
+            { "variable": "designRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Temporiser ne supprime pas la course de données : sous charge réelle, les collisions reviennent. C'est un pansement, pas une correction."
+        },
+        {
+          "id": "incident-ship-shared-list",
+          "label": "Conserver la liste partagée non synchronisée et considérer les pertes occasionnelles comme acceptables",
+          "competencyScores": { "feature-integration": 0, "end-to-end-assembly": 0 },
+          "effects": [
+            { "variable": "dataConsistency", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On laisse un état mutable partagé corrompre l'agrégat entre virtual threads : résultats faux et non reproductibles, échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataConsistency < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "La mini-application assemble chaque brique à sa place : domaine en sealed/records, dispatch exhaustif par pattern matching, historique en Sequenced Collection, concurrence en virtual threads sans état partagé corrompu.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "L'application tourne, mais un état mutable partagé entre virtual threads produit des agrégats incohérents : les données ne sont plus fiables.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

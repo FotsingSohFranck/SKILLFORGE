@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-var",
+  "nodeSlug": "var-inference",
+  "title": "Utiliser var sans sacrifier la lisibilité ni la justesse",
+  "objective": "Appliquer l'inférence de type locale là où elle améliore la lecture et l'éviter là où elle masque le type, sans introduire un type inféré inattendu qui fausse la logique.",
+  "briefing": "Tu passes en revue un module où var a été appliqué partout par automatisme. Plusieurs déclarations deviennent illisibles, et une inférence surprenante (un littéral ou un diamant mal placé) a produit un type différent de celui attendu, provoquant un comportement faux. Contraintes : pas de refonte, code plus lisible qu'avant, aucune régression de type.",
+  "competencies": ["local-type-inference", "readability-judgment", "var-pitfalls"],
+  "competencyWeights": { "local-type-inference": 34, "readability-judgment": 33, "var-pitfalls": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "wrong-inferred-type-shipped",
+      "description": "Une déclaration var a inféré un type inattendu (par exemple un type plus large ou un littéral mal typé) et le calcul faux qui en découle a été livré.",
+      "whenState": "typeCorrectness < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Décider où var aide",
+      "context": "Certaines déclarations avec var sont claires (le type est évident à droite), d'autres cachent complètement le type retourné par un appel.",
+      "event": "Comment arbitrer l'usage de var dans ce module ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["local-type-inference", "readability-judgment"],
+      "choices": [
+        {
+          "id": "d1-var-when-obvious",
+          "label": "Garder var quand le type est évident à la lecture (new, littéral explicite) et expliciter le type quand l'appel masque ce qu'on manipule",
+          "competencyScores": { "local-type-inference": 34, "readability-judgment": 33 },
+          "effects": [
+            { "variable": "readabilityRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "var est une aide à la lecture quand le type saute aux yeux ; l'expliciter ailleurs préserve la compréhension du code."
+        },
+        {
+          "id": "d1-var-everywhere",
+          "label": "Conserver var sur toutes les déclarations pour l'uniformité du style",
+          "competencyScores": { "local-type-inference": 12, "readability-judgment": 10 },
+          "effects": [
+            { "variable": "readabilityRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'uniformité ne vaut pas la clarté : var sur un appel au type opaque force le lecteur à deviner ce qu'il manipule."
+        },
+        {
+          "id": "d1-ban-var",
+          "label": "Interdire var partout et réexpliciter tous les types, même les plus évidents",
+          "competencyScores": { "local-type-inference": 0, "readability-judgment": 0 },
+          "effects": [
+            { "variable": "readabilityRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Bannir var sans nuance ramène le bruit que l'inférence réduit justement ; c'est ignorer son apport de lisibilité."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Éviter une inférence piégeuse",
+      "context": "Une ligne var x = List.of(...); et une autre var n = 0; servent de base à un calcul ; un collègue veut aussi var sur un diamant new ArrayList<>().",
+      "event": "Comment prévenir les types inférés inattendus ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["readability-judgment", "var-pitfalls"],
+      "choices": [
+        {
+          "id": "d2-explicit-tricky",
+          "label": "Expliciter le type là où l'inférence est ambiguë (diamant sans contexte, littéral numérique, type plus large que voulu) et relire le type réellement inféré",
+          "competencyScores": { "readability-judgment": 31, "var-pitfalls": 33 },
+          "effects": [
+            { "variable": "readabilityRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "var combiné à un diamant ou à un littéral peut inférer un type inattendu ; l'expliciter dans ces cas évite une surprise silencieuse."
+        },
+        {
+          "id": "d2-trust-inference",
+          "label": "Faire confiance au compilateur et laisser var partout, en supposant qu'il inférera toujours le type voulu",
+          "competencyScores": { "readability-judgment": 10, "var-pitfalls": 12 },
+          "effects": [
+            { "variable": "readabilityRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le compilateur infère le type le plus précis possible, pas forcément celui qu'on avait en tête : la nuance peut fausser la suite."
+        },
+        {
+          "id": "d2-var-diamond",
+          "label": "Écrire var liste = new ArrayList<>(); et compter dessus pour une liste typée précise",
+          "competencyScores": { "readability-judgment": 0, "var-pitfalls": 0 },
+          "effects": [
+            { "variable": "readabilityRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "var avec un diamant sans contexte infère ArrayList<Object> : on perd le paramètre de type et toute la sécurité qui va avec."
+        }
+      ],
+      "transitions": [
+        { "whenState": "readabilityRisk >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : un calcul faux en recette",
+      "context": "Un résultat erroné est remonté : une déclaration var a inféré un type trop large, et les éléments ne sont plus manipulés comme prévu.",
+      "event": "Comment corriger sans laisser passer le type inattendu ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["local-type-inference", "var-pitfalls"],
+      "choices": [
+        {
+          "id": "incident-pin-type-test",
+          "label": "Expliciter le type attendu à la déclaration fautive, ajouter un test qui fige le comportement, puis relire les autres var à risque",
+          "competencyScores": { "local-type-inference": 34, "var-pitfalls": 33 },
+          "effects": [
+            { "variable": "readabilityRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Fixer le type et le verrouiller par un test supprime l'ambiguïté et empêche la régression de revenir."
+        },
+        {
+          "id": "incident-cast-result",
+          "label": "Ajouter un transtypage sur le résultat pour forcer le type voulu, sans toucher la déclaration var",
+          "competencyScores": { "local-type-inference": 10, "var-pitfalls": 8 },
+          "effects": [
+            { "variable": "readabilityRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un transtypage masque le vrai problème et peut lever une ClassCastException : la cause reste la déclaration mal inférée."
+        },
+        {
+          "id": "incident-ship-as-is",
+          "label": "Garder le var tel quel et livrer, en considérant le cas comme marginal",
+          "competencyScores": { "local-type-inference": 0, "var-pitfalls": 0 },
+          "effects": [
+            { "variable": "typeCorrectness", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Livrer un calcul faux issu d'un type inféré inattendu, c'est propager une erreur silencieuse, échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "typeCorrectness < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "var est utilisé là où il clarifie et explicité là où il brouille ; les cas d'inférence piégeuse sont neutralisés et le code est plus lisible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "Un type inféré inattendu a été livré : le calcul est faux et la cause reste dans une déclaration var non maîtrisée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

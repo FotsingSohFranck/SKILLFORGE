@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-packaging",
+  "nodeSlug": "packaging-jlink-jpackage",
+  "title": "Livrer une image d'exécution juste et minimale",
+  "objective": "Choisir le bon mode de livraison entre runtime complet, image jlink et installeur jpackage, en produisant un runtime minimal qui démarre vraiment, sans module manquant ni poids inutile.",
+  "briefing": "Tu prépares la distribution d'une application Java 21 pour des postes sans JDK installé. L'équipe hésite entre embarquer un runtime complet, construire une image réduite avec jlink, ou fournir un installeur natif via jpackage. Un premier essai d'image jlink démarre en local mais plante chez un testeur sur une ClassNotFoundException de module. Contraintes : livrable autonome, empreinte disque réduite, l'application doit démarrer sur une machine vierge.",
+  "competencies": ["jlink-runtime", "jpackage-installer", "runtime-slimming"],
+  "competencyWeights": { "jlink-runtime": 34, "jpackage-installer": 33, "runtime-slimming": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "broken-runtime-shipped",
+      "description": "Une image d'exécution amputée d'un module requis a été distribuée : l'application ne démarre pas sur les postes cibles.",
+      "whenState": "runtimeIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Choisir le mode de livraison",
+      "context": "Les postes cibles n'ont pas de Java installé ; il faut un livrable autonome, le plus léger possible, mais fiable.",
+      "event": "Quelle forme de distribution retenir ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["jlink-runtime", "runtime-slimming"],
+      "choices": [
+        {
+          "id": "d1-jlink-tailored",
+          "label": "Construire avec jlink une image d'exécution sur mesure contenant uniquement les modules nécessaires à l'application",
+          "competencyScores": { "jlink-runtime": 34, "runtime-slimming": 32 },
+          "effects": [
+            { "variable": "packagingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "jlink produit un runtime autonome et réduit en n'embarquant que les modules requis : léger et sans dépendance externe."
+        },
+        {
+          "id": "d1-full-jre",
+          "label": "Embarquer un JDK complet à côté du jar pour être sûr que rien ne manque",
+          "competencyScores": { "jlink-runtime": 14, "runtime-slimming": 8 },
+          "effects": [
+            { "variable": "packagingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Ça marche mais gonfle fortement le livrable avec des modules jamais utilisés : l'objectif d'empreinte réduite est manqué."
+        },
+        {
+          "id": "d1-jar-only",
+          "label": "Ne distribuer que le jar et demander aux utilisateurs d'installer eux-mêmes le bon Java",
+          "competencyScores": { "jlink-runtime": 0, "runtime-slimming": 0 },
+          "effects": [
+            { "variable": "packagingRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le livrable n'est plus autonome : sur un poste vierge, rien ne démarre. Le besoin de base n'est pas couvert."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Déterminer les modules requis",
+      "context": "L'application charge un pilote JDBC par réflexion et utilise java.sql ; l'image jlink du premier essai a planté sur un module absent.",
+      "event": "Comment garantir que l'image contient tout le nécessaire ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["runtime-slimming", "jpackage-installer"],
+      "choices": [
+        {
+          "id": "d2-jdeps-then-package",
+          "label": "Analyser les dépendances avec jdeps pour lister les modules réellement requis (y compris java.sql), les inclure dans jlink, puis produire l'installeur avec jpackage",
+          "competencyScores": { "runtime-slimming": 33, "jpackage-installer": 31 },
+          "effects": [
+            { "variable": "packagingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "jdeps révèle les modules nécessaires, y compris ceux chargés par réflexion une fois ajoutés explicitement ; jpackage emballe ensuite un installeur natif propre."
+        },
+        {
+          "id": "d2-guess-modules",
+          "label": "Deviner la liste des modules à partir des imports visibles et ajuster au fil des plantages signalés",
+          "competencyScores": { "runtime-slimming": 12, "jpackage-installer": 10 },
+          "effects": [
+            { "variable": "packagingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Les modules chargés par réflexion n'apparaissent pas dans les imports : la liste devinée reste incomplète et fragile."
+        },
+        {
+          "id": "d2-strip-aggressively",
+          "label": "Retirer agressivement tous les modules qui semblent inutiles pour gagner encore quelques mégaoctets",
+          "competencyScores": { "runtime-slimming": 0, "jpackage-installer": 0 },
+          "effects": [
+            { "variable": "packagingRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Enlever un module requis sans analyse casse le démarrage ; gagner des mégaoctets au prix d'une image qui ne lance pas est un mauvais échange."
+        }
+      ],
+      "transitions": [
+        { "whenState": "packagingRisk >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : l'installeur ne démarre pas chez le client",
+      "context": "L'installeur jpackage s'installe, mais l'application s'arrête au lancement sur une erreur de module manquant à l'exécution.",
+      "event": "Comment réagir sans distribuer un runtime cassé ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["jlink-runtime", "jpackage-installer"],
+      "choices": [
+        {
+          "id": "incident-reproduce-fix-verify",
+          "label": "Reproduire sur une machine vierge, identifier le module manquant avec jdeps, le réintégrer dans l'image jlink, reconstruire l'installeur et revalider le démarrage",
+          "competencyScores": { "jlink-runtime": 34, "jpackage-installer": 33 },
+          "effects": [
+            { "variable": "packagingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Reproduire sur un poste neuf révèle la cause ; réintégrer le module et revalider garantit un installeur qui démarre réellement."
+        },
+        {
+          "id": "incident-add-readme",
+          "label": "Garder l'installeur tel quel et joindre une note demandant d'installer un Java complet en secours",
+          "competencyScores": { "jlink-runtime": 10, "jpackage-installer": 10 },
+          "effects": [
+            { "variable": "packagingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "On reporte le problème sur l'utilisateur au lieu de le corriger : le livrable autonome promis ne l'est toujours pas."
+        },
+        {
+          "id": "incident-ship-anyway",
+          "label": "Distribuer l'installeur en l'état pour tenir la date, en pariant que la plupart des postes ont déjà le module",
+          "competencyScores": { "jlink-runtime": 0, "jpackage-installer": 0 },
+          "effects": [
+            { "variable": "runtimeIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On diffuse une image amputée d'un module requis : l'application ne démarre pas chez les cibles, échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "runtimeIntegrity < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "L'application est livrée en image jlink minimale et autonome, emballée par jpackage, avec tous les modules requis : elle démarre sur un poste vierge.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "Le livrable a été distribué, mais l'image amputée d'un module requis ne démarre pas sur les postes cibles.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

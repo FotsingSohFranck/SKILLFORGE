@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-streams",
+  "nodeSlug": "streams-modernes",
+  "title": "Assainir des pipelines de streams fragiles",
+  "objective": "Moderniser des pipelines de streams avec toList, mapMulti et teeing tout en supprimant les effets de bord, sans laisser une lambda à état corrompre le résultat sous parallélisme.",
+  "briefing": "Tu reprends un traitement de données bâti sur des streams : il modifie des collections externes depuis les lambdas et passe parfois en parallèle. Sous charge, les agrégats deviennent faux et non reproductibles, à cause d'un accumulateur partagé muté depuis une opération de stream. Contraintes : résultats déterministes, pipelines lisibles, pas d'effet de bord dans les opérations intermédiaires.",
+  "competencies": ["stream-pipelines", "tolist-mapmulti", "teeing-collector"],
+  "competencyWeights": { "stream-pipelines": 34, "tolist-mapmulti": 33, "teeing-collector": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "side-effect-corrupts-result",
+      "description": "Une lambda à effet de bord mutant un état partagé a corrompu le résultat agrégé d'un stream parallèle, produisant des totaux faux en production.",
+      "whenState": "resultIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Collecter sans effet de bord",
+      "context": "Le pipeline fait stream.forEach(x -> liste.add(transform(x))) pour construire son résultat.",
+      "event": "Comment produire la collection de sortie proprement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["stream-pipelines", "tolist-mapmulti"],
+      "choices": [
+        {
+          "id": "d1-map-tolist",
+          "label": "Remplacer le forEach mutant par map(...).toList(), qui renvoie une liste immuable sans toucher d'état externe",
+          "competencyScores": { "stream-pipelines": 34, "tolist-mapmulti": 33 },
+          "effects": [
+            { "variable": "pipelineRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "toList produit directement le résultat à partir du flux, sans accumulateur externe : le pipeline redevient une transformation pure et déterministe."
+        },
+        {
+          "id": "d1-foreach-sync",
+          "label": "Garder le forEach mais synchroniser l'accès à la liste externe pour éviter les collisions",
+          "competencyScores": { "stream-pipelines": 12, "tolist-mapmulti": 10 },
+          "effects": [
+            { "variable": "pipelineRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Synchroniser un effet de bord fonctionne mais va à contre-courant du modèle des streams, perd le parallélisme et reste fragile."
+        },
+        {
+          "id": "d1-foreach-parallel",
+          "label": "Laisser le forEach ajouter dans une ArrayList partagée et activer le parallélisme pour aller plus vite",
+          "competencyScores": { "stream-pipelines": 0, "tolist-mapmulti": 0 },
+          "effects": [
+            { "variable": "pipelineRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Muter une ArrayList non thread-safe depuis un stream parallèle corrompt la structure : c'est la cause exacte des agrégats faux."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Expanser et combiner proprement",
+      "context": "Une étape produit zéro, un ou plusieurs éléments par entrée, et une autre doit calculer deux agrégats (somme et compte) en un seul passage.",
+      "event": "Quels outils de streams utiliser ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["tolist-mapmulti", "teeing-collector"],
+      "choices": [
+        {
+          "id": "d2-mapmulti-teeing",
+          "label": "Utiliser mapMulti pour l'expansion un-vers-plusieurs et Collectors.teeing pour combiner deux agrégats en un seul passage",
+          "competencyScores": { "tolist-mapmulti": 31, "teeing-collector": 33 },
+          "effects": [
+            { "variable": "pipelineRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "mapMulti évite de créer des streams intermédiaires pour l'expansion, et teeing fusionne deux collecteurs en un parcours : efficace et sans effet de bord."
+        },
+        {
+          "id": "d2-two-passes",
+          "label": "Faire deux parcours séparés du flux pour calculer la somme puis le compte",
+          "competencyScores": { "tolist-mapmulti": 12, "teeing-collector": 10 },
+          "effects": [
+            { "variable": "pipelineRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Deux parcours sont corrects mais inutilement coûteux, et un stream ne se réutilise pas : il faut le reconstruire, source d'erreurs."
+        },
+        {
+          "id": "d2-external-counters",
+          "label": "Maintenir des compteurs externes incrémentés depuis un peek() au fil du stream",
+          "competencyScores": { "tolist-mapmulti": 0, "teeing-collector": 0 },
+          "effects": [
+            { "variable": "pipelineRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "peek sert au débogage, pas à produire un résultat ; muter des compteurs externes réintroduit exactement l'effet de bord à bannir."
+        }
+      ],
+      "transitions": [
+        { "whenState": "pipelineRisk >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : des totaux faux sous charge",
+      "context": "En production, le même jeu de données donne des totaux différents d'une exécution à l'autre : un état partagé est muté depuis un stream parallèle.",
+      "event": "Comment rétablir des résultats fiables ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["stream-pipelines", "teeing-collector"],
+      "choices": [
+        {
+          "id": "incident-pure-collectors",
+          "label": "Reconstruire l'agrégation avec des collecteurs purs (teeing, groupingBy) sans état partagé, puis revalider le déterminisme sous charge par un test",
+          "competencyScores": { "stream-pipelines": 34, "teeing-collector": 33 },
+          "effects": [
+            { "variable": "pipelineRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Des collecteurs sans état partagé sont sûrs en parallèle et déterministes ; le test verrouille la stabilité du résultat."
+        },
+        {
+          "id": "incident-force-sequential",
+          "label": "Forcer le stream en séquentiel pour supprimer les collisions, en gardant l'état partagé",
+          "competencyScores": { "stream-pipelines": 10, "teeing-collector": 8 },
+          "effects": [
+            { "variable": "pipelineRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le séquentiel cache le symptôme mais garde une conception à effet de bord, fragile dès qu'on réactivera le parallélisme."
+        },
+        {
+          "id": "incident-keep-shared-state",
+          "label": "Conserver l'accumulateur partagé et considérer les écarts comme des arrondis négligeables",
+          "competencyScores": { "stream-pipelines": 0, "teeing-collector": 0 },
+          "effects": [
+            { "variable": "resultIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser une lambda corrompre l'agrégat partagé livre des totaux faux et non reproductibles, échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "resultIntegrity < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "Les pipelines sont purs : toList pour collecter, mapMulti pour expanser, teeing pour combiner, sans état partagé, avec des résultats déterministes même en parallèle.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "Une lambda à effet de bord a corrompu un agrégat de stream parallèle : les totaux produits sont faux et non reproductibles.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

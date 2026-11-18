@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-records",
+  "nodeSlug": "records",
+  "title": "Modéliser un DTO immuable et sûr avec un record",
+  "objective": "Remplacer une classe de données bavarde par un record correctement immuable et validé, sans laisser fuiter un composant mutable qui corromprait un état partagé.",
+  "briefing": "Tu modernises la couche de données d'un service : des classes de données écrites à la main, parfois mutables, servent de DTO échangés entre plusieurs appelants. Un bug est remonté : un panier modifié par un appelant change aussi chez un autre, car ils partagent la même liste. Contraintes : DTO immuables, validation à la création, pas de modification possible après coup.",
+  "competencies": ["record-modeling", "immutability", "compact-constructor-validation"],
+  "competencyWeights": { "record-modeling": 34, "immutability": 33, "compact-constructor-validation": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "mutable-leak-corruption",
+      "description": "Un composant mutable exposé par le record a été modifié de l'extérieur, corrompant un état partagé entre appelants.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Convertir la classe de données en record",
+      "context": "La classe Panier porte un identifiant, un total et une liste d'articles, avec equals et hashCode écrits à la main, parfois incohérents.",
+      "event": "Comment remodeler ce porteur de données ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["record-modeling", "immutability"],
+      "choices": [
+        {
+          "id": "d1-record-model",
+          "label": "Déclarer un record avec les composants nécessaires, laissant le compilateur générer constructeur, accesseurs, equals, hashCode et toString cohérents",
+          "competencyScores": { "record-modeling": 34, "immutability": 32 },
+          "effects": [
+            { "variable": "modelingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un record exprime l'intention en une ligne et fournit une égalité par valeur correcte, exactement ce qu'il faut pour un DTO."
+        },
+        {
+          "id": "d1-keep-class-setters",
+          "label": "Garder la classe manuelle mais ajouter des setters pour plus de souplesse d'utilisation",
+          "competencyScores": { "record-modeling": 12, "immutability": 8 },
+          "effects": [
+            { "variable": "modelingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Des setters rendent le DTO mutable : c'est l'inverse de l'objectif d'immuabilité et une source d'effets de bord."
+        },
+        {
+          "id": "d1-record-extends",
+          "label": "Faire hériter le record d'une classe de base commune pour factoriser du code",
+          "competencyScores": { "record-modeling": 0, "immutability": 0 },
+          "effects": [
+            { "variable": "modelingRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un record ne peut pas hériter d'une classe : partir sur ce modèle ne compile pas et révèle une incompréhension de l'outil."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Valider et figer les composants",
+      "context": "Le total doit être positif et la liste d'articles ne doit jamais changer après création ; or la liste passée est détenue telle quelle.",
+      "event": "Comment garantir validité et immuabilité réelle ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["immutability", "compact-constructor-validation"],
+      "choices": [
+        {
+          "id": "d2-compact-copy",
+          "label": "Dans un constructeur compact, valider le total et remplacer la liste par une copie non modifiable (List.copyOf)",
+          "competencyScores": { "immutability": 32, "compact-constructor-validation": 33 },
+          "effects": [
+            { "variable": "modelingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le constructeur compact rejette les valeurs invalides et List.copyOf détache le record de la liste d'origine : immuabilité réelle."
+        },
+        {
+          "id": "d2-validate-only",
+          "label": "Valider le total dans le constructeur compact mais stocker la liste reçue directement",
+          "competencyScores": { "immutability": 10, "compact-constructor-validation": 12 },
+          "effects": [
+            { "variable": "modelingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Valider sans copier laisse l'appelant garder une référence sur la liste et la modifier après coup : immuabilité seulement de surface."
+        },
+        {
+          "id": "d2-no-validation",
+          "label": "Ne rien valider ni copier et faire confiance aux appelants pour fournir des données correctes et stables",
+          "competencyScores": { "immutability": 0, "compact-constructor-validation": 0 },
+          "effects": [
+            { "variable": "modelingRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans garde-fou, un total négatif ou une liste mutée de l'extérieur passe sans obstacle : l'invariant n'existe pas."
+        }
+      ],
+      "transitions": [
+        { "whenState": "modelingRisk >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : un panier modifié chez autrui",
+      "context": "Un appelant ajoute un article à la liste récupérée d'un record Panier, et la modification apparaît chez un autre appelant qui partageait le même objet.",
+      "event": "Comment réagir pour rétablir l'intégrité des données ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["record-modeling", "compact-constructor-validation"],
+      "choices": [
+        {
+          "id": "incident-defensive-copy",
+          "label": "Copier la liste en version non modifiable dans le constructeur compact, et retourner des vues immuables, puis ajouter un test de non-régression",
+          "competencyScores": { "record-modeling": 34, "compact-constructor-validation": 33 },
+          "effects": [
+            { "variable": "modelingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Copie défensive à l'entrée et vue immuable à la sortie coupent tout chemin de mutation partagée ; le test verrouille le comportement."
+        },
+        {
+          "id": "incident-doc-warning",
+          "label": "Documenter que les appelants ne doivent pas modifier la liste retournée et compter sur leur discipline",
+          "competencyScores": { "record-modeling": 10, "compact-constructor-validation": 8 },
+          "effects": [
+            { "variable": "modelingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une consigne de documentation n'empêche aucune mutation : le même bug reviendra au premier appelant distrait."
+        },
+        {
+          "id": "incident-share-list",
+          "label": "Laisser la liste partagée telle quelle et considérer que les appelants se coordonnent entre eux",
+          "competencyScores": { "record-modeling": 0, "compact-constructor-validation": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On laisse un composant mutable corrompre l'état partagé entre appelants : données incohérentes, échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "Le DTO est un record concis, validé à la création, dont les composants sont réellement immuables : aucune mutation partagée n'est possible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "Un composant mutable exposé par le record a été modifié de l'extérieur : l'état partagé entre appelants est corrompu.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

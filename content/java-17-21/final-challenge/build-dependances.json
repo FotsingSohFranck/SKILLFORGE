@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-build-dependances",
+  "nodeSlug": "build-dependances",
+  "title": "Stabiliser un build qui vire au rouge",
+  "objective": "Remettre un build Maven reproductible en résolvant un conflit de versions et en tranchant proprement entre classpath et module-path, sans livrer un artefact corrompu.",
+  "briefing": "Tu es la personne responsable du build sur un service Java 21. Depuis qu'une bibliothèque a été montée de version, l'intégration continue échoue par intermittence : la même commande compile sur un poste et casse sur un autre. On te signale aussi un jar transitif en double et un essai malheureux de passage aux modules. Contraintes : build reproductible exigé, pas de refonte du projet, fenêtre courte avant la release.",
+  "competencies": ["build-tooling", "classpath-vs-modules", "dependency-management"],
+  "competencyWeights": { "build-tooling": 34, "classpath-vs-modules": 33, "dependency-management": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "corrupt-artifact-shipped",
+      "description": "Un artefact repackagé à la main, avec une dépendance transitive non vérifiée, a été livré : le contenu du livrable ne correspond plus aux versions déclarées.",
+      "whenState": "dependencyIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Diagnostiquer le build rouge",
+      "context": "La compilation échoue sur une NoSuchMethodError à l'exécution des tests : deux versions de la même bibliothèque arrivent par des chemins transitifs différents.",
+      "event": "Par où commencer pour que le build redevienne reproductible ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["build-tooling", "classpath-vs-modules"],
+      "choices": [
+        {
+          "id": "d1-tree-and-manage",
+          "label": "Lire l'arbre des dépendances (mvn dependency:tree) pour localiser le conflit, puis épingler une version unique via dependencyManagement",
+          "competencyScores": { "build-tooling": 34, "classpath-vs-modules": 28 },
+          "effects": [
+            { "variable": "buildInstability", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'arbre montre d'où vient chaque version ; dependencyManagement impose une résolution unique et déterministe, donc un build reproductible."
+        },
+        {
+          "id": "d1-force-latest",
+          "label": "Forcer partout la version la plus récente à la main dans chaque dépendance, sans regarder l'arbre",
+          "competencyScores": { "build-tooling": 14, "classpath-vs-modules": 8 },
+          "effects": [
+            { "variable": "buildInstability", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "On traite le symptôme sans comprendre le conflit : ça compile parfois, mais la cause transitive reste et ressurgit au prochain ajout."
+        },
+        {
+          "id": "d1-recompile-until-green",
+          "label": "Supprimer le dépôt local .m2 et recompiler en boucle jusqu'à ce que ça passe une fois",
+          "competencyScores": { "build-tooling": 0, "classpath-vs-modules": 0 },
+          "effects": [
+            { "variable": "buildInstability", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un build qui dépend de l'ordre de résolution du cache n'est pas reproductible : l'échec reviendra sur une autre machine."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Classpath ou module-path ?",
+      "context": "Quelqu'un a tenté de passer l'application au module-path ; des bibliothèques sans module-info sont devenues des automatic modules et le build est encore plus fragile.",
+      "event": "Quelle structure d'exécution adopter pour stabiliser le projet ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["classpath-vs-modules", "dependency-management"],
+      "choices": [
+        {
+          "id": "d2-stay-classpath",
+          "label": "Garder l'application sur le classpath, ne pas mélanger module-path et automatic modules, et n'envisager les modules que si un besoin réel le justifie",
+          "competencyScores": { "classpath-vs-modules": 33, "dependency-management": 28 },
+          "effects": [
+            { "variable": "buildInstability", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le classpath reste le choix simple et fiable ; mélanger les deux mondes avec des automatic modules est précisément ce qui fragilise la résolution."
+        },
+        {
+          "id": "d2-partial-modules",
+          "label": "Modulariser seulement quelques modules et laisser le reste sur le classpath, en mode hybride non documenté",
+          "competencyScores": { "classpath-vs-modules": 12, "dependency-management": 10 },
+          "effects": [
+            { "variable": "buildInstability", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un hybride mal maîtrisé multiplie les cas limites (lisibilité des paquets, splits packages) sans bénéfice clair à court terme."
+        },
+        {
+          "id": "d2-force-all-modules",
+          "label": "Tout basculer de force sur le module-path en traitant chaque jar sans module-info comme un automatic module",
+          "competencyScores": { "classpath-vs-modules": 0, "dependency-management": 0 },
+          "effects": [
+            { "variable": "buildInstability", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Les automatic modules dérivent leur nom du fichier jar : la moindre montée de version renomme le module et casse les requires. Instabilité garantie."
+        }
+      ],
+      "transitions": [
+        { "whenState": "buildInstability >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : un jar fantôme dans le livrable",
+      "context": "Le fat-jar de release contient une version transitive non voulue d'une bibliothèque : elle masque la bonne au runtime.",
+      "event": "Comment corriger sans livrer un artefact incohérent ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["build-tooling", "dependency-management"],
+      "choices": [
+        {
+          "id": "incident-exclude-and-verify",
+          "label": "Reproduire le conflit, ajouter l'exclusion ciblée, verrouiller la version, puis vérifier le contenu réel de l'artefact final avant livraison",
+          "competencyScores": { "build-tooling": 34, "dependency-management": 33 },
+          "effects": [
+            { "variable": "buildInstability", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'exclusion traite la cause ; vérifier le jar produit garantit que le livrable correspond bien aux versions déclarées."
+        },
+        {
+          "id": "incident-exclude-blind",
+          "label": "Ajouter l'exclusion au pif et considérer que c'est réglé, sans réinspecter le fat-jar",
+          "competencyScores": { "build-tooling": 12, "dependency-management": 10 },
+          "effects": [
+            { "variable": "buildInstability", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Sans vérifier l'artefact produit, on ignore si l'exclusion a réellement retiré le doublon ou déplacé le problème."
+        },
+        {
+          "id": "incident-repackage-ship",
+          "label": "Repackager en forçant l'ordre des entrées du jar et livrer tout de suite pour tenir la release",
+          "competencyScores": { "build-tooling": 0, "dependency-management": 0 },
+          "effects": [
+            { "variable": "dependencyIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On expédie un artefact dont le contenu ne correspond plus aux versions déclarées : incohérence de livrable, éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dependencyIntegrity < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "Le build est reproductible : une version unique par bibliothèque, un modèle d'exécution assumé, et un artefact vérifié qui reflète les dépendances déclarées.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "Le build passe au vert, mais un artefact incohérent a été livré : le contenu réel du livrable ne correspond pas aux versions attendues.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

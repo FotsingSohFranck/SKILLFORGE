@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-text-blocks",
+  "nodeSlug": "text-blocks",
+  "title": "Produire du JSON et du SQL multilignes corrects",
+  "objective": "Écrire des chaînes multilignes propres avec les text blocks en maîtrisant l'indentation incidente et les échappements, sans émettre une charge utile malformée.",
+  "briefing": "Tu refactorises un module qui construit des requêtes SQL et des charges JSON par concaténation illisible. Tu veux passer aux text blocks, mais un premier essai ajoute des espaces d'indentation parasites et un saut de ligne final qui cassent une requête. Contraintes : sortie identique à l'attendu, pas de dépendance ajoutée, lisibilité améliorée.",
+  "competencies": ["text-block-syntax", "indentation-handling", "escaping-rules"],
+  "competencyWeights": { "text-block-syntax": 34, "indentation-handling": 33, "escaping-rules": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "malformed-payload-shipped",
+      "description": "Une charge JSON ou une requête SQL malformée par une indentation ou un échappement incorrect a été envoyée en production et rejetée par le destinataire.",
+      "whenState": "payloadIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Maîtriser l'indentation incidente",
+      "context": "Le text block est indenté dans le code pour rester lisible ; la question est de savoir quelle part de cette indentation finira dans la chaîne.",
+      "event": "Comment obtenir exactement le texte voulu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["text-block-syntax", "indentation-handling"],
+      "choices": [
+        {
+          "id": "d1-align-closing",
+          "label": "Aligner le délimiteur de fermeture sur la marge voulue pour que l'indentation incidente soit retirée, et vérifier la chaîne produite",
+          "competencyScores": { "text-block-syntax": 34, "indentation-handling": 33 },
+          "effects": [
+            { "variable": "formattingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La position du délimiteur de fermeture détermine la marge commune retirée ; l'aligner contrôle précisément l'indentation conservée."
+        },
+        {
+          "id": "d1-trim-runtime",
+          "label": "Laisser l'indentation telle quelle et appeler .strip() ou des remplacements à l'exécution pour nettoyer après coup",
+          "competencyScores": { "text-block-syntax": 12, "indentation-handling": 10 },
+          "effects": [
+            { "variable": "formattingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Nettoyer à l'exécution masque le vrai contrôle offert par la syntaxe et peut retirer des espaces significatifs au mauvais endroit."
+        },
+        {
+          "id": "d1-flush-left",
+          "label": "Coller tout le contenu du text block à la marge gauche du fichier pour ne pas avoir à y penser",
+          "competencyScores": { "text-block-syntax": 0, "indentation-handling": 0 },
+          "effects": [
+            { "variable": "formattingRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Casser l'indentation du code pour contourner la règle rend le fichier illisible et ne garantit toujours pas le bon rendu."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Gérer saut de ligne final et échappements",
+      "context": "La requête générée a un saut de ligne final en trop, et une valeur contient des guillemets qui doivent apparaître tels quels.",
+      "event": "Comment produire une sortie exacte ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["indentation-handling", "escaping-rules"],
+      "choices": [
+        {
+          "id": "d2-backslash-and-quotes",
+          "label": "Supprimer le saut final avec un antislash en fin de ligne, et gérer les guillemets avec les échappements du text block (guillemets simples libres, triples échappés si besoin)",
+          "competencyScores": { "indentation-handling": 31, "escaping-rules": 33 },
+          "effects": [
+            { "variable": "formattingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'antislash en fin de ligne joint la ligne suivante sans saut ; dans un text block, un guillemet simple ne s'échappe pas, ce qui réduit le bruit."
+        },
+        {
+          "id": "d2-concat-fix",
+          "label": "Reconcaténer des bouts de chaîne autour du text block pour retirer le saut final à la main",
+          "competencyScores": { "indentation-handling": 12, "escaping-rules": 10 },
+          "effects": [
+            { "variable": "formattingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Mélanger concaténation et text block réintroduit l'illisibilité qu'on cherchait à supprimer et multiplie les sources d'erreur."
+        },
+        {
+          "id": "d2-escape-everything",
+          "label": "Échapper tous les guillemets et retours à la ligne comme dans une chaîne classique, par réflexe",
+          "competencyScores": { "indentation-handling": 0, "escaping-rules": 0 },
+          "effects": [
+            { "variable": "formattingRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sur-échapper dans un text block injecte des antislashs littéraux non voulus dans la sortie : la charge devient malformée."
+        }
+      ],
+      "transitions": [
+        { "whenState": "formattingRisk >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : une requête rejetée en production",
+      "context": "Un service distant rejette une charge JSON : elle contient une indentation parasite et un échappement incorrect introduits par le text block.",
+      "event": "Comment corriger sans réémettre une charge invalide ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["text-block-syntax", "escaping-rules"],
+      "choices": [
+        {
+          "id": "incident-golden-test",
+          "label": "Comparer la chaîne produite à une sortie de référence par un test, corriger marge et échappements, puis revérifier le rendu exact",
+          "competencyScores": { "text-block-syntax": 34, "escaping-rules": 33 },
+          "effects": [
+            { "variable": "formattingRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un test de référence rend visible le moindre caractère parasite et garantit que la charge corrigée est exactement celle attendue."
+        },
+        {
+          "id": "incident-trim-send",
+          "label": "Ajouter un .trim() avant l'envoi et renvoyer tout de suite pour débloquer",
+          "competencyScores": { "text-block-syntax": 10, "escaping-rules": 8 },
+          "effects": [
+            { "variable": "formattingRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "trim retire les bords mais pas l'indentation interne ni les mauvais échappements : la charge peut rester invalide."
+        },
+        {
+          "id": "incident-resend-raw",
+          "label": "Renvoyer la même charge en espérant que le service distant soit plus tolérant cette fois",
+          "competencyScores": { "text-block-syntax": 0, "escaping-rules": 0 },
+          "effects": [
+            { "variable": "payloadIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Réémettre une charge malformée ne la corrige pas : elle sera rejetée à nouveau, échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "payloadIntegrity < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "Les text blocks produisent exactement le JSON et le SQL attendus, indentation et échappements maîtrisés, et le code est enfin lisible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "Une charge malformée par l'indentation ou l'échappement a été envoyée et rejetée : la sortie ne correspond pas à l'attendu.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

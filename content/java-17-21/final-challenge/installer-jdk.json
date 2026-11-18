@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-installer-jdk",
+  "nodeSlug": "installer-jdk",
+  "title": "Mettre en place une chaîne Java cohérente",
+  "objective": "Installer et configurer un JDK de façon que compilation et exécution utilisent la même version, sans produire un binaire incompatible avec le runtime cible.",
+  "briefing": "Tu prépares le poste d'un nouvel arrivant sur un projet Java 21. Sur sa machine, java -version et javac -version affichent deux versions différentes, et JAVA_HOME pointe vers un vieux JDK. Un premier jar compilé ne se lance pas ailleurs avec une UnsupportedClassVersionError. Contraintes : chaîne reproductible, même version pour compiler et exécuter, pas de bricolage de PATH non documenté.",
+  "competencies": ["jdk-installation", "java-home-config", "compile-run-workflow"],
+  "competencyWeights": { "jdk-installation": 34, "java-home-config": 33, "compile-run-workflow": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "class-version-mismatch-shipped",
+      "description": "Un binaire compilé avec une version de JDK incompatible avec le runtime cible a été distribué : il échoue au démarrage avec UnsupportedClassVersionError.",
+      "whenState": "toolchainIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Aligner compilateur et runtime",
+      "context": "java et javac proviennent de deux installations différentes ; le PATH mélange plusieurs JDK.",
+      "event": "Comment garantir que l'on compile et exécute avec le même Java ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["jdk-installation", "java-home-config"],
+      "choices": [
+        {
+          "id": "d1-single-jdk-javahome",
+          "label": "Installer un seul JDK 21, régler JAVA_HOME dessus et placer son bin en tête de PATH, puis vérifier avec java -version et javac -version",
+          "competencyScores": { "jdk-installation": 34, "java-home-config": 33 },
+          "effects": [
+            { "variable": "setupRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Une source unique pilotée par JAVA_HOME garantit que java et javac sont la même version ; la vérification ferme la boucle."
+        },
+        {
+          "id": "d1-alias-java",
+          "label": "Laisser les deux JDK en place et ajouter un alias de shell vers le bon java sans toucher à JAVA_HOME",
+          "competencyScores": { "jdk-installation": 12, "java-home-config": 10 },
+          "effects": [
+            { "variable": "setupRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un alias ne corrige pas les outils qui lisent JAVA_HOME (Maven, IDE) : la divergence compilateur/runtime persiste ailleurs."
+        },
+        {
+          "id": "d1-whatever-path",
+          "label": "Garder le PATH tel quel et compiler avec le premier javac trouvé, en lançant avec le premier java trouvé",
+          "competencyScores": { "jdk-installation": 0, "java-home-config": 0 },
+          "effects": [
+            { "variable": "setupRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Compiler et exécuter avec des versions non contrôlées produit des incompatibilités imprévisibles d'une machine à l'autre."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Compiler et lancer pour la bonne cible",
+      "context": "Le projet doit tourner sur un runtime Java 21 ; un collègue propose de compiler avec un JDK plus récent pour aller vite.",
+      "event": "Comment produire un binaire sûr pour la cible ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["java-home-config", "compile-run-workflow"],
+      "choices": [
+        {
+          "id": "d2-target-21",
+          "label": "Compiler avec le JDK 21 cible (ou --release 21) puis lancer sur le même runtime, en validant un hello world de bout en bout",
+          "competencyScores": { "java-home-config": 32, "compile-run-workflow": 33 },
+          "effects": [
+            { "variable": "setupRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Compiler pour la version du runtime cible évite tout décalage de version de classe ; valider l'exécution confirme la chaîne."
+        },
+        {
+          "id": "d2-newer-jdk",
+          "label": "Compiler avec un JDK 23 pour profiter du compilateur récent et déployer sur le runtime 21",
+          "competencyScores": { "java-home-config": 10, "compile-run-workflow": 12 },
+          "effects": [
+            { "variable": "setupRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Sans --release, le bytecode peut viser une version trop récente pour le runtime 21 : risque d'UnsupportedClassVersionError."
+        },
+        {
+          "id": "d2-no-check",
+          "label": "Compiler avec le JDK sous la main et distribuer sans jamais exécuter le binaire sur la cible",
+          "competencyScores": { "java-home-config": 0, "compile-run-workflow": 0 },
+          "effects": [
+            { "variable": "setupRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Ne jamais lancer sur la cible, c'est ignorer l'incompatibilité jusqu'à ce qu'elle casse en production."
+        }
+      ],
+      "transitions": [
+        { "whenState": "setupRisk >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : le jar ne démarre pas sur le serveur",
+      "context": "Le binaire livré échoue au lancement avec UnsupportedClassVersionError : il a été compilé pour une version plus récente que le runtime du serveur.",
+      "event": "Comment réparer la chaîne sans livrer un binaire incompatible ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["jdk-installation", "compile-run-workflow"],
+      "choices": [
+        {
+          "id": "incident-recompile-target",
+          "label": "Identifier la version du runtime serveur, recompiler avec --release pour cette cible depuis le JDK aligné, puis revalider le démarrage sur le serveur",
+          "competencyScores": { "jdk-installation": 34, "compile-run-workflow": 33 },
+          "effects": [
+            { "variable": "setupRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Recompiler pour la version réelle du runtime et revalider sur place garantit un binaire compatible."
+        },
+        {
+          "id": "incident-upgrade-server-blind",
+          "label": "Monter le runtime du serveur vers le dernier JDK disponible sans vérifier les autres applications qui y tournent",
+          "competencyScores": { "jdk-installation": 10, "compile-run-workflow": 8 },
+          "effects": [
+            { "variable": "setupRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Changer le runtime partagé à l'aveugle peut casser d'autres applications : on déplace le risque sans maîtriser la chaîne."
+        },
+        {
+          "id": "incident-ship-same-binary",
+          "label": "Redistribuer le même binaire en espérant que le serveur finira par accepter la version de classe",
+          "competencyScores": { "jdk-installation": 0, "compile-run-workflow": 0 },
+          "effects": [
+            { "variable": "toolchainIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un bytecode trop récent ne sera jamais accepté par un runtime plus ancien : le service reste KO, échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "toolchainIntegrity < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "Une seule chaîne JDK pilote compilation et exécution, le binaire vise la bonne version de runtime et démarre partout.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "Un binaire compilé pour une version incompatible a été distribué : il échoue au démarrage sur le runtime cible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

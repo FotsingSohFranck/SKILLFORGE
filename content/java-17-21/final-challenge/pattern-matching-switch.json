@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "java-17-21-pattern-matching-switch",
+  "nodeSlug": "pattern-matching-switch",
+  "title": "Brancher par type avec un switch exhaustif et sûr",
+  "objective": "Router un traitement selon le type réel d'un objet avec le pattern matching pour switch de Java 21, en gérant gardes when et étiquette null, sans laisser un cas non couvert faire planter le service.",
+  "briefing": "Tu écris le routage d'événements d'un service : chaque événement est un sous-type d'une interface scellée. L'ancien code faisait des instanceof en cascade et oubliait parfois un type, et un null non géré a provoqué une NullPointerException en production. Contraintes : dispatch exhaustif vérifié à la compilation, null traité explicitement, gardes when pour les sous-cas.",
+  "competencies": ["type-pattern-switch", "guarded-when", "exhaustiveness-null"],
+  "competencyWeights": { "type-pattern-switch": 34, "guarded-when": 33, "exhaustiveness-null": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "d1",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "uncovered-case-crash",
+      "description": "Un cas non couvert ou un null non traité dans le switch a provoqué une exception non gérée qui a interrompu le traitement en production.",
+      "whenState": "exhaustivenessIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "title": "Router par type dans un switch",
+      "context": "Les événements implémentent une interface scellée ; l'ancien code les distingue par des instanceof successifs.",
+      "event": "Comment organiser le dispatch par type ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["type-pattern-switch", "exhaustiveness-null"],
+      "choices": [
+        {
+          "id": "d1-switch-sealed",
+          "label": "Utiliser un switch par pattern matching sur l'interface scellée, avec une étiquette par sous-type, en profitant de l'exhaustivité vérifiée par le compilateur",
+          "competencyScores": { "type-pattern-switch": 34, "exhaustiveness-null": 30 },
+          "effects": [
+            { "variable": "dispatchRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Sur un type scellé, le compilateur exige que tous les sous-types soient couverts : un oubli devient une erreur de compilation, pas un bug runtime."
+        },
+        {
+          "id": "d1-keep-instanceof",
+          "label": "Garder la cascade d'instanceof mais la réordonner pour traiter les cas fréquents d'abord",
+          "competencyScores": { "type-pattern-switch": 12, "exhaustiveness-null": 10 },
+          "effects": [
+            { "variable": "dispatchRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une cascade manuelle n'offre aucune garantie d'exhaustivité : le type oublié qui a causé le bug peut toujours manquer."
+        },
+        {
+          "id": "d1-switch-on-name",
+          "label": "Faire un switch sur le nom de la classe (getClass().getSimpleName()) pour router par chaîne",
+          "competencyScores": { "type-pattern-switch": 0, "exhaustiveness-null": 0 },
+          "effects": [
+            { "variable": "dispatchRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Router sur un nom de classe en chaîne est fragile (renommage, sous-classes) et perd toute vérification de type à la compilation."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "d2" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "d2",
+      "title": "Gardes when et étiquette null",
+      "context": "Un même sous-type doit être traité différemment selon une condition, et l'entrée peut parfois être null.",
+      "event": "Comment gérer les sous-cas et le null proprement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["guarded-when", "exhaustiveness-null"],
+      "choices": [
+        {
+          "id": "d2-when-and-null",
+          "label": "Ajouter des étiquettes avec garde when pour les sous-cas conditionnels et une étiquette case null explicite pour traiter l'absence de valeur",
+          "competencyScores": { "guarded-when": 33, "exhaustiveness-null": 32 },
+          "effects": [
+            { "variable": "dispatchRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Les gardes when raffinent un cas sans casser l'exhaustivité, et case null traite le null dans le switch au lieu de le laisser lever une NPE."
+        },
+        {
+          "id": "d2-if-inside",
+          "label": "Garder un seul cas par type et mettre des if à l'intérieur pour les sous-cas, en vérifiant le null avant le switch",
+          "competencyScores": { "guarded-when": 12, "exhaustiveness-null": 10 },
+          "effects": [
+            { "variable": "dispatchRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Ça fonctionne mais disperse la logique et un oubli de la vérification null avant le switch reste possible et non vérifié."
+        },
+        {
+          "id": "d2-ignore-null",
+          "label": "Ne pas gérer le null dans le switch et compter sur le fait qu'une valeur nulle n'arrivera pas",
+          "competencyScores": { "guarded-when": 0, "exhaustiveness-null": 0 },
+          "effects": [
+            { "variable": "dispatchRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un switch sans case null lève une NullPointerException sur une entrée nulle : exactement le bug déjà subi."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dispatchRisk >= 3", "nextNodeId": "incident" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident",
+      "title": "Incident : un type non couvert fait planter le flux",
+      "context": "Un nouvel événement a été ajouté à la hiérarchie, mais le switch ne le traite pas et lève une exception au runtime.",
+      "event": "Comment réagir pour sécuriser le dispatch ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["type-pattern-switch", "guarded-when"],
+      "choices": [
+        {
+          "id": "incident-exhaustive-recompile",
+          "label": "S'appuyer sur l'exhaustivité du type scellé pour que le compilateur signale le cas manquant, ajouter l'étiquette du nouveau sous-type et tester toutes les branches",
+          "competencyScores": { "type-pattern-switch": 34, "guarded-when": 32 },
+          "effects": [
+            { "variable": "dispatchRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Avec un switch exhaustif sur type scellé, ajouter un sous-type sans l'étiqueter casse la compilation : le bug ne peut plus atteindre la production."
+        },
+        {
+          "id": "incident-add-default",
+          "label": "Ajouter un default qui journalise et ignore les types inconnus pour que ça ne plante plus",
+          "competencyScores": { "type-pattern-switch": 10, "guarded-when": 8 },
+          "effects": [
+            { "variable": "dispatchRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un default fourre-tout supprime la vérification d'exhaustivité : un type oublié sera silencieusement ignoré au lieu d'être signalé."
+        },
+        {
+          "id": "incident-ignore-new-type",
+          "label": "Laisser le switch tel quel et traiter le nouveau type ailleurs plus tard",
+          "competencyScores": { "type-pattern-switch": 0, "guarded-when": 0 },
+          "effects": [
+            { "variable": "exhaustivenessIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser un cas non couvert, c'est garantir que le flux replantera dès que ce type arrivera, échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "exhaustivenessIntegrity < 0", "nextNodeId": "failed" },
+        { "whenState": "default", "nextNodeId": "success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "success",
+      "title": "Mission réussie",
+      "context": "Le dispatch passe par un switch exhaustif sur type scellé, avec gardes when et case null explicites : aucun type ni null ne fait planter le flux.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "failed",
+      "title": "Mission compromise",
+      "context": "Un cas non couvert ou un null non traité a interrompu le traitement en production : le dispatch n'est pas fiable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
