@@ -12,6 +12,7 @@ import {
 import { listNodeLessons } from '../api/catalogue'
 import { ApiError, type Lesson } from '../api/types'
 import { Button } from '../components/Button'
+import { ChallengeIntro } from '../challenge/intro/ChallengeIntro'
 import styles from './FinalChallengePage.module.css'
 
 const MODE_LABEL: Record<ChallengeMode, string> = {
@@ -19,7 +20,7 @@ const MODE_LABEL: Record<ChallengeMode, string> = {
   CERTIFICATIF: 'Mode certificatif',
 }
 
-type Phase = 'loading' | 'error' | 'briefing' | 'playing' | 'result'
+type Phase = 'loading' | 'error' | 'intro' | 'briefing' | 'playing' | 'result'
 
 const GUIDANCE: Record<GuidanceLevel, { label: string; tone: string }> = {
   FAVORABLE: { label: 'Trajectoire favorable', tone: 'favorable' },
@@ -61,9 +62,10 @@ export function FinalChallengePage() {
           setPhase('playing')
           return
         }
+        // Nouvelle tentative : on joue d'abord la cinématique d'entrée (SF-93) avant le briefing.
         return startChallenge(nodeId).then((a) => {
           setAttempt(a)
-          setPhase('briefing')
+          setPhase('intro')
         })
       })
       .catch((e) => {
@@ -136,6 +138,15 @@ export function FinalChallengePage() {
               Revenir au nœud
             </Button>
           </div>
+        )}
+
+        {phase === 'intro' && attempt && (
+          <ChallengeIntro
+            concept={attempt.introConcept}
+            title={attempt.objective ?? attempt.briefing ?? 'Final Challenge'}
+            mode={attempt.mode}
+            onEnter={() => setPhase('briefing')}
+          />
         )}
 
         {phase === 'briefing' && attempt && (

@@ -71,6 +71,20 @@ class ChallengeImportIntegrationTest {
     }
 
     @Test
+    void import_conserve_le_concept_d_intro() {
+        UUID node = UUID.randomUUID();
+        ScenarioDefinition original = ScenarioFixtures.withIntro("intro-concept", node, "dossier-enquete");
+
+        importScenario.importScenario(original).block();
+
+        ScenarioDefinition read = getScenario.latestPublishedByNode(node).block();
+        assertNotNull(read);
+        assertEquals("dossier-enquete", read.introConcept(),
+                "le concept d'intro doit survivre au round-trip jsonb");
+        assertEquals(original, read, "la définition relue doit être identique (round-trip jsonb)");
+    }
+
+    @Test
     void reimport_cree_une_nouvelle_version_immuable() {
         UUID node = UUID.randomUUID();
         ScenarioDefinition v1 = ScenarioFixtures.valid("versionne", node);

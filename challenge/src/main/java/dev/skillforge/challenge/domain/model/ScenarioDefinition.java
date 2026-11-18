@@ -23,6 +23,9 @@ import java.util.UUID;
  * @param nodes              situations de la mission
  * @param criticalConditions conditions éliminatoires éventuelles
  * @param mode               mode d'évaluation (formatif/certificatif) ; {@code null} ⇒ {@link ChallengeMode#FORMATIF}
+ * @param introConcept       identifiant (slug) de la cinématique d'entrée côté front (SF-93) ;
+ *                           {@code null} ⇒ le front joue une intro générique. Purement présentationnel,
+ *                           sans effet sur la notation ni le déroulé serveur.
  */
 public record ScenarioDefinition(
         String scenarioKey,
@@ -37,7 +40,8 @@ public record ScenarioDefinition(
         String initialNodeId,
         List<ScenarioNode> nodes,
         List<CriticalCondition> criticalConditions,
-        ChallengeMode mode) {
+        ChallengeMode mode,
+        String introConcept) {
 
     /** Mode effectif : valeur par défaut {@link ChallengeMode#FORMATIF} si non précisé. */
     public ChallengeMode effectiveMode() {

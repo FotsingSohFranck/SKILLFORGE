@@ -43,8 +43,21 @@ public final class ScenarioFixtures {
     public static ScenarioDefinition def(String key, UUID node, List<String> comps,
                                          Map<String, Integer> weights, int pass, int renforce,
                                          String initial, List<ScenarioNode> nodes, ChallengeMode mode) {
+        return def(key, node, comps, weights, pass, renforce, initial, nodes, mode, null);
+    }
+
+    public static ScenarioDefinition def(String key, UUID node, List<String> comps,
+                                         Map<String, Integer> weights, int pass, int renforce,
+                                         String initial, List<ScenarioNode> nodes, ChallengeMode mode,
+                                         String introConcept) {
         return new ScenarioDefinition(key, node, "Titre", "Objectif", "Briefing",
-                comps, weights, pass, renforce, initial, nodes, List.of(), mode);
+                comps, weights, pass, renforce, initial, nodes, List.of(), mode, introConcept);
+    }
+
+    /** Scénario valide portant une cinématique d'entrée (SF-93). */
+    public static ScenarioDefinition withIntro(String key, UUID node, String introConcept) {
+        return def(key, node, List.of("a", "b"), Map.of("a", 60, "b", 40), 80, 60, "n1",
+                List.of(choiceNode("n1", "n2"), terminal("n2")), ChallengeMode.FORMATIF, introConcept);
     }
 
     public static ScenarioDefinition valid(String key, UUID node) {

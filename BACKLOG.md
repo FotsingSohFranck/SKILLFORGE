@@ -1736,6 +1736,45 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
     branches avec fin, compétences obligatoires couvertes → validations avant publication) ;
     accessibilité de l'UI immersive ; dépend de l'effort de tests front (SF-42).
 
+- 🚧 **SF-93 — Épic : Cinématiques d'entrée « Concept » du Final Challenge** (SF-93a fait)
+  - **Intention** : avant d'entrer dans l'épreuve, l'apprenant vit une **cinématique immersive**
+    propre au scénario (« boss final du nœud »). Chaque Final Challenge a **son concept** →
+    l'apprenant est toujours ravi d'arriver à la fin. Interaction : la scène se compose, puis
+    l'apprenant **clique pour plonger** (zoom) → bascule vers la phase `playing`.
+  - **100 % front** (aucune règle de notation touchée ; le serveur reste source de vérité).
+    Maquette validée (concept #1 « Dossier d'enquête » : tableau d'enquête, vraies photos
+    libres de droits, fils rouges, clic → zoom → épreuve).
+  - **Critères d'acceptation**
+    - AC-1 : nouvelle phase `intro` dans `FinalChallengePage`, jouée **avant** `briefing`/`playing`.
+    - AC-2 : le scénario déclare un **`introConcept`** (champ optionnel, round-trip jsonb, comme
+      `mode` en SF-92e) ; valeur inconnue ou absente → **repli** sur une intro générique sobre.
+    - AC-3 : un **registre** concept→composant (lazy-load) ; un **shell** commun gère la
+      plomberie : bouton Passer, **Échap**, `prefers-reduced-motion` (pas de zoom, entrée directe),
+      focus/accessibilité, et le callback `onEnter` qui déclenche la transition vers `playing`.
+    - AC-4 : **images embarquées** dans le bundle front (pas de dépendance réseau externe),
+      **licence propre** (Pexels/Picsum), optimisées ; jamais d'image sous licence restrictive
+      (CC-NC-ND) dans le produit.
+    - AC-5 : la cinématique **ne bloque pas** l'accès à l'épreuve (Passer toujours disponible) et
+      n'altère pas le déroulé serveur (démarrage de tentative inchangé).
+    - AC-6 : qualité back = tests `challenge` verts (round-trip jsonb d'`introConcept`) ; qualité
+      front = **typecheck TS + build Vite verts** (pas de runner de tests front avant **SF-42** ;
+      les tests comportementaux du shell — skip, reduced-motion, repli concept inconnu — y sont
+      rattachés).
+  - **Découpage**
+    - ✅ **SF-93a — Socle `intro` + shell + registre** — **TERMINÉ** : champ `introConcept` porté
+      par `ScenarioDefinition` (round-trip jsonb testé) et propagé `AttemptView → AttemptDto →`
+      front ; phase `intro` dans `FinalChallengePage` (après `startChallenge`, avant `briefing` ;
+      reprise & rejeu la sautent) ; `ChallengeIntro` (shell : bouton Entrer→**zoom**+flash→bascule,
+      Passer, Échap, `prefers-reduced-motion`, révélation différée) ; registre concept→composant
+      lazy + **repli `GenericIntro`**. Back : tests `challenge` verts. Front : typecheck + build verts.
+    - **SF-93b — Concept #1 « Dossier d'enquête »** (scénario `backend-caching-resilience`) :
+      portage de la maquette validée en composant React/CSS Modules + assets ; branché sur le zoom.
+    - **SF-93c+ — Un concept par lot** : un nouveau concept thématique par famille de Final
+      Challenge, ajouté au registre au fil des scénarios (hors périmètre tant que 93a/93b non actés).
+  - **Dépendances / notes** : s'appuie sur SF-92c (UI immersive) ; indépendant de SF-92f/g/h (gelés).
+    Décision à acter : où stocker `introConcept` (au `ScenarioDefinition`, non notant) — à confirmer
+    avant 93a.
+
 **Revue de lot 6 (à faire en fin de lot) :** un apprenant termine un nœud, lance une mission
 simulée, prend des décisions qui font évoluer l'état, et obtient un bilan par compétence —
 le tout déterministe, versionné et rejouable.

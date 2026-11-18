@@ -13,6 +13,7 @@ public record AttemptView(
         String briefing,
         String objective,
         ChallengeMode mode,
+        String introConcept,
         NodeView node,
         GuidanceLevel guidance,
         List<DecisionReview> history,
@@ -21,12 +22,14 @@ public record AttemptView(
     public static AttemptView inProgress(UUID attemptId, ScenarioDefinition def, ScenarioNode node,
                                          GuidanceLevel guidance, List<DecisionReview> history) {
         return new AttemptView(attemptId, AttemptStatus.IN_PROGRESS,
-                def.briefing(), def.objective(), def.effectiveMode(), NodeView.of(node), guidance, history, null);
+                def.briefing(), def.objective(), def.effectiveMode(), def.introConcept(),
+                NodeView.of(node), guidance, history, null);
     }
 
     public static AttemptView completed(UUID attemptId, ScenarioDefinition def, ChallengeResult result,
                                         List<DecisionReview> history) {
         return new AttemptView(attemptId, AttemptStatus.COMPLETED,
-                def.briefing(), def.objective(), def.effectiveMode(), null, null, history, result);
+                def.briefing(), def.objective(), def.effectiveMode(), def.introConcept(),
+                null, null, history, result);
     }
 }

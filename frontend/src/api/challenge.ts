@@ -64,6 +64,8 @@ export interface Attempt {
   briefing: string | null
   objective: string | null
   mode: ChallengeMode
+  /** Slug de la cinématique d'entrée (SF-93) ; null ⇒ intro générique. */
+  introConcept: string | null
   rules: string[]
   lessonsAllowed: boolean
   replayAllowed: boolean
