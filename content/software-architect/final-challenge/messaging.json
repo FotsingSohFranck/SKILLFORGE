@@ -1,0 +1,166 @@
+{
+  "scenarioKey": "software-architect-messaging",
+  "nodeSlug": "messaging",
+  "title": "Découpler par la messagerie sans perdre de messages",
+  "objective": "Introduire une messagerie asynchrone pour découpler les services dans le temps, en choisissant les bonnes garanties de livraison et en rendant les traitements idempotents.",
+  "briefing": "Un pic de commandes sature ton service de facturation appelé en synchrone par le service de commande : quand la facturation ralentit, les commandes échouent en chaîne. On te demande d'introduire une file de messages pour découpler les deux. Tu dois choisir le modèle de messagerie et les garanties de livraison adaptés, sans provoquer de doublons de facturation ni de pertes silencieuses.",
+  "competencies": ["messaging-patterns", "delivery-guarantees", "temporal-decoupling"],
+  "competencyWeights": { "messaging-patterns": 40, "delivery-guarantees": 35, "temporal-decoupling": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "introduce-messaging",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "messages-lost",
+      "description": "Des messages de facturation ont été perdus sans trace ni rejeu : des commandes payées ne sont jamais facturées, la cohérence métier est rompue.",
+      "whenState": "consistency < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "introduce-messaging",
+      "title": "Découpler les services",
+      "context": "La commande appelle la facturation en synchrone ; la lenteur de l'une fait échouer l'autre sous charge.",
+      "event": "Comment introduis-tu la messagerie ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["messaging-patterns", "temporal-decoupling"],
+      "choices": [
+        {
+          "id": "queue-with-buffer",
+          "label": "Publier un événement de commande dans une file durable que la facturation consomme à son rythme, absorbant les pics par le tampon",
+          "competencyScores": { "messaging-patterns": 38, "temporal-decoupling": 23 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le découplage temporel par une file durable isole la commande des lenteurs de la facturation : le pic est lissé, plus de cascade."
+        },
+        {
+          "id": "async-fire-forget",
+          "label": "Appeler la facturation en asynchrone par un simple fil d'exécution, sans file ni persistance",
+          "competencyScores": { "messaging-patterns": 16, "temporal-decoupling": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un asynchrone sans file ni persistance perd les messages au redémarrage ou sous charge : le découplage est illusoire."
+        },
+        {
+          "id": "keep-sync",
+          "label": "Garder l'appel synchrone et augmenter les délais d'attente pour tenir le pic",
+          "competencyScores": { "messaging-patterns": 0, "temporal-decoupling": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Rester synchrone ne découple rien : allonger les délais empile les requêtes et aggrave l'effondrement en cascade."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "set-delivery-guarantees" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "set-delivery-guarantees",
+      "title": "Choisir les garanties de livraison",
+      "context": "La facturation touche à l'argent : un message traité deux fois facturerait deux fois, un message perdu ne facturerait jamais.",
+      "event": "Quelles garanties mets-tu en place ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["delivery-guarantees", "messaging-patterns"],
+      "choices": [
+        {
+          "id": "at-least-once-idempotent",
+          "label": "Livraison au moins une fois avec accusé de réception et consommateur idempotent (clé d'idempotence) pour neutraliser les doublons",
+          "competencyScores": { "delivery-guarantees": 33, "messaging-patterns": 38 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Au moins une fois plus idempotence garantit qu'aucun message n'est perdu et qu'un rejeu ne double pas la facture : combinaison robuste."
+        },
+        {
+          "id": "at-most-once",
+          "label": "Livraison au plus une fois, sans rejeu, pour être sûr de ne jamais facturer deux fois",
+          "competencyScores": { "delivery-guarantees": 14, "messaging-patterns": 16 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Au plus une fois évite les doublons mais accepte des pertes : certaines commandes ne seraient jamais facturées, ce qui est inacceptable ici."
+        },
+        {
+          "id": "no-ack-no-dedup",
+          "label": "Consommer sans accusé de réception ni déduplication, en supposant que tout se passera bien",
+          "competencyScores": { "delivery-guarantees": 0, "messaging-patterns": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 },
+            { "variable": "consistency", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Sans accusé ni déduplication, un plantage perd le message en cours : des commandes payées ne sont jamais facturées."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "lost-message-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "lost-message-incident",
+      "title": "Incident : des factures manquantes",
+      "context": "Après un redémarrage du consommateur, des messages ont disparu : des commandes payées n'ont jamais été facturées et le manque à gagner remonte.",
+      "event": "Comment rétablis-tu la cohérence ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["temporal-decoupling", "delivery-guarantees"],
+      "choices": [
+        {
+          "id": "ack-dlq-replay",
+          "label": "Activer accusés de réception, file de rejeu pour les échecs (dead-letter) et réconcilier les commandes non facturées à partir du journal",
+          "competencyScores": { "temporal-decoupling": 23, "delivery-guarantees": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Accusés, file de rejeu et réconciliation rendent la perte impossible et rattrapent l'existant : la cohérence métier est rétablie durablement."
+        },
+        {
+          "id": "manual-recheck",
+          "label": "Faire vérifier et re-saisir manuellement les factures manquantes à chaque incident",
+          "competencyScores": { "temporal-decoupling": 14, "delivery-guarantees": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La reprise manuelle ne tient pas l'échelle et laisse la cause intacte : les pertes se reproduiront au prochain incident."
+        },
+        {
+          "id": "accept-losses",
+          "label": "Considérer les pertes de messages comme marginales et ne pas garantir la livraison",
+          "competencyScores": { "temporal-decoupling": 0, "delivery-guarantees": 0 },
+          "effects": [
+            { "variable": "consistency", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Accepter des pertes sur de la facturation laisse des commandes payées non facturées : la cohérence métier reste rompue."
+        }
+      ],
+      "transitions": [
+        { "whenState": "consistency < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La file durable découple les services et les garanties au moins une fois plus idempotence assurent qu'aucune facture n'est perdue ni dupliquée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des messages de facturation ont été perdus sans rejeu : des commandes payées ne sont jamais facturées, la cohérence métier est rompue.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

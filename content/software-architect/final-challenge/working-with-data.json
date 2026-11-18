@@ -1,0 +1,166 @@
+{
+  "scenarioKey": "software-architect-data",
+  "nodeSlug": "working-with-data",
+  "title": "Choisir le bon stockage pour la bonne charge",
+  "objective": "Sélectionner le modèle de stockage (SQL, NoSQL) adapté aux besoins transactionnels, modéliser correctement les données, et séparer la charge analytique de la charge opérationnelle.",
+  "briefing": "Ton application de gestion de commandes mélange sur une seule base les écritures transactionnelles et de lourdes requêtes analytiques, et les rapports font désormais ramer les commandes des clients. Une équipe propose de tout basculer en NoSQL « parce que ça scale ». Tu dois choisir un stockage adapté aux besoins réels, bien modéliser, et isoler l'analytique de l'opérationnel.",
+  "competencies": ["data-store-selection", "data-modeling", "analytics-pipeline"],
+  "competencyWeights": { "data-store-selection": 40, "data-modeling": 35, "analytics-pipeline": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-store",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "data-corrupted",
+      "description": "Un stockage sans garanties transactionnelles a été imposé sur des opérations critiques : des commandes sont incohérentes ou perdues, l'intégrité des données est rompue.",
+      "whenState": "durability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-store",
+      "title": "Choisir le modèle de stockage",
+      "context": "Les commandes exigent des transactions fiables et des relations ; l'argument NoSQL repose uniquement sur la scalabilité.",
+      "event": "Sur quel critère choisis-tu le stockage ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["data-store-selection", "data-modeling"],
+      "choices": [
+        {
+          "id": "match-to-access",
+          "label": "Garder un relationnel transactionnel pour les commandes (relations, ACID) et n'envisager un autre modèle que pour un besoin d'accès réellement différent",
+          "competencyScores": { "data-store-selection": 38, "data-modeling": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le stockage se choisit par schéma d'accès et garanties requises : les commandes transactionnelles et relationnelles appellent un relationnel."
+        },
+        {
+          "id": "nosql-for-scale",
+          "label": "Basculer toutes les commandes en magasin clé-valeur pour la scalabilité, quitte à gérer la cohérence côté applicatif",
+          "competencyScores": { "data-store-selection": 16, "data-modeling": 14 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Choisir par promesse de scalabilité sans besoin réel force à réimplémenter les transactions à la main : complexité et risque accrus."
+        },
+        {
+          "id": "one-store-fits-all",
+          "label": "Garder une base unique pour tout, opérationnel comme analytique, sans distinction",
+          "competencyScores": { "data-store-selection": 0, "data-modeling": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Mélanger charges opérationnelle et analytique sur un seul magasin reproduit exactement le problème de contention constaté."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "separate-analytics" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "separate-analytics",
+      "title": "Isoler l'analytique",
+      "context": "Les rapports lourds concurrencent les écritures de commandes sur la même base et dégradent l'expérience client.",
+      "event": "Comment sépares-tu analytique et opérationnel ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["analytics-pipeline", "data-store-selection"],
+      "choices": [
+        {
+          "id": "etl-to-warehouse",
+          "label": "Alimenter un entrepôt analytique séparé par un flux ETL/réplication, et y diriger les rapports pour soulager la base opérationnelle",
+          "competencyScores": { "analytics-pipeline": 23, "data-store-selection": 38 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Séparer l'analytique dans un entrepôt dédié isole les charges : les requêtes lourdes ne pénalisent plus les commandes."
+        },
+        {
+          "id": "read-replica-only",
+          "label": "Ajouter une réplique de lecture mais y laisser aussi tourner les transformations analytiques les plus lourdes",
+          "competencyScores": { "analytics-pipeline": 10, "data-store-selection": 16 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une réplique aide les lectures simples mais les transformations lourdes la saturent : l'isolation des charges reste partielle."
+        },
+        {
+          "id": "run-reports-on-prod",
+          "label": "Continuer à exécuter les rapports directement sur la base de production aux heures creuses",
+          "competencyScores": { "analytics-pipeline": 0, "data-store-selection": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 },
+            { "variable": "durability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Faire tourner l'analytique sur la base transactionnelle maintient la contention et met en péril les écritures de commandes."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "integrity-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "integrity-incident",
+      "title": "Incident : des commandes incohérentes",
+      "context": "La contention et l'absence de garanties transactionnelles ont produit des commandes partiellement écrites et des totaux faux en base.",
+      "event": "Comment rétablis-tu l'intégrité des données ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["data-modeling", "analytics-pipeline"],
+      "choices": [
+        {
+          "id": "transactional-core-etl",
+          "label": "Ramener les écritures de commandes sur un cœur transactionnel avec contraintes d'intégrité, et déplacer définitivement les rapports vers l'entrepôt",
+          "competencyScores": { "data-modeling": 33, "analytics-pipeline": 23 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un cœur transactionnel contraint plus un entrepôt séparé garantit des commandes cohérentes et des rapports sans impact : causes traitées."
+        },
+        {
+          "id": "nightly-cleanup",
+          "label": "Lancer un script de nettoyage nocturne pour corriger les commandes incohérentes",
+          "competencyScores": { "data-modeling": 14, "analytics-pipeline": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Nettoyer après coup masque l'absence de garanties : les incohérences réapparaissent entre deux passages."
+        },
+        {
+          "id": "accept-dirty-data",
+          "label": "Tolérer des données partiellement incohérentes, les rapports lisseront les écarts",
+          "competencyScores": { "data-modeling": 0, "analytics-pipeline": 0 },
+          "effects": [
+            { "variable": "durability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Accepter des commandes incohérentes rompt l'intégrité des données : les décisions et facturations reposent sur du faux."
+        }
+      ],
+      "transitions": [
+        { "whenState": "durability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les commandes vivent sur un relationnel transactionnel bien modélisé et l'analytique tourne sur un entrepôt séparé : plus de contention, données intègres.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un stockage sans garanties transactionnelles a laissé des commandes incohérentes ou perdues : l'intégrité des données est rompue.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

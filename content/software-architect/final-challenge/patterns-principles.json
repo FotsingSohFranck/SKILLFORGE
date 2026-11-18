@@ -1,0 +1,166 @@
+{
+  "scenarioKey": "software-architect-patterns",
+  "nodeSlug": "patterns-principles",
+  "title": "Appliquer les bons principes de conception",
+  "objective": "Mobiliser les principes de conception (SOLID, DDD, cohérence ACID/CAP) à bon escient pour structurer un domaine complexe, sans les appliquer mécaniquement ni au mauvais endroit.",
+  "briefing": "Tu es architecte sur un module de gestion des commandes devenu un plat de spaghettis : règles métier éparpillées, dépendances croisées, invariants violés sous charge. On te demande de l'assainir. Les principes de conception sont tes outils, mais mal appliqués ils aggravent les choses. Ton rôle : choisir le bon principe pour le bon problème.",
+  "competencies": ["design-principles", "domain-modeling", "consistency-tradeoffs"],
+  "competencyWeights": { "design-principles": 40, "domain-modeling": 30, "consistency-tradeoffs": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "structure-domain",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "invariant-violated",
+      "description": "Un invariant métier fondamental (une commande ne peut être expédiée que si elle est payée) a été violé en production sans garde-fou : des commandes incohérentes sont parties, de façon irréversible.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "structure-domain",
+      "title": "Structurer le domaine",
+      "context": "Les règles métier des commandes sont dispersées entre contrôleurs, services et requêtes SQL. Les responsabilités se chevauchent et rien ne garantit les invariants.",
+      "event": "Comment réorganises-tu le module ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["design-principles", "domain-modeling"],
+      "choices": [
+        {
+          "id": "ddd-aggregates-solid",
+          "label": "Modéliser le domaine en agrégats qui portent leurs invariants, avec des responsabilités claires et des dépendances pointant vers le domaine",
+          "competencyScores": { "design-principles": 38, "domain-modeling": 28 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Des agrégats qui encapsulent leurs invariants et des dépendances orientées vers le domaine concentrent les règles au bon endroit : la cohérence devient structurelle."
+        },
+        {
+          "id": "add-service-layer",
+          "label": "Ajouter une couche de services qui orchestre les règles, en laissant les données accessibles un peu partout",
+          "competencyScores": { "design-principles": 16, "domain-modeling": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une couche de services par-dessus un modèle anémique laisse les invariants hors des entités : les règles restent contournables et la dispersion persiste."
+        },
+        {
+          "id": "patterns-everywhere",
+          "label": "Appliquer un maximum de patrons de conception partout pour faire propre",
+          "competencyScores": { "design-principles": 0, "domain-modeling": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Empiler des patrons sans problème précis à résoudre ajoute de la complexité accidentelle : les principes mal appliqués aggravent le plat de spaghettis."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-consistency" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-consistency",
+      "title": "Arbitrer la cohérence",
+      "context": "Le paiement, le stock et l'expédition sont gérés par des composants distincts. Maintenir l'invariant « expédier seulement si payé » impose un choix de cohérence.",
+      "event": "Quel modèle de cohérence retiens-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["consistency-tradeoffs", "design-principles"],
+      "choices": [
+        {
+          "id": "strong-where-needed",
+          "label": "Exiger une cohérence forte sur l'invariant critique au sein de l'agrégat commande, et accepter une cohérence à terme entre composants via des événements",
+          "competencyScores": { "consistency-tradeoffs": 28, "design-principles": 36 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Appliquer le bon niveau de cohérence au bon endroit (forte sur l'invariant, à terme entre composants) respecte les compromis ACID/CAP sans tout verrouiller."
+        },
+        {
+          "id": "eventual-everywhere",
+          "label": "Mettre toute la cohérence à terme, y compris sur l'invariant de paiement, pour maximiser le découplage",
+          "competencyScores": { "consistency-tradeoffs": 12, "design-principles": 14 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une cohérence à terme sur un invariant critique ouvre une fenêtre où une commande non payée peut être expédiée : le découplage se paie en intégrité."
+        },
+        {
+          "id": "ignore-consistency",
+          "label": "Laisser chaque composant écrire librement et réconcilier les écarts plus tard par un traitement de nuit",
+          "competencyScores": { "consistency-tradeoffs": 0, "design-principles": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 },
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Sans aucune garantie de cohérence sur l'invariant, des commandes incohérentes partent et la réconciliation nocturne arrive après l'expédition : trop tard."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "integrity-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "integrity-incident",
+      "title": "Incident : une commande non payée est expédiée",
+      "context": "Sous charge, une commande a été expédiée alors que le paiement avait échoué : l'invariant a été violé pendant une fenêtre de cohérence mal maîtrisée.",
+      "event": "Comment rétablis-tu l'invariant ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["domain-modeling", "consistency-tradeoffs"],
+      "choices": [
+        {
+          "id": "enforce-in-aggregate",
+          "label": "Déplacer la vérification de l'invariant à l'intérieur de l'agrégat commande, rendre l'expédition conditionnée à un état payé confirmé, et ajouter un test qui garantit la règle",
+          "competencyScores": { "domain-modeling": 28, "consistency-tradeoffs": 26 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Faire porter l'invariant par l'agrégat et le verrouiller par un test le rend inviolable structurellement : l'intégrité ne dépend plus d'un enchaînement fragile."
+        },
+        {
+          "id": "add-check-in-ui",
+          "label": "Ajouter un contrôle dans l'interface d'expédition pour empêcher le cas à l'écran",
+          "competencyScores": { "domain-modeling": 12, "consistency-tradeoffs": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un contrôle dans l'interface ne protège pas les autres chemins (API, lots, intégrations) : l'invariant reste violable hors de l'écran."
+        },
+        {
+          "id": "accept-rare-case",
+          "label": "Considérer l'expédition non payée comme un cas rare traité au cas par cas par le support",
+          "competencyScores": { "domain-modeling": 0, "consistency-tradeoffs": 0 },
+          "effects": [
+            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Accepter de violer un invariant fondamental, c'est renoncer à l'intégrité du domaine : les commandes incohérentes continueront de partir en production."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le domaine est structuré en agrégats qui portent leurs invariants, la cohérence est forte là où il faut, et l'invariant critique est garanti structurellement.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un invariant métier fondamental a été violé en production sans garde-fou : des commandes incohérentes ont été expédiées.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

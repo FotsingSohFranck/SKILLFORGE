@@ -14,7 +14,7 @@
 | java-17-21 | 26 | 🔄 | vague 2 |
 | rust | 20 | ✅ | 20 défis, ingéré + commité |
 | software-design | 22 | ✅ | 22 défis, ingéré + commité |
-| software-architect | 23 | 🔄 | vague 2 |
+| software-architect | 23 | ✅ | 23 défis, ingéré + commité |
 | api-security | 18 | ✅ | 18 défis, ingéré + commité |
 | backend-performance | 18 | ✅ | 18 défis, ingéré + commité |
 | aws | 18 | ✅ | 18 défis, ingéré + commité |

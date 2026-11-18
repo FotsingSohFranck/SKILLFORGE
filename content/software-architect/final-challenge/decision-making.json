@@ -1,0 +1,166 @@
+{
+  "scenarioKey": "software-architect-judgment",
+  "nodeSlug": "decision-making",
+  "title": "Décider sous incertitude et simplifier",
+  "objective": "Arbitrer vite et bien sous incertitude en privilégiant la simplicité, et valider ses hypothèses les mains dans le code plutôt qu'en théorie, sans paralyser la livraison.",
+  "briefing": "Tu es architecte sur un produit qui doit absorber une charge saisonnière dans deux mois. L'équipe se divise entre une solution simple et éprouvée et une refonte distribuée séduisante mais incertaine. Le temps presse et aucune des deux options n'est sûre à 100%. Ton rôle : trancher sous incertitude, simplifier, et vérifier par la pratique.",
+  "competencies": ["decision-under-uncertainty", "simplification", "hands-on-validation"],
+  "competencyWeights": { "decision-under-uncertainty": 40, "simplification": 30, "hands-on-validation": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "decide-direction",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "unvalidated-bet-fails",
+      "description": "Un pari complexe non validé a été poussé jusqu'en production et s'est effondré sous la charge saisonnière : le service est tombé au pire moment, sans repli.",
+      "whenState": "delivery < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "decide-direction",
+      "title": "Choisir la direction",
+      "context": "Deux options : renforcer la solution monolithique actuelle, simple et connue, ou lancer une refonte distribuée prometteuse mais jamais éprouvée dans ce contexte.",
+      "event": "Comment tranches-tu sous incertitude et contrainte de temps ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["decision-under-uncertainty", "simplification"],
+      "choices": [
+        {
+          "id": "simple-reversible-first",
+          "label": "Partir de la solution simple et éprouvée pour tenir l'échéance, en gardant la refonte comme option future si le besoin se confirme",
+          "competencyScores": { "decision-under-uncertainty": 38, "simplification": 28 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Sous incertitude et contrainte de temps, l'option simple et réversible maximise les chances de tenir l'échéance ; la complexité reste une option ouverte, pas un pari forcé."
+        },
+        {
+          "id": "analysis-paralysis",
+          "label": "Lancer une étude comparative approfondie de plusieurs semaines avant de décider quoi que ce soit",
+          "competencyScores": { "decision-under-uncertainty": 16, "simplification": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Analyser sans fin face à une échéance proche est une décision par défaut : on consomme le temps disponible sans rien livrer. Décider imparfaitement vaut mieux que ne pas décider."
+        },
+        {
+          "id": "big-rewrite-bet",
+          "label": "Lancer immédiatement la refonte distribuée complète, la charge saisonnière justifiant l'ambition",
+          "competencyScores": { "decision-under-uncertainty": 0, "simplification": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Parier sur une refonte complexe non éprouvée à deux mois d'un pic ignore l'incertitude et la simplicité : le risque de ne rien livrer à temps est maximal."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "validate-hands-on" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "validate-hands-on",
+      "title": "Valider par la pratique",
+      "context": "La direction est prise, mais une hypothèse clé reste incertaine : la solution simple tiendra-t-elle vraiment la charge attendue ?",
+      "event": "Comment lèves-tu l'incertitude avant de t'engager ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["hands-on-validation", "decision-under-uncertainty"],
+      "choices": [
+        {
+          "id": "prototype-and-loadtest",
+          "label": "Monter un prototype, le soumettre à un test de charge représentatif, et ajuster la décision selon les mesures réelles",
+          "competencyScores": { "hands-on-validation": 28, "decision-under-uncertainty": 36 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Valider l'hypothèse par un prototype et des mesures réelles remplace le débat théorique par des faits : l'architecte garde les mains dans le code et décide sur du concret."
+        },
+        {
+          "id": "trust-the-docs",
+          "label": "S'en remettre aux chiffres de performance annoncés dans la documentation des composants",
+          "competencyScores": { "hands-on-validation": 12, "decision-under-uncertainty": 14 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Les chiffres de brochure ne reflètent pas ta charge ni ton contexte : sans validation pratique, l'hypothèse critique reste non vérifiée."
+        },
+        {
+          "id": "assume-it-holds",
+          "label": "Supposer que la solution tiendra, puisqu'elle a toujours suffi jusqu'ici",
+          "competencyScores": { "hands-on-validation": 0, "decision-under-uncertainty": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 },
+            { "variable": "delivery", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Extrapoler du passé à un pic saisonnier inédit sans mesure, c'est bâtir sur une hypothèse non testée qui lâchera précisément quand la charge montera."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "load-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "load-incident",
+      "title": "Incident : la charge monte plus vite que prévu",
+      "context": "La saison démarre fort et le service approche de ses limites avant la date anticipée ; des signes de saturation apparaissent.",
+      "event": "Comment réagis-tu à chaud ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["simplification", "hands-on-validation"],
+      "choices": [
+        {
+          "id": "measure-and-target",
+          "label": "Mesurer le goulot réel, appliquer le correctif le plus simple qui le lève (cache, index, mise à l'échelle ciblée) et revérifier sous charge",
+          "competencyScores": { "simplification": 28, "hands-on-validation": 26 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Mesurer avant d'agir et viser le vrai goulot avec le correctif le plus simple résout l'incident sans ajouter de complexité, puis la validation confirme le gain."
+        },
+        {
+          "id": "scale-everything",
+          "label": "Augmenter massivement toutes les ressources sans identifier le goulot précis",
+          "competencyScores": { "simplification": 12, "hands-on-validation": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Scaler à l'aveugle coûte cher et peut déplacer le goulot ailleurs : sans mesure, on ne sait pas si le problème est réellement traité."
+        },
+        {
+          "id": "panic-rewrite",
+          "label": "Basculer en urgence sur la refonte distribuée non terminée pour sauver la situation",
+          "competencyScores": { "simplification": 0, "hands-on-validation": 0 },
+          "effects": [
+            { "variable": "delivery", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Déployer en catastrophe un système complexe non validé au pire moment ajoute un risque majeur à un service déjà sous tension : c'est le scénario de l'effondrement."
+        }
+      ],
+      "transitions": [
+        { "whenState": "delivery < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La décision simple et réversible a été validée par la pratique et ajustée sur mesures : le service a absorbé le pic sans drame.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un pari complexe non validé a été poussé en production et s'est effondré sous la charge saisonnière : le service est tombé au pire moment, sans repli.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

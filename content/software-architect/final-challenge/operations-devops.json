@@ -1,0 +1,166 @@
+{
+  "scenarioKey": "software-architect-operations",
+  "nodeSlug": "operations-devops",
+  "title": "Rendre les déploiements sûrs et reproductibles",
+  "objective": "Mettre en place une infrastructure déclarée en code et une stratégie de release progressive, pour déployer souvent sans provoquer d'indisponibilité ni de dérive d'environnement.",
+  "briefing": "Les mises en production se font à la main le vendredi soir, un environnement sur deux diffère subtilement des autres, et chaque déploiement est une source d'angoisse. On te confie la stratégie de déploiement d'un service critique. Tu dois rendre l'infrastructure reproductible et les releases progressives, pour livrer fréquemment sans couper le service.",
+  "competencies": ["deployment-automation", "infrastructure-as-code", "release-strategy"],
+  "competencyWeights": { "deployment-automation": 40, "infrastructure-as-code": 35, "release-strategy": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "codify-infra",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "prod-outage",
+      "description": "Un déploiement manuel et global a cassé la production sans possibilité de retour arrière : le service critique est indisponible sans échappatoire.",
+      "whenState": "stability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "codify-infra",
+      "title": "Fiabiliser les environnements",
+      "context": "Les environnements ont divergé à force de modifications manuelles : ce qui marche en pré-production casse en production.",
+      "event": "Comment rends-tu les environnements reproductibles ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["infrastructure-as-code", "deployment-automation"],
+      "choices": [
+        {
+          "id": "iac-and-pipeline",
+          "label": "Décrire l'infrastructure en code versionné et construire des artefacts immuables promus d'un environnement à l'autre par un pipeline",
+          "competencyScores": { "infrastructure-as-code": 33, "deployment-automation": 38 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'infrastructure en code et les artefacts immuables suppriment la dérive : chaque environnement est reconstructible à l'identique."
+        },
+        {
+          "id": "document-steps",
+          "label": "Rédiger une procédure manuelle détaillée que chacun suivra à la main pour aligner les environnements",
+          "competencyScores": { "infrastructure-as-code": 14, "deployment-automation": 16 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une procédure manuelle se désynchronise vite et dépend des personnes : la dérive entre environnements persiste."
+        },
+        {
+          "id": "snowflake-servers",
+          "label": "Continuer à ajuster chaque serveur à la main selon les besoins du moment",
+          "competencyScores": { "infrastructure-as-code": 0, "deployment-automation": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Des serveurs uniques bricolés à la main sont irreproductibles : on ne peut ni les recréer ni garantir qu'ils sont identiques."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choose-release" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choose-release",
+      "title": "Choisir la stratégie de release",
+      "context": "Le service est critique : une mauvaise version en production doit pouvoir être retirée immédiatement.",
+      "event": "Comment déploies-tu les nouvelles versions ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["release-strategy", "deployment-automation"],
+      "choices": [
+        {
+          "id": "progressive-rollout",
+          "label": "Déployer progressivement (canari ou bleu-vert) avec surveillance et retour arrière automatique en cas de régression",
+          "competencyScores": { "release-strategy": 23, "deployment-automation": 38 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Une release progressive avec retour arrière limite le rayon d'impact : une version fautive est retirée avant de toucher tout le monde."
+        },
+        {
+          "id": "offhours-bigbang",
+          "label": "Continuer les déploiements globaux de nuit, en espérant moins d'utilisateurs impactés",
+          "competencyScores": { "release-strategy": 10, "deployment-automation": 16 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un déploiement global, même de nuit, expose tout le trafic d'un coup sans filet : le risque d'incident majeur reste élevé."
+        },
+        {
+          "id": "manual-prod-push",
+          "label": "Pousser la version directement en production à la main, sans surveillance ni plan de retour arrière",
+          "competencyScores": { "release-strategy": 0, "deployment-automation": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 },
+            { "variable": "stability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un déploiement manuel sans retour arrière sur un service critique laisse sans échappatoire si la version casse : danger maximal."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "deploy-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "deploy-incident",
+      "title": "Incident : la production tombe après un déploiement",
+      "context": "Une version défaillante a été poussée globalement à la main. Le service critique est hors ligne et il n'existe aucun chemin de retour arrière prêt.",
+      "event": "Comment rétablis-tu le service et préviens-tu la récidive ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["infrastructure-as-code", "release-strategy"],
+      "choices": [
+        {
+          "id": "rollback-and-automate",
+          "label": "Redéployer le dernier artefact sain depuis le code d'infrastructure, puis instaurer pipeline, surveillance et retour arrière automatique",
+          "competencyScores": { "infrastructure-as-code": 33, "release-strategy": 23 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Revenir à un artefact connu et automatiser la release rétablit vite et supprime la cause : les déploiements redeviennent sûrs."
+        },
+        {
+          "id": "hotfix-in-prod",
+          "label": "Corriger directement en production à la main sous la pression, sans passer par le pipeline",
+          "competencyScores": { "infrastructure-as-code": 14, "release-strategy": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un correctif manuel en urgence recrée de la dérive et peut aggraver la panne : on reproduit la pratique à l'origine de l'incident."
+        },
+        {
+          "id": "keep-manual-process",
+          "label": "Rétablir tant bien que mal et conserver le processus manuel de déploiement global",
+          "competencyScores": { "infrastructure-as-code": 0, "release-strategy": 0 },
+          "effects": [
+            { "variable": "stability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Garder un déploiement manuel sans filet garantit la récidive : la prochaine panne sera tout aussi ingérable."
+        }
+      ],
+      "transitions": [
+        { "whenState": "stability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'infrastructure est déclarée en code et les releases progressives avec retour arrière permettent de déployer souvent sans couper le service critique.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un déploiement manuel et global sans retour arrière a mis la production à terre sans échappatoire : le service critique est resté indisponible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

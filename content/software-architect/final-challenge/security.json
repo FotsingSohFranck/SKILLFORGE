@@ -1,0 +1,166 @@
+{
+  "scenarioKey": "software-architect-security",
+  "nodeSlug": "security",
+  "title": "Protéger les identités et les secrets",
+  "objective": "Concevoir une stratégie d'authentification robuste, stocker les mots de passe et les secrets selon l'état de l'art, et traiter les vulnérabilités avant qu'elles ne deviennent une fuite.",
+  "briefing": "Tu reprends un service qui stocke les mots de passe en clair, garde ses clés d'API dans le dépôt de code et roule sa propre authentification maison. Un audit de sécurité est prévu dans un mois. Tu dois mettre l'authentification et la gestion des secrets au niveau de l'état de l'art avant qu'une faille ne se transforme en fuite de données.",
+  "competencies": ["authentication-strategy", "secrets-management", "threat-mitigation"],
+  "competencyWeights": { "authentication-strategy": 40, "secrets-management": 35, "threat-mitigation": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "fix-authentication",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "credentials-leaked",
+      "description": "Des identifiants et secrets en clair ont fuité par le dépôt ou la base : les comptes utilisateurs sont compromis, la confidentialité est irrémédiablement rompue.",
+      "whenState": "confidentiality < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fix-authentication",
+      "title": "Assainir l'authentification",
+      "context": "L'authentification maison stocke les mots de passe en clair et ne résiste pas aux attaques courantes.",
+      "event": "Comment traites-tu l'authentification ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["authentication-strategy", "threat-mitigation"],
+      "choices": [
+        {
+          "id": "standard-auth-hashing",
+          "label": "Hacher les mots de passe avec un algorithme lent et salé (bcrypt/argon2) et s'appuyer sur un protocole d'authentification éprouvé plutôt que du code maison",
+          "competencyScores": { "authentication-strategy": 38, "threat-mitigation": 23 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un hachage lent et salé et un protocole éprouvé suivent l'état de l'art : on ne réinvente pas la sécurité, on s'appuie sur ce qui est audité."
+        },
+        {
+          "id": "fast-hash",
+          "label": "Hacher les mots de passe avec un condensat rapide non salé pour la performance",
+          "competencyScores": { "authentication-strategy": 16, "threat-mitigation": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un condensat rapide non salé se casse en masse par tables précalculées : ce n'est pas une protection sérieuse des mots de passe."
+        },
+        {
+          "id": "keep-plaintext",
+          "label": "Garder les mots de passe en clair mais restreindre l'accès à la table concernée",
+          "competencyScores": { "authentication-strategy": 0, "threat-mitigation": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le stockage en clair est indéfendable : toute lecture de la base, même accidentelle, expose directement tous les comptes."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "manage-secrets" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "manage-secrets",
+      "title": "Gérer les secrets",
+      "context": "Des clés d'API et des identifiants de base sont versionnés en clair dans le dépôt de code.",
+      "event": "Comment sécurises-tu les secrets ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["secrets-management", "authentication-strategy"],
+      "choices": [
+        {
+          "id": "vault-and-rotate",
+          "label": "Sortir les secrets du code vers un coffre dédié, les injecter à l'exécution, et révoquer puis renouveler ceux déjà exposés",
+          "competencyScores": { "secrets-management": 33, "authentication-strategy": 38 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Un coffre, l'injection à l'exécution et la rotation des secrets exposés coupent la fuite par le dépôt : les secrets cessent d'être du code."
+        },
+        {
+          "id": "env-in-repo",
+          "label": "Déplacer les secrets dans un fichier d'environnement, lui aussi commité dans le dépôt",
+          "competencyScores": { "secrets-management": 14, "authentication-strategy": 16 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un fichier de secrets versionné reste exposé dans l'historique du dépôt : le problème est déplacé, pas résolu."
+        },
+        {
+          "id": "hardcode-and-share",
+          "label": "Laisser les clés en dur dans le code et les partager par messagerie pour aller vite",
+          "competencyScores": { "secrets-management": 0, "authentication-strategy": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 },
+            { "variable": "confidentiality", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Des secrets en dur et partagés librement finissent exposés : c'est la voie directe vers la fuite d'identifiants."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "breach-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "breach-incident",
+      "title": "Incident : une clé exposée est exploitée",
+      "context": "Une clé d'API restée dans l'historique du dépôt est découverte et utilisée pour accéder à des données. L'audit approche.",
+      "event": "Comment contiens-tu la compromission ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["threat-mitigation", "secrets-management"],
+      "choices": [
+        {
+          "id": "revoke-rotate-harden",
+          "label": "Révoquer immédiatement la clé, renouveler tous les secrets, purger l'historique, et ajouter un scanner de secrets au pipeline",
+          "competencyScores": { "threat-mitigation": 23, "secrets-management": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Révocation, rotation et détection automatisée coupent l'accès et préviennent la récidive : la menace est contenue et la pratique corrigée."
+        },
+        {
+          "id": "rotate-one-key",
+          "label": "Renouveler seulement la clé découverte et laisser les autres secrets en place",
+          "competencyScores": { "threat-mitigation": 14, "secrets-management": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Ne traiter qu'un secret ignore tous les autres déjà exposés dans l'historique : la surface de compromission demeure."
+        },
+        {
+          "id": "hope-unnoticed",
+          "label": "Ne rien révoquer et espérer que l'accès passera inaperçu jusqu'à l'audit",
+          "competencyScores": { "threat-mitigation": 0, "secrets-management": 0 },
+          "effects": [
+            { "variable": "confidentiality", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser une clé compromise active, c'est laisser la porte ouverte : la fuite de données s'étend et devient irréversible."
+        }
+      ],
+      "transitions": [
+        { "whenState": "confidentiality < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Mots de passe hachés et salés, secrets dans un coffre avec rotation, détection automatisée : l'authentification et les secrets sont à l'état de l'art avant l'audit.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des identifiants et secrets en clair ont fuité : les comptes sont compromis et la confidentialité est irrémédiablement rompue.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,166 @@
+{
+  "scenarioKey": "software-architect-frontend",
+  "nodeSlug": "frontend-architecture",
+  "title": "Choisir la stratégie de rendu du front",
+  "objective": "Sélectionner la stratégie de rendu (SPA, SSR, SSG) et le degré de modularité front adaptés au produit, en tenant la performance perçue, sans micro-frontends prématurés.",
+  "briefing": "Une place de marché voit son taux de rebond grimper : les pages produit, lourdes en JavaScript, mettent plusieurs secondes à s'afficher et sont mal référencées. L'équipe propose d'emblée une architecture micro-frontends pour « scaler les équipes ». Tu dois choisir la bonne stratégie de rendu pour le référencement et la vitesse perçue, et doser la modularité front sans fragmenter inutilement.",
+  "competencies": ["rendering-strategy", "frontend-modularity", "web-performance"],
+  "competencyWeights": { "rendering-strategy": 40, "frontend-modularity": 35, "web-performance": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-rendering",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "unusable-frontend",
+      "description": "Une fragmentation en micro-frontends non maîtrisée a alourdi le chargement au point de rendre le site inutilisable sur mobile : les utilisateurs partent.",
+      "whenState": "usability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-rendering",
+      "title": "Décider du mode de rendu",
+      "context": "Les pages produit doivent être rapides à afficher et bien indexées par les moteurs de recherche.",
+      "event": "Quelle stratégie de rendu choisis-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["rendering-strategy", "web-performance"],
+      "choices": [
+        {
+          "id": "ssr-ssg-mix",
+          "label": "Rendre côté serveur (SSR) ou pré-générer (SSG) les pages produit indexables, et réserver le mode SPA aux zones très interactives après connexion",
+          "competencyScores": { "rendering-strategy": 38, "web-performance": 23 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Adapter le rendu au besoin de chaque page sert à la fois le référencement et la vitesse perçue : le bon outil au bon endroit."
+        },
+        {
+          "id": "keep-heavy-spa",
+          "label": "Garder une SPA unique très lourde et compter sur le cache navigateur pour les visites suivantes",
+          "competencyScores": { "rendering-strategy": 16, "web-performance": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le cache n'aide ni la première visite ni le robot d'indexation : la page produit reste lente et mal référencée."
+        },
+        {
+          "id": "ignore-performance",
+          "label": "Ne rien changer au rendu et ajouter encore plus de JavaScript pour enrichir l'interface",
+          "competencyScores": { "rendering-strategy": 0, "web-performance": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Alourdir encore le bundle aggrave le temps d'affichage et le rebond : on amplifie exactement le problème constaté."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "shape-modularity" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "shape-modularity",
+      "title": "Doser la modularité front",
+      "context": "Plusieurs équipes contribuent au front et veulent livrer sans se bloquer mutuellement.",
+      "event": "Comment structures-tu le front ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["frontend-modularity", "rendering-strategy"],
+      "choices": [
+        {
+          "id": "modular-monorepo",
+          "label": "Structurer un front modulaire (modules par domaine, design system partagé) et n'envisager les micro-frontends que si l'autonomie des équipes l'exige vraiment",
+          "competencyScores": { "frontend-modularity": 33, "rendering-strategy": 38 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "La modularité interne donne l'autonomie sans le coût d'intégration des micro-frontends : on fragmente seulement si le besoin le justifie."
+        },
+        {
+          "id": "duplicate-everything",
+          "label": "Laisser chaque équipe recoder ses propres composants de base sans design system commun",
+          "competencyScores": { "frontend-modularity": 14, "rendering-strategy": 16 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La duplication sans socle partagé crée des incohérences d'UI et gonfle la charge : l'autonomie se paie en dette visuelle."
+        },
+        {
+          "id": "premature-microfrontends",
+          "label": "Imposer des micro-frontends indépendants chargeant chacun leur propre framework et leurs dépendances",
+          "competencyScores": { "frontend-modularity": 0, "rendering-strategy": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 },
+            { "variable": "usability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Des micro-frontends qui dupliquent les runtimes font exploser le poids chargé : la page devient injouable, surtout sur mobile."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "bloat-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "bloat-incident",
+      "title": "Incident : le front devient injouable",
+      "context": "La fragmentation a multiplié les dépendances chargées. Sur mobile, les pages mettent plus de dix secondes à répondre et les utilisateurs abandonnent.",
+      "event": "Comment ramènes-tu le front à un état utilisable ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["web-performance", "frontend-modularity"],
+      "choices": [
+        {
+          "id": "budget-and-consolidate",
+          "label": "Fixer un budget de performance, mutualiser le runtime et les dépendances partagées, et découper le chargement (code splitting, lazy loading)",
+          "competencyScores": { "web-performance": 23, "frontend-modularity": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un budget de performance et la mutualisation réduisent le poids chargé : la modularité redevient compatible avec la vitesse."
+        },
+        {
+          "id": "ask-users-wifi",
+          "label": "Recommander aux utilisateurs d'utiliser une meilleure connexion",
+          "competencyScores": { "web-performance": 10, "frontend-modularity": 14 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Reporter la responsabilité sur l'utilisateur n'est pas une solution d'architecture : le problème de poids reste entier."
+        },
+        {
+          "id": "keep-fragmenting",
+          "label": "Poursuivre la fragmentation en ajoutant encore des micro-frontends indépendants",
+          "competencyScores": { "web-performance": 0, "frontend-modularity": 0 },
+          "effects": [
+            { "variable": "usability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Continuer à fragmenter alourdit davantage le chargement : le site devient totalement inutilisable et les utilisateurs partent."
+        }
+      ],
+      "transitions": [
+        { "whenState": "usability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le rendu est adapté à chaque page (SSR/SSG pour l'indexable, SPA pour l'interactif) et le front reste modulaire et léger : vitesse et référencement sont au rendez-vous.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une fragmentation prématurée a alourdi le front au point de le rendre inutilisable sur mobile : le taux de rebond a explosé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

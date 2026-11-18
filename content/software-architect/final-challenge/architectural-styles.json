@@ -1,0 +1,166 @@
+{
+  "scenarioKey": "software-architect-styles",
+  "nodeSlug": "architectural-styles",
+  "title": "Choisir le style d'architecture",
+  "objective": "Retenir un style d'architecture adapté aux contraintes réelles (équipe, charge, complexité) et au bon couplage, sans suivre la mode des microservices ni figer un monolithe ingérable.",
+  "briefing": "Tu es architecte sur un produit en forte croissance dont le monolithe commence à freiner les équipes. La direction technique rêve de microservices « comme les grands ». Mais un découpage prématuré peut transformer une difficulté de code en cauchemar distribué. Ton rôle : choisir le style qui sert le contexte, pas la hype.",
+  "competencies": ["style-selection", "coupling-cohesion", "scalability-tradeoffs"],
+  "competencyWeights": { "style-selection": 40, "coupling-cohesion": 30, "scalability-tradeoffs": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "pick-style",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "distributed-monolith",
+      "description": "Le système est devenu un monolithe distribué : des services fortement couplés qui tombent ensemble, sans l'autonomie promise, et une panne en cascade a rendu l'ensemble inexploitable.",
+      "whenState": "operability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "pick-style",
+      "title": "Choisir la direction architecturale",
+      "context": "Le monolithe est monolithique mais pas chaotique : le vrai frein est que trop d'équipes se marchent dessus sur quelques zones à fort trafic.",
+      "event": "Quel style d'architecture retiens-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["style-selection", "scalability-tradeoffs"],
+      "choices": [
+        {
+          "id": "modular-then-extract",
+          "label": "Clarifier d'abord les frontières de modules dans le monolithe, puis extraire en service autonome les seules zones qui le justifient par la charge ou l'autonomie d'équipe",
+          "competencyScores": { "style-selection": 38, "scalability-tradeoffs": 28 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Moduler avant d'extraire fait émerger les vraies frontières et ne distribue que ce qui le mérite : on gagne l'autonomie sans payer tout le coût du distribué partout."
+        },
+        {
+          "id": "full-microservices",
+          "label": "Découper tout le monolithe en microservices fins dès maintenant, par cohérence avec l'état de l'art",
+          "competencyScores": { "style-selection": 16, "scalability-tradeoffs": 12 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Microserviser tout d'un coup impose le coût opérationnel du distribué sans que les frontières soient mûres : on fragmente avant de comprendre le domaine."
+        },
+        {
+          "id": "keep-growing-monolith",
+          "label": "Ne rien changer au style et continuer d'empiler les fonctionnalités dans le monolithe",
+          "competencyScores": { "style-selection": 0, "scalability-tradeoffs": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Ignorer le frein organisationnel laisse les équipes continuer à se bloquer : le problème de couplage et de charge sur les zones chaudes ne fait qu'empirer."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "manage-coupling" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "manage-coupling",
+      "title": "Maîtriser le couplage des services extraits",
+      "context": "Les premiers services sont extraits. Ils doivent collaborer sans redevenir indissociables du reste du système.",
+      "event": "Comment gères-tu le couplage entre services ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["coupling-cohesion", "style-selection"],
+      "choices": [
+        {
+          "id": "clear-contracts-async",
+          "label": "Donner à chaque service sa propre donnée, des contrats explicites et des échanges asynchrones là où c'est possible, pour un couplage lâche et une forte cohésion interne",
+          "competencyScores": { "coupling-cohesion": 28, "style-selection": 36 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Données privées, contrats clairs et échanges asynchrones donnent l'autonomie réelle : les services évoluent et tombent indépendamment, cœur du bénéfice du style."
+        },
+        {
+          "id": "shared-database",
+          "label": "Faire partager une même base de données aux services pour simplifier les échanges",
+          "competencyScores": { "coupling-cohesion": 12, "style-selection": 14 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une base partagée recouple les services par la donnée : ils ne peuvent plus évoluer ni se déployer séparément. L'autonomie promise disparaît."
+        },
+        {
+          "id": "chatty-sync-calls",
+          "label": "Laisser les services s'appeler en synchrone en cascade dès qu'ils ont besoin les uns des autres",
+          "competencyScores": { "coupling-cohesion": 0, "style-selection": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 },
+            { "variable": "operability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Des appels synchrones en cascade recréent un couplage temporel fort : une panne se propage à tous, c'est la signature du monolithe distribué."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "cascade-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "cascade-incident",
+      "title": "Incident : une panne en cascade",
+      "context": "Un service central ralentit, et par propagation synchrone, l'ensemble du système devient indisponible : les services fortement couplés tombent ensemble.",
+      "event": "Comment rétablis-tu l'exploitabilité ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["scalability-tradeoffs", "coupling-cohesion"],
+      "choices": [
+        {
+          "id": "decouple-and-protect",
+          "label": "Introduire disjoncteurs, délais et replis, découpler les appels critiques en asynchrone, et redonner à chaque service une donnée autonome",
+          "competencyScores": { "scalability-tradeoffs": 28, "coupling-cohesion": 26 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Disjoncteurs, replis et découplage brisent la propagation des pannes : un service peut tomber sans entraîner les autres, ce qui est le but du style distribué."
+        },
+        {
+          "id": "scale-central-service",
+          "label": "Ajouter des instances au service central pour qu'il encaisse la charge des autres",
+          "competencyScores": { "scalability-tradeoffs": 12, "coupling-cohesion": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Scaler le service central ne supprime pas le couplage : la prochaine lenteur se propagera encore à tous. On traite le symptôme, pas la cascade."
+        },
+        {
+          "id": "merge-back-blindly",
+          "label": "Refusionner en urgence tous les services dans un seul processus pour arrêter les cascades",
+          "competencyScores": { "scalability-tradeoffs": 0, "coupling-cohesion": 0 },
+          "effects": [
+            { "variable": "operability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Tout refusionner dans la panique, sans traiter le couplage, abandonne l'exploitabilité : on garde la fragilité distribuée sans en tirer aucun bénéfice."
+        }
+      ],
+      "transitions": [
+        { "whenState": "operability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les frontières ont été clarifiées puis extraites là où c'était justifié, avec un couplage lâche : les services sont réellement autonomes et résilients.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Le système est devenu un monolithe distribué : des services fortement couplés qui tombent ensemble, et une panne en cascade a rendu l'ensemble inexploitable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

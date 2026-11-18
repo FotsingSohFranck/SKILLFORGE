@@ -1,0 +1,166 @@
+{
+  "scenarioKey": "software-architect-enterprise",
+  "nodeSlug": "enterprise-software",
+  "title": "Acheter ou construire son progiciel",
+  "objective": "Arbitrer entre un progiciel d'entreprise (ERP/CRM) et un développement sur mesure, puis l'intégrer proprement en maîtrisant le risque de personnalisation excessive.",
+  "briefing": "La direction veut remplacer un outil interne de gestion de la relation client par un grand progiciel du marché, en le personnalisant lourdement pour coller à tous les processus actuels. Tu es l'architecte chargé d'arbitrer. Tu dois décider ce qu'on achète ou construit, intégrer le progiciel sans le dénaturer, et éviter que les personnalisations ne verrouillent l'entreprise sur une version impossible à faire évoluer.",
+  "competencies": ["build-vs-buy", "enterprise-integration", "customization-risk"],
+  "competencyWeights": { "build-vs-buy": 40, "enterprise-integration": 35, "customization-risk": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "decide-build-buy",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "vendor-lock-trap",
+      "description": "Des personnalisations profondes et non supportées ont figé le progiciel sur une version impossible à mettre à jour : l'entreprise est verrouillée sans porte de sortie.",
+      "whenState": "lockIn < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "decide-build-buy",
+      "title": "Arbitrer acheter ou construire",
+      "context": "Le domaine de la relation client est largement standard, avec quelques spécificités métier réellement différenciantes.",
+      "event": "Comment tranches-tu entre progiciel et développement sur mesure ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["build-vs-buy", "customization-risk"],
+      "choices": [
+        {
+          "id": "buy-standard-build-diff",
+          "label": "Acheter le progiciel pour le standard et ne développer sur mesure que le différenciant, autour du progiciel plutôt que dedans",
+          "competencyScores": { "build-vs-buy": 38, "customization-risk": 23 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Acheter le banal et construire le différenciant optimise coût et avantage : on garde sa singularité sans réinventer le standard."
+        },
+        {
+          "id": "build-everything",
+          "label": "Tout redévelopper en interne pour maîtriser chaque détail, y compris les processus parfaitement standard",
+          "competencyScores": { "build-vs-buy": 16, "customization-risk": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Construire du standard déjà couvert par le marché gaspille l'effort sur du non-différenciant : coût élevé, valeur faible."
+        },
+        {
+          "id": "buy-and-bend",
+          "label": "Acheter le progiciel et le personnaliser en profondeur pour reproduire à l'identique tous les processus actuels",
+          "competencyScores": { "build-vs-buy": 0, "customization-risk": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Tordre le progiciel pour épouser chaque habitude annule le bénéfice de l'achat et prépare un verrouillage coûteux."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "integrate-cleanly" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "integrate-cleanly",
+      "title": "Intégrer sans dénaturer",
+      "context": "Le progiciel doit échanger avec les systèmes existants (facturation, référentiel client) tout en restant évolutif.",
+      "event": "Comment intègres-tu le progiciel au système d'information ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["enterprise-integration", "build-vs-buy"],
+      "choices": [
+        {
+          "id": "standard-interfaces",
+          "label": "Intégrer par les interfaces standard du progiciel et une couche anti-corruption, en conservant ses processus natifs autant que possible",
+          "competencyScores": { "enterprise-integration": 33, "build-vs-buy": 38 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Passer par les interfaces standard et isoler le progiciel derrière une couche anti-corruption préserve sa mise à jour et découple le reste."
+        },
+        {
+          "id": "direct-db-access",
+          "label": "Faire lire et écrire directement les autres systèmes dans la base interne du progiciel pour aller vite",
+          "competencyScores": { "enterprise-integration": 14, "build-vs-buy": 16 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Accéder directement à la base interne du progiciel crée un couplage fragile qui casse à chaque mise à jour de l'éditeur."
+        },
+        {
+          "id": "deep-core-mods",
+          "label": "Modifier le cœur du progiciel et son modèle de données pour tout faire rentrer, sans passer par les points d'extension supportés",
+          "competencyScores": { "enterprise-integration": 0, "build-vs-buy": 0 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 3 },
+            { "variable": "lockIn", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Modifier le cœur hors des extensions supportées rend toute mise à jour impossible : on se verrouille sur une version figée."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "lockin-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "lockin-incident",
+      "title": "Incident : mise à jour bloquée",
+      "context": "L'éditeur publie une version majeure corrigeant des failles, mais les personnalisations profondes du cœur empêchent toute montée de version : le système reste vulnérable et figé.",
+      "event": "Comment sors-tu de l'impasse ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["customization-risk", "enterprise-integration"],
+      "choices": [
+        {
+          "id": "refactor-to-extensions",
+          "label": "Reporter les personnalisations vers les points d'extension supportés et l'intégration externe, pour redevenir à jour et évolutif",
+          "competencyScores": { "customization-risk": 23, "enterprise-integration": 33 },
+          "effects": [
+            { "variable": "risk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Ramener les personnalisations dans les extensions supportées rétablit la capacité de mise à jour : on retrouve une porte de sortie."
+        },
+        {
+          "id": "pay-for-custom-patch",
+          "label": "Payer l'éditeur pour maintenir un correctif spécifique à votre version personnalisée",
+          "competencyScores": { "customization-risk": 14, "enterprise-integration": 10 },
+          "effects": [
+            { "variable": "risk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un support sur mesure coûteux ne fait que repousser le verrouillage : la dépendance à une version figée s'aggrave."
+        },
+        {
+          "id": "freeze-the-version",
+          "label": "Rester sur la version actuelle indéfiniment et renoncer aux mises à jour",
+          "competencyScores": { "customization-risk": 0, "enterprise-integration": 0 },
+          "effects": [
+            { "variable": "lockIn", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Geler la version laisse les failles non corrigées et verrouille l'entreprise sans issue : le piège se referme définitivement."
+        }
+      ],
+      "transitions": [
+        { "whenState": "lockIn < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le standard est acheté, le différenciant construit autour, et l'intégration passe par les interfaces supportées : le progiciel reste à jour et évolutif.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des personnalisations profondes ont figé le progiciel sur une version impossible à mettre à jour : l'entreprise est verrouillée sans porte de sortie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
