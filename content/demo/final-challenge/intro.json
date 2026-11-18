@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "demo-premiere-lecon",
+  "nodeSlug": "intro",
+  "title": "Publier une première leçon qui accroche un débutant",
+  "objective": "Composer la première leçon d'un nœud d'introduction au format pivot de SkillForge, de façon qu'un grand débutant progresse sans se perdre, sans déborder du format JSON authorable.",
+  "briefing": "Tu rejoins l'équipe contenu de SkillForge. On te confie le tout premier nœud qu'un nouvel apprenant ouvrira : son impression dépend de cette leçon. Le format est le pivot JSON (une suite ordonnée de sections typées), et le pipeline l'ingère tel quel. Contraintes : rester dans le format authorable, viser un vrai débutant, et vérifier sa compréhension avant de l'envoyer plus loin.",
+  "competencies": ["format-pivot", "clarte-pedagogique", "progression-apprenant"],
+  "competencyWeights": { "format-pivot": 35, "clarte-pedagogique": 35, "progression-apprenant": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choisir-structure",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "lecon-publiee-confuse",
+      "description": "Une leçon incompréhensible a été publiée aux débutants sans correction : le premier contact avec la plateforme est raté et plus rien ne garantit la lisibilité du contenu.",
+      "whenState": "integrite < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choisir-structure",
+      "title": "Choisir la structure de la leçon",
+      "context": "Le nœud d'intro est vide. Tu dois décider comment poser le contenu dans le format pivot, sachant que le pipeline n'ingère que des sections typées (CONCEPT, IMAGE, CODE, QUIZ, ...).",
+      "event": "Comment structures-tu cette première leçon ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["format-pivot", "progression-apprenant"],
+      "choices": [
+        {
+          "id": "sections-typees-ordonnees",
+          "label": "Une suite ordonnée de sections typées : un CONCEPT qui explique, une IMAGE qui illustre, un petit CODE d'exemple, puis un QUIZ de vérification",
+          "competencyScores": { "format-pivot": 35, "progression-apprenant": 20 },
+          "effects": [
+            { "variable": "confusionRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "C'est exactement le format pivot : chaque intention a son type de section, l'ingestion se fait sans retouche et l'apprenant avance par petits paliers."
+        },
+        {
+          "id": "un-seul-bloc-concept",
+          "label": "Tout mettre dans un seul gros bloc CONCEPT qui contient le texte, le code et l'illustration en vrac",
+          "competencyScores": { "format-pivot": 15, "progression-apprenant": 8 },
+          "effects": [
+            { "variable": "confusionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Ça reste dans le format, mais on perd le typage des sections : le code et l'image ne sont plus rendus comme tels et la leçon devient un pavé indigeste."
+        },
+        {
+          "id": "html-libre-hors-format",
+          "label": "Coller du HTML libre à la main en dehors du format pivot pour aller plus vite",
+          "competencyScores": { "format-pivot": 0, "progression-apprenant": 0 },
+          "effects": [
+            { "variable": "confusionRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Hors format authorable : le pipeline ne sait pas l'ingérer, le contenu n'est plus portable et casse la promesse du format pivot."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "ordonner-progression" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "ordonner-progression",
+      "title": "Doser la progression du débutant",
+      "context": "Les sections sont posées, mais l'ordre et le niveau d'entrée décident si un débutant accroche ou décroche dès les premières secondes.",
+      "event": "Comment ordonnes-tu la montée en difficulté ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["clarte-pedagogique", "progression-apprenant"],
+      "choices": [
+        {
+          "id": "simple-puis-verifie",
+          "label": "Partir d'une idée simple expliquée en mots clairs, illustrer, puis vérifier avec le QUIZ avant d'envoyer l'apprenant plus loin",
+          "competencyScores": { "clarte-pedagogique": 35, "progression-apprenant": 30 },
+          "effects": [
+            { "variable": "confusionRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On rencontre l'apprenant là où il est : contexte avant détail, et le quiz confirme que la base est acquise avant la suite."
+        },
+        {
+          "id": "tout-empiler-sans-quiz",
+          "label": "Empiler toutes les notions d'affilée sans quiz, en comptant sur l'apprenant pour relire si besoin",
+          "competencyScores": { "clarte-pedagogique": 15, "progression-apprenant": 12 },
+          "effects": [
+            { "variable": "confusionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Rien ne vérifie la compréhension : on avance à l'aveugle et l'apprenant accumule les trous sans le savoir."
+        },
+        {
+          "id": "code-avance-d-emblee",
+          "label": "Ouvrir directement sur un exemple de code avancé, sans contexte, pour montrer tout de suite le niveau visé",
+          "competencyScores": { "clarte-pedagogique": 0, "progression-apprenant": 0 },
+          "effects": [
+            { "variable": "confusionRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un débutant sans contexte face à du code avancé décroche immédiatement : on casse le premier contact et la motivation."
+        }
+      ],
+      "transitions": [
+        { "whenState": "confusionRisk >= 3", "nextNodeId": "incident-confusion" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-confusion",
+      "title": "Incident : les premiers testeurs se perdent",
+      "context": "Des apprenants-test signalent qu'ils ne comprennent pas la leçon : trop dense, pas de fil, ils abandonnent avant le quiz.",
+      "event": "Comment réagis-tu avant la publication large ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["clarte-pedagogique", "progression-apprenant"],
+      "choices": [
+        {
+          "id": "reordonner-et-contextualiser",
+          "label": "Reprendre la leçon : ajouter le contexte manquant avant le code, découper en sections plus courtes et replacer le quiz au bon endroit",
+          "competencyScores": { "clarte-pedagogique": 30, "progression-apprenant": 25 },
+          "effects": [
+            { "variable": "confusionRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On traite la cause : le format pivot permet de réordonner les sections sans tout réécrire, et la progression redevient lisible."
+        },
+        {
+          "id": "publier-quand-meme",
+          "label": "Publier quand même : les retours des testeurs sont sûrement trop exigeants, on corrigera plus tard",
+          "competencyScores": { "clarte-pedagogique": 0, "progression-apprenant": 0 },
+          "effects": [
+            { "variable": "integrite", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On diffuse à tous les débutants une leçon connue comme confuse : le premier contact est saboté (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrite < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La première leçon tient dans le format pivot, enchaîne des sections typées claires et vérifie la compréhension : un débutant la traverse sans se perdre.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "La leçon est en ligne mais illisible pour sa cible : le premier contact des débutants avec la plateforme est raté.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
