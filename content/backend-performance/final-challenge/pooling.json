@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-pooling",
+  "nodeSlug": "pooling",
+  "title": "Dimensionner un pool et poser des timeouts",
+  "objective": "Réutiliser les connexions via un pool correctement dimensionné (mesuré, pas deviné) et poser des timeouts partout, pour éviter la file d'attente d'un pool trop petit, la saturation d'un pool trop grand et l'effondrement par épuisement de connexions.",
+  "briefing": "Un service de SkillForge ouvre une nouvelle connexion à la base à chaque requête, payant le handshake à chaque fois. Sous charge, la latence s'envole. Quelqu'un propose de régler le pool à 500 connexions « pour ne jamais attendre », et aucun emprunt de connexion n'a de timeout. Ton rôle est de dimensionner le pool par la mesure et de poser des timeouts partout. Contrainte : ne pas saturer la base en voulant éliminer l'attente.",
+  "competencies": ["connection-pooling", "pool-sizing", "timeout-configuration"],
+  "competencyWeights": { "pool-sizing": 40, "connection-pooling": 35, "timeout-configuration": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "dimensionner-le-pool",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "epuisement-du-pool",
+      "description": "Sans timeout, une dépendance lente a immobilisé toutes les connexions du pool jusqu'à l'épuisement : plus aucune requête ne peut emprunter de connexion et le service s'effondre.",
+      "whenState": "availability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "dimensionner-le-pool",
+      "title": "Dimensionner le pool",
+      "context": "Ouvrir une connexion coûte des millisecondes à chaque requête. Un pool réutilise un petit nombre de connexions ouvertes. Reste à choisir sa taille sans saturer la base.",
+      "event": "Comment règles-tu le pool de connexions ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["connection-pooling", "pool-sizing"],
+      "choices": [
+        {
+          "id": "measure-pool-size",
+          "label": "Mettre en place un pool réutilisable et mesurer la taille qui tient la charge sans faire la queue ni saturer la base, en partant d'une valeur modérée que l'on ajuste",
+          "competencyScores": { "connection-pooling": 35, "pool-sizing": 35 },
+          "effects": [
+            { "variable": "poolRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le pool évite de recréer une connexion à chaque requête, et la bonne taille se mesure : souvent un pool modéré bat un pool géant qui écroule la base."
+        },
+        {
+          "id": "slightly-bigger",
+          "label": "Doubler la taille actuelle au jugé, sans mesurer la charge ni la base",
+          "competencyScores": { "pool-sizing": 12 },
+          "effects": [
+            { "variable": "poolRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Régler la taille à l'intuition tombe à côté : trop petit on fait la queue, trop grand on sature la base. Il faut mesurer, pas deviner."
+        },
+        {
+          "id": "huge-pool",
+          "label": "Fixer le pool à 500 connexions pour ne jamais attendre",
+          "competencyScores": { "connection-pooling": 0, "pool-sizing": 0 },
+          "effects": [
+            { "variable": "poolRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Chaque connexion consomme des ressources côté base : un pool géant la sature et écroule tout le monde. Trop grand nuit autant que trop petit."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "poser-des-timeouts" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "poser-des-timeouts",
+      "title": "Poser des timeouts partout",
+      "context": "Le service emprunte des connexions et appelle des dépendances. Aujourd'hui, ni l'emprunt de connexion ni les appels n'ont de timeout. Une dépendance ralentit.",
+      "event": "Comment protèges-tu le service des attentes sans fin ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["timeout-configuration", "pool-sizing"],
+      "choices": [
+        {
+          "id": "timeouts-everywhere",
+          "label": "Poser un timeout sur l'emprunt de connexion et sur chaque appel distant, pour transformer une panne lente et contagieuse en erreur rapide et contenue",
+          "competencyScores": { "timeout-configuration": 25, "pool-sizing": 20 },
+          "effects": [
+            { "variable": "poolRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Sans timeout, une dépendance lente bloque des connexions qui s'accumulent jusqu'à l'épuisement. Un timeout libère vite la ressource et contient la panne."
+        },
+        {
+          "id": "timeout-one-call",
+          "label": "Mettre un timeout seulement sur l'appel qui a posé problème, pas sur l'emprunt de connexion",
+          "competencyScores": { "timeout-configuration": 8 },
+          "effects": [
+            { "variable": "poolRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un seul timeout laisse d'autres chemins bloquer des connexions indéfiniment : la protection doit être partout, emprunt du pool compris."
+        },
+        {
+          "id": "no-timeout-raise-pool",
+          "label": "Ne poser aucun timeout et agrandir encore le pool pour absorber les attentes",
+          "competencyScores": { "timeout-configuration": 0, "pool-sizing": 0 },
+          "effects": [
+            { "variable": "poolRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans timeout, agrandir le pool ne fait que fournir plus de connexions à immobiliser : l'épuisement arrive quand même, en pire pour la base."
+        }
+      ],
+      "transitions": [
+        { "whenState": "poolRisk >= 3", "nextNodeId": "incident-pool-epuise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-pool-epuise",
+      "title": "Incident : le pool est épuisé",
+      "context": "Une dépendance lente, et aucun timeout : les connexions empruntées ne reviennent jamais, le pool se vide, les nouvelles requêtes attendent une connexion qui n'arrive pas. Le service ne répond plus.",
+      "event": "Comment romps-tu l'effondrement ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["timeout-configuration", "connection-pooling"],
+      "choices": [
+        {
+          "id": "add-timeouts-recover",
+          "label": "Poser des timeouts sur l'emprunt et les appels pour que les connexions bloquées soient relâchées vite, puis vérifier que le pool se reconstitue et que le service répond",
+          "competencyScores": { "timeout-configuration": 25, "connection-pooling": 30 },
+          "effects": [
+            { "variable": "poolRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Les timeouts transforment l'attente infinie en erreurs rapides : les connexions reviennent au pool, qui se reconstitue, et le service repart."
+        },
+        {
+          "id": "wait-it-out",
+          "label": "Attendre que la dépendance lente se rétablisse d'elle-même, sans toucher aux timeouts",
+          "competencyScores": { "timeout-configuration": 0, "connection-pooling": 0 },
+          "effects": [
+            { "variable": "availability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Sans timeout, les connexions restent bloquées tant que la dépendance traîne : le pool reste vide et le service indisponible (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Les connexions sont réutilisées par un pool dimensionné à la mesure, et des timeouts partout transforment toute panne lente en erreur rapide et contenue.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Faute de timeout, une dépendance lente a immobilisé tout le pool jusqu'à l'épuisement ; le service s'est effondré, incapable d'emprunter une connexion.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

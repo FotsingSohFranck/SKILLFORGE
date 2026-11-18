@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-percentiles",
+  "nodeSlug": "latency-throughput",
+  "title": "Dimensionner avec la loi de Little",
+  "objective": "Dimensionner correctement la capacité d'un service à partir du débit et de la latence (loi de Little), en raisonnant sur les percentiles plutôt que sur la moyenne, pour éviter la saturation des files.",
+  "briefing": "Ton service encaisse 300 requêtes par seconde, chaque requête passe en moyenne 80 ms dans le système, et le pool de connexions à la base est plafonné à 20. Le support remonte des temps de réponse qui s'envolent aux heures de pointe. Ton rôle est de dimensionner sur des chiffres, avec la loi de Little, avant que la file ne déborde. Contrainte : pas de nouvelle machine, raisonner juste.",
+  "competencies": ["capacity-sizing", "percentile-reasoning", "queueing-theory"],
+  "competencyWeights": { "capacity-sizing": 40, "queueing-theory": 35, "percentile-reasoning": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "dimensionner-le-pool",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "file-saturee-indispo",
+      "description": "La file d'attente a débordé : le nombre de requêtes en cours dépasse durablement la capacité, les requêtes s'empilent et le service devient indisponible.",
+      "whenState": "availability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "dimensionner-le-pool",
+      "title": "Calculer la concurrence",
+      "context": "Débit λ = 300 req/s, latence moyenne W = 80 ms. Le pool de connexions est à 20. La loi de Little donne L = λ × W.",
+      "event": "Comment dimensionnes-tu le pool ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["capacity-sizing", "queueing-theory"],
+      "choices": [
+        {
+          "id": "apply-little",
+          "label": "Appliquer L = 300 × 0,080 = 24 requêtes en cours : le pool de 20 est insuffisant, le porter à ~30 pour garder une marge au-dessus de L",
+          "competencyScores": { "capacity-sizing": 40, "queueing-theory": 30 },
+          "effects": [
+            { "variable": "saturationRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L = λ × W = 24 : avec seulement 20 connexions, 4 requêtes attendent déjà en moyenne. Dimensionner au-dessus de L supprime cette attente structurelle."
+        },
+        {
+          "id": "small-bump",
+          "label": "Monter le pool de 20 à 22 « pour voir », sans calculer L",
+          "competencyScores": { "capacity-sizing": 15 },
+          "effects": [
+            { "variable": "saturationRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "22 reste sous les 24 requêtes en cours : la file continue de se former. Sans le calcul, on tâtonne en dessous du besoin réel."
+        },
+        {
+          "id": "shrink-pool",
+          "label": "Réduire le pool pour « soulager la base », puisqu'elle semble surchargée",
+          "competencyScores": { "capacity-sizing": 0, "queueing-theory": 0 },
+          "effects": [
+            { "variable": "saturationRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Réduire la capacité quand L = 24 aggrave la file : encore plus de requêtes attendent, la latence observée explose."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "latence-qui-double" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "latence-qui-double",
+      "title": "La latence double",
+      "context": "Un incident base fait monter la latence moyenne de 80 à 150 ms, à débit constant. Un dashboard de moyenne reste rassurant, mais la p99 grimpe fort.",
+      "event": "Comment réagis-tu à cette hausse ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["queueing-theory", "percentile-reasoning"],
+      "choices": [
+        {
+          "id": "recompute-and-shed",
+          "label": "Recalculer L = 300 × 0,150 = 45 : la capacité ne suffit plus, surveiller la p99 et limiter l'admission (file bornée) le temps de réduire la latence de la base",
+          "competencyScores": { "queueing-theory": 35, "percentile-reasoning": 20 },
+          "effects": [
+            { "variable": "saturationRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "À latence double, L double aussi : 45 requêtes en cours pour un système dimensionné pour 24. On protège la file et on vise la cause (latence base)."
+        },
+        {
+          "id": "watch-average",
+          "label": "Se fier à la moyenne affichée qui reste basse et ne rien changer",
+          "competencyScores": { "percentile-reasoning": 8 },
+          "effects": [
+            { "variable": "saturationRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La moyenne masque la queue : la p99 s'envole et la file se remplit pendant qu'on se croit tranquille."
+        },
+        {
+          "id": "accept-everything",
+          "label": "Accepter tout le trafic et augmenter les timeouts pour que « les requêtes finissent par passer »",
+          "competencyScores": { "queueing-theory": 0, "percentile-reasoning": 0 },
+          "effects": [
+            { "variable": "saturationRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Accepter plus que la capacité avec des timeouts longs gonfle encore L : la file déborde, c'est l'effet boule de neige de la loi de Little."
+        }
+      ],
+      "transitions": [
+        { "whenState": "saturationRisk >= 3", "nextNodeId": "incident-file-debordee" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-file-debordee",
+      "title": "Incident : la file déborde",
+      "context": "Le nombre de requêtes en cours dépasse largement la capacité, les connexions sont toutes prises, de nouvelles requêtes attendent sans fin et des timeouts clients apparaissent.",
+      "event": "Comment évites-tu l'indisponibilité totale ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["queueing-theory", "capacity-sizing"],
+      "choices": [
+        {
+          "id": "bound-and-size",
+          "label": "Borner la file d'admission et refuser vite l'excédent (dégradation contrôlée), rétablir la latence base pour faire retomber L, puis redimensionner selon la loi de Little",
+          "competencyScores": { "queueing-theory": 35, "capacity-sizing": 25 },
+          "effects": [
+            { "variable": "saturationRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Refuser proprement l'excédent garde le système vivant ; réduire W fait retomber L ; redimensionner ferme la boucle."
+        },
+        {
+          "id": "queue-forever",
+          "label": "Laisser toutes les requêtes s'empiler sans limite en attendant que ça se calme tout seul",
+          "competencyScores": { "queueing-theory": 0, "capacity-sizing": 0 },
+          "effects": [
+            { "variable": "availability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Une file non bornée qui dépasse la capacité mène à l'effondrement : le service ne répond plus à personne (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La capacité est dimensionnée sur L = λ × W avec marge, les percentiles sont surveillés, et la file reste maîtrisée même quand la latence monte.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "La file a débordé faute de dimensionnement et de contrôle d'admission ; les requêtes s'empilent et le service est indisponible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

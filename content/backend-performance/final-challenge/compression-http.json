@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-http",
+  "nodeSlug": "compression-http",
+  "title": "Réduire le trafic sans corrompre les caches",
+  "objective": "Réduire le trafic d'un endpoint très appelé par la compression négociée et le cache HTTP (Cache-Control, ETag, 304), en respectant Vary: Accept-Encoding pour ne pas servir une réponse incompatible via un cache partagé.",
+  "briefing": "Le endpoint GET /api/v1/parcours est appelé à chaque chargement de page par des milliers d'utilisateurs, mais son contenu ne change que quelques fois par semaine. Chaque appel renvoie tout le JSON, non compressé. Un proxy partagé est posé devant le service. Ton rôle est d'alléger le trafic par compression et cache HTTP, sans casser les réponses derrière le cache partagé. Contrainte : ne jamais servir à un client une réponse qu'il ne sait pas décoder.",
+  "competencies": ["http-compression", "http-caching", "shared-cache-safety"],
+  "competencyWeights": { "http-caching": 40, "http-compression": 35, "shared-cache-safety": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "compresser-et-cacher",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "reponses-corrompues-par-le-cache",
+      "description": "Faute de Vary: Accept-Encoding, un cache partagé sert une réponse brotli à des clients qui ne comprennent que gzip : ils reçoivent un corps illisible, l'endpoint est cassé pour une partie des utilisateurs.",
+      "whenState": "responseIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "compresser-et-cacher",
+      "title": "Compresser et revalider",
+      "context": "Le JSON de la liste est volumineux et répétitif, donc très compressible, et change rarement. Les clients annoncent Accept-Encoding: gzip, br.",
+      "event": "Quelle stratégie HTTP appliques-tu pour réduire le trafic ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["http-compression", "http-caching"],
+      "choices": [
+        {
+          "id": "compress-and-revalidate",
+          "label": "Compresser le JSON (gzip/brotli selon Accept-Encoding), ajouter Cache-Control: max-age et un ETag, et renvoyer 304 Not Modified quand l'ETag présenté correspond encore",
+          "competencyScores": { "http-compression": 35, "http-caching": 25 },
+          "effects": [
+            { "variable": "trafficRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le texte volumineux se compresse très bien, et max-age plus ETag/304 évitent de renvoyer un contenu inchangé : la plupart des appels deviennent gratuits ou quasi."
+        },
+        {
+          "id": "compress-images-too",
+          "label": "Activer gzip sur toutes les réponses, y compris les images et fichiers déjà compressés",
+          "competencyScores": { "http-compression": 12 },
+          "effects": [
+            { "variable": "trafficRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Recompresser des formats déjà compressés (JPEG, PNG, ZIP) gaspille du CPU pour un gain nul, voire alourdit : on ne comprime que le texte."
+        },
+        {
+          "id": "no-cache-headers",
+          "label": "Renvoyer tout le JSON à chaque appel, sans compression ni en-têtes de cache",
+          "competencyScores": { "http-compression": 0, "http-caching": 0 },
+          "effects": [
+            { "variable": "trafficRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Renvoyer tout le contenu complet à chaque chargement, non compressé, pour des milliers d'utilisateurs, c'est exactement le trafic qu'on cherche à réduire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "proteger-le-cache-partage" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "proteger-le-cache-partage",
+      "title": "Protéger le cache partagé",
+      "context": "Un proxy partagé met en cache les réponses pour tous les clients. Certains clients n'annoncent que gzip, d'autres brotli. Sans précaution, le proxy peut servir la mauvaise variante.",
+      "event": "Comment évites-tu que le cache partagé serve une variante incompatible ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["shared-cache-safety", "http-compression"],
+      "choices": [
+        {
+          "id": "vary-accept-encoding",
+          "label": "Ajouter Vary: Accept-Encoding pour que le cache garde une entrée distincte par encodage, et fixer un seuil minimal de compression (ne pas compresser les toutes petites réponses)",
+          "competencyScores": { "shared-cache-safety": 25, "http-compression": 20 },
+          "effects": [
+            { "variable": "trafficRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Vary: Accept-Encoding indique au cache que la réponse dépend de l'encodage demandé : chaque client reçoit une variante qu'il sait décoder."
+        },
+        {
+          "id": "single-variant-cache",
+          "label": "Mettre en cache une seule variante brotli pour tout le monde, c'est plus simple",
+          "competencyScores": { "shared-cache-safety": 8 },
+          "effects": [
+            { "variable": "trafficRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Servir du brotli à un client qui ne comprend que gzip lui donne un corps illisible : une seule variante sans Vary casse une partie des clients."
+        },
+        {
+          "id": "ignore-vary",
+          "label": "Laisser le proxy cacher sans Vary, les clients s'adapteront",
+          "competencyScores": { "shared-cache-safety": 0, "http-compression": 0 },
+          "effects": [
+            { "variable": "trafficRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans Vary: Accept-Encoding, le cache partagé mélange les encodages et sert des réponses incompatibles : corruption pour une partie des utilisateurs."
+        }
+      ],
+      "transitions": [
+        { "whenState": "trafficRisk >= 3", "nextNodeId": "incident-cache-corrompu" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-cache-corrompu",
+      "title": "Incident : le cache sert des réponses cassées",
+      "context": "Faute de Vary, le proxy a mémorisé une réponse brotli et la sert à des clients gzip. Une partie des utilisateurs reçoit un corps illisible et l'endpoint paraît cassé pour eux.",
+      "event": "Comment rétablis-tu des réponses correctes ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["shared-cache-safety", "http-compression"],
+      "choices": [
+        {
+          "id": "add-vary-purge",
+          "label": "Ajouter Vary: Accept-Encoding, purger les entrées corrompues du cache partagé, et vérifier que chaque client reçoit une variante qu'il sait décoder",
+          "competencyScores": { "shared-cache-safety": 25, "http-compression": 30 },
+          "effects": [
+            { "variable": "trafficRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Vary rétablit une entrée de cache par encodage et la purge enlève les variantes empoisonnées : les réponses redeviennent lisibles pour tous."
+        },
+        {
+          "id": "keep-broken-cache",
+          "label": "Laisser le cache tel quel, les clients finiront bien par recharger la bonne version",
+          "competencyScores": { "shared-cache-safety": 0, "http-compression": 0 },
+          "effects": [
+            { "variable": "responseIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Le cache continue de servir une variante incompatible : l'endpoint reste cassé pour une partie des utilisateurs (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "responseIntegrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Le trafic de l'endpoint est fortement réduit par compression négociée et cache HTTP, et Vary: Accept-Encoding garantit que chaque client reçoit une variante lisible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Faute de Vary, le cache partagé a servi des réponses incompatibles ; l'endpoint est resté cassé pour une partie des utilisateurs.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

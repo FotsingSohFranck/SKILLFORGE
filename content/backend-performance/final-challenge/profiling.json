@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-profiling",
+  "nodeSlug": "profiling",
+  "title": "Trouver le vrai coupable avec le profiler",
+  "objective": "Localiser le goulot réel d'un endpoint lent à l'aide d'un profiler et des traces, distinguer CPU-bound et I/O-bound, et appliquer le remède adapté sans optimiser le mauvais étage.",
+  "briefing": "Tu es appelé sur un endpoint de SkillForge qui répond en 1,5 s. Une personne de l'équipe veut doubler la taille du pool de threads « parce que le CPU doit être saturé ». Avant d'engager quoi que ce soit, tu ouvres un profiler et un flame graph pour voir où le temps part réellement. Contrainte : le correctif doit viser le vrai goulot, pas un décor supposé.",
+  "competencies": ["profiling-analysis", "bottleneck-diagnosis", "observability"],
+  "competencyWeights": { "profiling-analysis": 40, "bottleneck-diagnosis": 35, "observability": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "lire-le-flame-graph",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "faux-goulot-en-prod",
+      "description": "On a optimisé un étage qui n'était pas le goulot : la production reste lente et le temps perdu a laissé le vrai problème s'aggraver jusqu'à l'indisponibilité.",
+      "whenState": "serviceHealth < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "lire-le-flame-graph",
+      "title": "Lire le flame graph",
+      "context": "Le profiler échantillonne l'endpoint. La barre la plus large du flame graph est un appel d'accès à la base qui attend, pas un calcul. Le CPU est presque inactif pendant la requête.",
+      "event": "Quelle conclusion tires-tu de ce profil ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["profiling-analysis", "bottleneck-diagnosis"],
+      "choices": [
+        {
+          "id": "io-bound-diagnosis",
+          "label": "Conclure que le traitement est I/O-bound : le temps part en attente de la base, le remède est de réduire ou masquer cette attente (moins de requêtes, cache, async), pas d'ajouter du CPU",
+          "competencyScores": { "profiling-analysis": 40, "bottleneck-diagnosis": 30 },
+          "effects": [
+            { "variable": "misdiagnosisRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La barre large est une attente et le CPU est inactif : c'est le signe clair d'un traitement I/O-bound. Le remède vise l'attente, pas le calcul."
+        },
+        {
+          "id": "add-threads",
+          "label": "Doubler le pool de threads : plus de parallélisme réglera la lenteur",
+          "competencyScores": { "profiling-analysis": 12 },
+          "effects": [
+            { "variable": "misdiagnosisRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Ajouter des threads sur un goulot d'attente ne fait qu'empiler plus de requêtes en attente de la même base : on traite un symptôme, pas la cause."
+        },
+        {
+          "id": "optimize-cpu",
+          "label": "Réécrire l'algorithme de calcul de la réponse pour gagner du CPU",
+          "competencyScores": { "profiling-analysis": 0, "bottleneck-diagnosis": 0 },
+          "effects": [
+            { "variable": "misdiagnosisRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le CPU n'est pas le goulot : optimiser le calcul ne changera rien à l'attente de la base. On investit sur le mauvais étage."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "instrumenter-la-prod" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "instrumenter-la-prod",
+      "title": "Observer en production",
+      "context": "Le banc de test local ne reproduit pas tout à fait le problème. Il faut confirmer le diagnostic sur du trafic réel et suivre une requête à travers les services.",
+      "event": "Comment confirmes-tu et guides-tu l'optimisation sur des données réelles ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["observability", "bottleneck-diagnosis"],
+      "choices": [
+        {
+          "id": "metrics-and-traces",
+          "label": "Exposer métriques (latence, débit, saturation) et traces distribuées, repérer le segment lent dans la trace, puis re-mesurer après le correctif",
+          "competencyScores": { "observability": 25, "bottleneck-diagnosis": 20 },
+          "effects": [
+            { "variable": "misdiagnosisRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Les métriques et traces révèlent le vrai comportement en production et localisent le segment coûteux, au lieu de conclure sur un banc artificiel."
+        },
+        {
+          "id": "logs-only",
+          "label": "Se contenter de quelques logs ajoutés à la main autour du code suspecté",
+          "competencyScores": { "observability": 8 },
+          "effects": [
+            { "variable": "misdiagnosisRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Des logs ponctuels ratent le cheminement complet de la requête et les régressions ailleurs : vision partielle, diagnostic fragile."
+        },
+        {
+          "id": "ship-blind",
+          "label": "Livrer l'optimisation CPU en production sans instrumentation, on verra bien",
+          "competencyScores": { "observability": 0, "bottleneck-diagnosis": 0 },
+          "effects": [
+            { "variable": "misdiagnosisRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans observabilité, on ne verra ni le vrai goulot ni la régression éventuelle : on vole à l'aveugle en production."
+        }
+      ],
+      "transitions": [
+        { "whenState": "misdiagnosisRisk >= 3", "nextNodeId": "incident-mauvais-etage" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-mauvais-etage",
+      "title": "Incident : on a optimisé le mauvais étage",
+      "context": "Le correctif CPU est en production, mais la latence n'a pas bougé : le goulot d'attente base est intact et le service commence à saturer sous la charge du soir.",
+      "event": "Comment reprends-tu le contrôle du diagnostic ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["bottleneck-diagnosis", "observability"],
+      "choices": [
+        {
+          "id": "reprofile-right-layer",
+          "label": "Reprendre le profiler et les traces, confirmer l'attente base comme goulot, réduire les appels et masquer l'I/O, puis valider le gain par la mesure",
+          "competencyScores": { "bottleneck-diagnosis": 35, "observability": 20 },
+          "effects": [
+            { "variable": "misdiagnosisRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On revient au profil réel : le goulot est l'I/O base. En l'attaquant, la latence tombe pour de bon, prouvée par la re-mesure."
+        },
+        {
+          "id": "keep-guessing",
+          "label": "Continuer d'ajouter des threads et des serveurs applicatifs en espérant que ça passe",
+          "competencyScores": { "bottleneck-diagnosis": 0, "observability": 0 },
+          "effects": [
+            { "variable": "serviceHealth", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On empile de la charge sur une base déjà au plafond : le service bascule en indisponibilité (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "serviceHealth < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Le profiler a désigné le vrai goulot I/O, le correctif l'a visé, et métriques comme traces confirment la latence redescendue.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Du temps et des ressources ont été dépensés sur le mauvais étage ; la base reste le goulot et le service est tombé sous la charge.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

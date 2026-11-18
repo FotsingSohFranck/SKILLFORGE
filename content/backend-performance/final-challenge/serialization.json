@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-serialisation",
+  "nodeSlug": "serialization",
+  "title": "Alléger des réponses qui coûtent cher",
+  "objective": "Réduire le coût CPU et réseau de la sérialisation en ne renvoyant que les champs utiles (projection, DTO, pagination), sans tomber dans la sur-ingénierie, pour qu'une liste volumineuse n'écroule plus le service.",
+  "briefing": "L'endpoint GET /api/v1/articles renvoie 200 articles d'un coup, chacun avec son contenu HTML complet, l'objet auteur entier et la liste intégrale des commentaires. La page met plusieurs secondes et, aux heures de pointe, la sérialisation de ces gros objets fait grimper CPU et mémoire du service. Ton rôle est d'alléger les réponses avec discernement. Contrainte : ne pas sur-ingénierer une API par ailleurs simple.",
+  "competencies": ["payload-shaping", "dto-projection", "right-sizing"],
+  "competencyWeights": { "payload-shaping": 40, "dto-projection": 35, "right-sizing": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "reduire-la-charge-utile",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "charge-utile-ecroule-le-service",
+      "description": "La réponse surdimensionnée a été maintenue sur le chemin critique : sous charge, la sérialisation de gros objets épuise CPU et mémoire jusqu'à l'indisponibilité.",
+      "whenState": "availability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "reduire-la-charge-utile",
+      "title": "Réduire la charge utile",
+      "context": "Chaque article sérialisé embarque un contenu HTML de plusieurs milliers de caractères, l'objet auteur complet et tous les commentaires, pour 200 articles d'un coup.",
+      "event": "Comment allèges-tu la réponse de liste ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["payload-shaping", "dto-projection"],
+      "choices": [
+        {
+          "id": "list-dto-and-page",
+          "label": "Exposer un DTO de liste ne contenant que l'utile (id, titre, nom de l'auteur, date, nombre de commentaires), paginer à 20, et charger le contenu complet via GET /articles/{id} à l'ouverture",
+          "competencyScores": { "payload-shaping": 40, "dto-projection": 20 },
+          "effects": [
+            { "variable": "payloadRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On ne transporte que ce qu'une liste affiche : moins de CPU de sérialisation et moins d'octets. Le détail lourd n'est chargé que si l'utilisateur ouvre l'article."
+        },
+        {
+          "id": "compress-only",
+          "label": "Garder la réponse entière mais activer gzip pour qu'elle pèse moins sur le réseau",
+          "competencyScores": { "payload-shaping": 12 },
+          "effects": [
+            { "variable": "payloadRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La compression réduit les octets transmis mais pas le CPU de sérialisation ni la mémoire pour construire ces gros objets : le coût serveur reste."
+        },
+        {
+          "id": "send-everything",
+          "label": "Tout renvoyer, y compris l'objet auteur complet avec email et mot de passe haché, le client ignorera ce qui ne l'intéresse pas",
+          "competencyScores": { "payload-shaping": 0, "dto-projection": 0 },
+          "effects": [
+            { "variable": "payloadRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sérialiser des champs inutiles et sensibles gonfle le coût et expose des données qui ne devraient jamais sortir : la pire option."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "eviter-la-sur-ingenierie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "eviter-la-sur-ingenierie",
+      "title": "Doser l'optimisation",
+      "context": "La liste est allégée. L'endpoint reste peu sollicité en volume absolu. Une voix propose de passer toute l'API en Protobuf et de multiplier les variantes de DTO.",
+      "event": "Jusqu'où pousses-tu l'optimisation ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["right-sizing", "dto-projection"],
+      "choices": [
+        {
+          "id": "measure-before-binary",
+          "label": "S'en tenir à la projection et la pagination tant que la mesure ne montre pas de vrai goulot, et réserver un format binaire comme Protobuf aux endpoints au volume et à la fréquence qui le justifient",
+          "competencyScores": { "right-sizing": 25, "dto-projection": 20 },
+          "effects": [
+            { "variable": "payloadRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On optimise là où la mesure montre un problème. Projection et pagination suffisent ici ; passer au binaire ajouterait de la complexité pour un gain nul."
+        },
+        {
+          "id": "protobuf-now",
+          "label": "Convertir toute l'API en Protobuf dès maintenant, par principe de performance",
+          "competencyScores": { "right-sizing": 8 },
+          "effects": [
+            { "variable": "payloadRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Imposer un format binaire sur une API peu sollicitée est de la sur-ingénierie : complexité d'outillage et de debug pour un bénéfice non mesuré."
+        },
+        {
+          "id": "revert-to-full",
+          "label": "Finalement revenir à la réponse complète pour « ne pas casser » d'éventuels clients",
+          "competencyScores": { "right-sizing": 0, "dto-projection": 0 },
+          "effects": [
+            { "variable": "payloadRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Revenir aux gros objets réintroduit le coût de sérialisation et le risque de saturation : on annule le gain et on garde le danger."
+        }
+      ],
+      "transitions": [
+        { "whenState": "payloadRisk >= 3", "nextNodeId": "incident-serialisation-sature" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-serialisation-sature",
+      "title": "Incident : la sérialisation sature le service",
+      "context": "La réponse volumineuse est restée en production. À l'heure de pointe, sérialiser 200 gros objets par appel, pour des milliers d'utilisateurs, épuise CPU et mémoire ; le service devient indisponible.",
+      "event": "Comment rétablis-tu le service ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["payload-shaping", "dto-projection"],
+      "choices": [
+        {
+          "id": "ship-light-dto",
+          "label": "Déployer en urgence le DTO de liste allégé et paginé, et constater la chute du CPU de sérialisation et de la mémoire",
+          "competencyScores": { "payload-shaping": 40, "dto-projection": 15 },
+          "effects": [
+            { "variable": "payloadRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Des réponses courtes se sérialisent vite et tiennent peu de mémoire : le service repasse sous le seuil de saturation."
+        },
+        {
+          "id": "add-instances-only",
+          "label": "Ajouter des instances applicatives et garder la réponse lourde telle quelle",
+          "competencyScores": { "payload-shaping": 0, "dto-projection": 0 },
+          "effects": [
+            { "variable": "availability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Plus d'instances sérialisent toujours des gros objets et frappent la même base : le coût reste et le service retombe (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La liste ne transporte que l'utile, paginée, et le détail lourd est chargé à la demande ; le coût de sérialisation est maîtrisé sans sur-ingénierie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "La réponse surdimensionnée est restée en place ; sous charge, la sérialisation de gros objets a épuisé CPU et mémoire jusqu'à l'indisponibilité.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

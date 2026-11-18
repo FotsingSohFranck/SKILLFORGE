@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-mesure",
+  "nodeSlug": "measure-first",
+  "title": "Optimiser sur preuve, pas sur intuition",
+  "objective": "Diriger l'effort d'optimisation sur un goulot prouvé par la mesure, avec un SLO chiffré comme critère d'arrêt, sans dégrader la production à l'aveugle.",
+  "briefing": "Tu es ingénieur performance sur SkillForge. La direction juge la plateforme « lente » et réclame une optimisation pour demain. Personne n'a de chiffres : chacun a son intuition sur le coupable. Ton rôle est de refuser de deviner, d'imposer une mesure et un objectif chiffré avant de toucher au code, puis de prouver le gain. Contrainte : une fenêtre courte, et aucune régression tolérée en production.",
+  "competencies": ["performance-measurement", "percentile-analysis", "slo-definition"],
+  "competencyWeights": { "performance-measurement": 40, "percentile-analysis": 30, "slo-definition": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-approche",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "slo-rompu-en-prod",
+      "description": "Une optimisation livrée sans mesure a dégradé la production : le SLO est rompu et personne ne peut le prouver ni revenir en arrière proprement.",
+      "whenState": "slaIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-approche",
+      "title": "Par où commencer",
+      "context": "La plateforme est jugée lente. Trois voix s'élèvent : refaire la sérialisation JSON, ajouter un cache partout, ou mesurer d'abord. La fenêtre est courte.",
+      "event": "Quelle démarche engages-tu en premier ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["performance-measurement", "slo-definition"],
+      "choices": [
+        {
+          "id": "measure-and-slo",
+          "label": "Mesurer une baseline (latence, débit, percentiles) et fixer un SLO chiffré, par exemple « p95 < 200 ms à 500 req/s », avant de toucher au code",
+          "competencyScores": { "performance-measurement": 40, "slo-definition": 30 },
+          "effects": [
+            { "variable": "blindRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On optimise ce qui est mesuré lent, avec un critère d'arrêt chiffré. La baseline permettra de prouver le gain et de détecter une régression."
+        },
+        {
+          "id": "quick-profile-no-target",
+          "label": "Lancer un profiling vite fait, sans baseline ni objectif, et commencer à corriger ce qui ressort",
+          "competencyScores": { "performance-measurement": 18 },
+          "effects": [
+            { "variable": "blindRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Mieux que rien, mais sans baseline ni SLO on ne saura ni quand s'arrêter ni si on a vraiment gagné."
+        },
+        {
+          "id": "optimize-hunch",
+          "label": "Optimiser tout de suite la sérialisation JSON, que « tout le monde sait » être le coupable",
+          "competencyScores": { "performance-measurement": 0, "slo-definition": 0 },
+          "effects": [
+            { "variable": "blindRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "L'intuition se trompe souvent sur l'emplacement du goulot : optimiser sans mesure, c'est un pari qui peut empirer les choses."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "lire-les-chiffres" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "lire-les-chiffres",
+      "title": "Interpréter la mesure",
+      "context": "La baseline tombe : latence moyenne de 60 ms, mais p99 à 2 s. Un dashboard affiche surtout la moyenne, qui rassure.",
+      "event": "Comment lis-tu ces chiffres pour décider de la cible ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["percentile-analysis", "performance-measurement"],
+      "choices": [
+        {
+          "id": "target-tail",
+          "label": "Raisonner en percentiles : la p99 à 2 s est le vrai problème, cibler la queue de distribution puis re-mesurer après chaque changement",
+          "competencyScores": { "percentile-analysis": 30, "performance-measurement": 10 },
+          "effects": [
+            { "variable": "blindRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "La moyenne écrase les requêtes lentes ; ce sont elles qui font l'expérience perçue et saturent les files. La p99 est la cible."
+        },
+        {
+          "id": "trust-average",
+          "label": "Se fier à la moyenne de 60 ms, conclure que c'est acceptable et ne rien prioriser",
+          "competencyScores": { "percentile-analysis": 8 },
+          "effects": [
+            { "variable": "blindRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La moyenne ment : 1 % des utilisateurs attend 2 s. Ignorer la p99, c'est ignorer ceux qui souffrent vraiment."
+        },
+        {
+          "id": "hide-p99",
+          "label": "Retirer la p99 du dashboard pour « faire baisser » le chiffre affiché et livrer tout de suite",
+          "competencyScores": { "percentile-analysis": 0, "performance-measurement": 0 },
+          "effects": [
+            { "variable": "blindRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Masquer la mesure au lieu de corriger le problème : on livre à l'aveugle et on perd toute preuve du vrai comportement."
+        }
+      ],
+      "transitions": [
+        { "whenState": "blindRisk >= 3", "nextNodeId": "incident-regression" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-regression",
+      "title": "Incident : régression livrée à l'aveugle",
+      "context": "Un changement a été poussé sans baseline. En production, la p99 a doublé et le SLO annoncé est rompu. L'astreinte demande une décision.",
+      "event": "Comment réagis-tu pour rétablir la confiance ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["performance-measurement", "slo-definition"],
+      "choices": [
+        {
+          "id": "measure-rollback",
+          "label": "Comparer à la baseline mesurée, prouver la régression, revenir à la version précédente, puis réoptimiser le vrai goulot avec un SLO explicite",
+          "competencyScores": { "performance-measurement": 40, "slo-definition": 25 },
+          "effects": [
+            { "variable": "blindRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La baseline transforme l'incident en preuve : on démontre la régression, on restaure le service, puis on repart sur du mesuré."
+        },
+        {
+          "id": "leave-it",
+          "label": "Laisser le changement en production : « les chiffres finiront par remonter », pas de rollback",
+          "competencyScores": { "performance-measurement": 0, "slo-definition": 0 },
+          "effects": [
+            { "variable": "slaIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On laisse un SLO rompu en production sans preuve ni retour arrière : atteinte directe à la fiabilité annoncée (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "slaIntegrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "L'effort est allé sur un goulot prouvé, la p99 est ramenée sous le SLO, et chaque gain est démontré par la mesure.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Du code tourne, mais le SLO est rompu en production et plus aucun chiffre ne permet de dire d'où vient la lenteur.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

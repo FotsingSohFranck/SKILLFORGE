@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-n-plus-un",
+  "nodeSlug": "n-plus-one",
+  "title": "Éteindre un N+1 qui empire avec les données",
+  "objective": "Détecter et corriger un problème N+1 en remplaçant 1 + N appels par une jointure ou un chargement par lots, avant d'envisager un cache, pour que la page cesse de ralentir avec le volume.",
+  "briefing": "La page de catalogue de SkillForge est devenue lente en production alors qu'elle était instantanée en développement. Elle charge la liste des parcours (1 requête), puis pour chaque parcours refait une requête pour ses nœuds. Avec 5000 éléments, la base reçoit des milliers d'appels par affichage. Ton rôle est d'éteindre ce N+1, pas de le cacher. Contrainte : corriger la cause avant d'ajouter la moindre couche de cache.",
+  "competencies": ["n-plus-one-detection", "query-batching", "cache-discipline"],
+  "competencyWeights": { "n-plus-one-detection": 35, "query-batching": 40, "cache-discipline": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "detecter-le-n-plus-un",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "n-plus-un-ecroule-la-base",
+      "description": "Le N+1 non corrigé a été laissé en production : le nombre d'appels croît avec les données jusqu'à écrouler la base sous la charge.",
+      "whenState": "availability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "detecter-le-n-plus-un",
+      "title": "Détecter le N+1",
+      "context": "La lenteur de la page croît avec la quantité de données. Les logs SQL montrent une requête de liste suivie d'une requête par élément.",
+      "event": "Comment établis-tu le diagnostic ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["n-plus-one-detection", "query-batching"],
+      "choices": [
+        {
+          "id": "count-queries",
+          "label": "Compter les requêtes d'un affichage (logs SQL, métriques) : constater 1 + N appels et reconnaître le motif N+1 dont la lenteur grandit avec les données",
+          "competencyScores": { "n-plus-one-detection": 35, "query-batching": 20 },
+          "effects": [
+            { "variable": "fanoutRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le symptôme (lenteur proportionnelle au volume) et le comptage des requêtes confirment le N+1 : c'est la première étape avant toute correction."
+        },
+        {
+          "id": "blame-network",
+          "label": "Attribuer la lenteur au réseau et demander une machine de base plus puissante",
+          "competencyScores": { "n-plus-one-detection": 10 },
+          "effects": [
+            { "variable": "fanoutRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une grosse machine absorbe un temps le symptôme mais pas la cause : le nombre d'appels continue de croître avec les données."
+        },
+        {
+          "id": "ignore-dev-fast",
+          "label": "Conclure qu'il n'y a pas de problème puisque la page est rapide en développement",
+          "competencyScores": { "n-plus-one-detection": 0, "query-batching": 0 },
+          "effects": [
+            { "variable": "fanoutRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le N+1 est invisible sur 5 éléments et dramatique sur 5000 : juger sur le volume de développement masque exactement ce bug."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "corriger-le-chargement" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "corriger-le-chargement",
+      "title": "Corriger le chargement",
+      "context": "Le N+1 est confirmé. Quelqu'un propose d'ajouter tout de suite un cache Redis devant la page pour masquer la lenteur.",
+      "event": "Quelle correction appliques-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["query-batching", "cache-discipline"],
+      "choices": [
+        {
+          "id": "join-or-batch",
+          "label": "Charger les données en une jointure unique (ou précharger par lots avec WHERE id IN (...)), supprimant les N requêtes, avant d'envisager un cache",
+          "competencyScores": { "query-batching": 40, "cache-discipline": 20 },
+          "effects": [
+            { "variable": "fanoutRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Une jointure ou un chargement par lots remplace 1 + N par un petit nombre de requêtes. On règle le N+1 avant tout cache, souvent avec un gain supérieur."
+        },
+        {
+          "id": "cache-over-nplus1",
+          "label": "Laisser le N+1 et poser un cache Redis devant toute la page pour masquer la lenteur",
+          "competencyScores": { "cache-discipline": 8 },
+          "effects": [
+            { "variable": "fanoutRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Cacher par-dessus un N+1 masque le problème : au premier trou de cache ou à l'invalidation, la rafale de requêtes revient frapper la base."
+        },
+        {
+          "id": "parallel-nplus1",
+          "label": "Garder les N requêtes mais les lancer en parallèle pour « aller plus vite »",
+          "competencyScores": { "query-batching": 0, "cache-discipline": 0 },
+          "effects": [
+            { "variable": "fanoutRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Paralléliser N requêtes envoie toujours des milliers d'appels à la base, d'un coup : on amplifie la pression au lieu de la supprimer."
+        }
+      ],
+      "transitions": [
+        { "whenState": "fanoutRisk >= 3", "nextNodeId": "incident-base-ecroulee" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-base-ecroulee",
+      "title": "Incident : la base s'écroule",
+      "context": "Le N+1 est resté en production. À l'heure de pointe, le catalogue chargé par des milliers d'utilisateurs émet un déluge de requêtes et la base ne répond plus.",
+      "event": "Comment reprends-tu le contrôle ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["query-batching", "n-plus-one-detection"],
+      "choices": [
+        {
+          "id": "collapse-to-join",
+          "label": "Déployer en urgence la version jointure/lots qui effondre le nombre de requêtes, vérifier par le comptage que 1 + N a disparu, puis surveiller la base",
+          "competencyScores": { "query-batching": 35, "n-plus-one-detection": 20 },
+          "effects": [
+            { "variable": "fanoutRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Réduire des milliers d'appels à quelques requêtes fait retomber la base immédiatement : on traite la cause, prouvé par le comptage."
+        },
+        {
+          "id": "add-capacity-hope",
+          "label": "Ajouter des réplicas de lecture et espérer absorber les milliers de requêtes par affichage",
+          "competencyScores": { "query-batching": 0, "n-plus-one-detection": 0 },
+          "effects": [
+            { "variable": "availability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Le fan-out croît avec les données : aucune quantité de réplicas ne suit, la base reste écroulée (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La page charge ses données en un petit nombre de requêtes, sa latence ne dépend plus du volume, et un cache ne sera ajouté que si la mesure le justifie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le N+1 est resté en place ; le nombre d'appels a crû avec les données jusqu'à écrouler la base sous la charge.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

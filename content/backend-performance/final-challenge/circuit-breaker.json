@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-disjoncteur",
+  "nodeSlug": "circuit-breaker",
+  "title": "Empêcher une dépendance lente de tout emporter",
+  "objective": "Protéger un service d'une dépendance distante défaillante avec timeout, retry prudent (backoff, jitter, limite, idempotence) et circuit breaker avec fallback, pour éviter la tempête de retries et la panne en cascade.",
+  "briefing": "Le service d'inscription de SkillForge appelle un service tiers de vérification d'e-mail, parfois lent (jusqu'à 5 s) et régulièrement en panne plusieurs minutes. La vérification est utile mais non bloquante. Aujourd'hui, l'appel n'a pas de timeout, retente en boucle immédiate, et une panne du tiers fait tomber l'inscription. Ton rôle est de poser timeout, retry prudent et disjoncteur avec repli. Contrainte : une inscription doit aboutir même si l'e-mail n'a pas pu être vérifié.",
+  "competencies": ["timeout-retry-policy", "circuit-breaking", "graceful-fallback"],
+  "competencyWeights": { "circuit-breaking": 40, "timeout-retry-policy": 35, "graceful-fallback": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "timeout-et-retry",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "panne-en-cascade",
+      "description": "Sans disjoncteur ni retry prudent, les appels vers un tiers en panne s'accumulent et une tempête de retries propage la défaillance à tout le service d'inscription, qui s'effondre.",
+      "whenState": "availability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "timeout-et-retry",
+      "title": "Timeout et retry prudent",
+      "context": "L'appel au tiers n'a pas de limite de temps et retente immédiatement en boucle quand il échoue. Le tiers est parfois lent, parfois muet.",
+      "event": "Comment encadres-tu cet appel distant ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["timeout-retry-policy", "circuit-breaking"],
+      "choices": [
+        {
+          "id": "timeout-backoff-jitter",
+          "label": "Poser un timeout court (la vérification n'est pas bloquante), limiter à quelques tentatives avec backoff exponentiel et jitter, et ne retenter que des opérations idempotentes",
+          "competencyScores": { "timeout-retry-policy": 35, "circuit-breaking": 20 },
+          "effects": [
+            { "variable": "cascadeRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Timeout pour ne pas bloquer une ressource, backoff et jitter pour espacer et étaler les tentatives, limite et idempotence pour ne pas amplifier la panne."
+        },
+        {
+          "id": "retry-no-backoff",
+          "label": "Garder un timeout mais retenter immédiatement, sans backoff ni limite, jusqu'à ce que ça marche",
+          "competencyScores": { "timeout-retry-policy": 10 },
+          "effects": [
+            { "variable": "cascadeRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Retenter tout de suite en boucle frappe le tiers en rafale et peut l'achever : sans backoff ni limite, c'est le germe d'une tempête de retries."
+        },
+        {
+          "id": "no-timeout-infinite-retry",
+          "label": "Pas de timeout et retries illimités, pour maximiser les chances de vérifier l'e-mail",
+          "competencyScores": { "timeout-retry-policy": 0, "circuit-breaking": 0 },
+          "effects": [
+            { "variable": "cascadeRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Attente infinie plus retries illimités immobilisent les ressources et triplent la charge sur un tiers déjà saturé : la panne se propage."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "disjoncteur-et-repli" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "disjoncteur-et-repli",
+      "title": "Disjoncteur et repli",
+      "context": "Le tiers tombe pour plusieurs minutes d'affilée. Continuer à l'appeler pendant ces périodes ne fait qu'épuiser les ressources de l'inscription.",
+      "event": "Comment protèges-tu le service pendant les pannes du tiers ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["circuit-breaking", "graceful-fallback"],
+      "choices": [
+        {
+          "id": "breaker-with-fallback",
+          "label": "Ajouter un circuit breaker (ouverture à ~50 % d'échecs, rester ouvert ~30 s) qui échoue vite quand le tiers est en panne, avec un fallback : marquer l'e-mail « non vérifié » et laisser l'inscription réussir",
+          "competencyScores": { "circuit-breaking": 40, "graceful-fallback": 20 },
+          "effects": [
+            { "variable": "cascadeRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le disjoncteur coupe les appels voués à l'échec (fail fast) et libère les ressources ; le fallback non bloquant permet à l'inscription d'aboutir malgré la panne."
+        },
+        {
+          "id": "breaker-no-fallback",
+          "label": "Mettre un circuit breaker mais, quand il est ouvert, faire échouer l'inscription",
+          "competencyScores": { "circuit-breaking": 12 },
+          "effects": [
+            { "variable": "cascadeRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le disjoncteur protège les ressources, mais sans repli il transforme une vérification non bloquante en point de panne : l'inscription échoue pour rien."
+        },
+        {
+          "id": "no-breaker-keep-calling",
+          "label": "Pas de disjoncteur : continuer d'appeler le tiers en panne à chaque inscription",
+          "competencyScores": { "circuit-breaking": 0, "graceful-fallback": 0 },
+          "effects": [
+            { "variable": "cascadeRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Appeler sans relâche une dépendance morte épuise threads et connexions : la panne du tiers se propage à tout le service d'inscription."
+        }
+      ],
+      "transitions": [
+        { "whenState": "cascadeRisk >= 3", "nextNodeId": "incident-cascade" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-cascade",
+      "title": "Incident : la panne se propage",
+      "context": "Le tiers est tombé et, sans disjoncteur, chaque inscription attend puis retente en masse. Les ressources de l'inscription sont saturées : le service entier ne répond plus, bien au-delà de la simple vérification.",
+      "event": "Comment stoppes-tu la propagation ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["circuit-breaking", "graceful-fallback"],
+      "choices": [
+        {
+          "id": "open-breaker-fallback",
+          "label": "Activer le disjoncteur pour couper net les appels au tiers en panne (fail fast) et basculer sur le fallback « e-mail non vérifié », puis vérifier que l'inscription redevient disponible",
+          "competencyScores": { "circuit-breaking": 40, "graceful-fallback": 20 },
+          "effects": [
+            { "variable": "cascadeRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Couper les appels inutiles libère les ressources et le fallback maintient le service rendu : l'inscription fonctionne à nouveau, en dégradé assumé."
+        },
+        {
+          "id": "retry-harder",
+          "label": "Augmenter encore les retries vers le tiers pour « forcer » la vérification à passer",
+          "competencyScores": { "circuit-breaking": 0, "graceful-fallback": 0 },
+          "effects": [
+            { "variable": "availability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Plus de retries sur un tiers mort amplifie la tempête et achève le service : l'inscription reste indisponible (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "L'appel au tiers est borné par un timeout, retenté avec prudence, et coupé par un disjoncteur en cas de panne ; le fallback laisse l'inscription aboutir sans propager la défaillance.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Faute de disjoncteur et de retry prudent, la panne du tiers s'est propagée en cascade ; le service d'inscription s'est effondré.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

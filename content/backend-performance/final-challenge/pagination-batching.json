@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-pagination",
+  "nodeSlug": "pagination-batching",
+  "title": "Servir et traiter sans tout charger",
+  "objective": "Paginer efficacement un gros jeu de résultats (curseur plutôt qu'OFFSET profond) et regrouper les écritures par lots idempotents, pour éviter de tout charger d'un coup et de saturer la mémoire.",
+  "briefing": "Un export de SkillForge charge toute une table d'un seul SELECT pour l'afficher, et un traitement de masse fait une requête par ligne sur 5000 identifiants. En production, l'export sature la mémoire du service et le traitement inonde la base de milliers d'aller-retours. Ton rôle est de paginer la lecture et de grouper les écritures. Contrainte : la navigation doit rester stable même quand des lignes sont insérées.",
+  "competencies": ["pagination-strategy", "batch-processing", "idempotency"],
+  "competencyWeights": { "pagination-strategy": 40, "batch-processing": 35, "idempotency": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "paginer-la-lecture",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "oom-chargement-massif",
+      "description": "Le chargement de la totalité des lignes d'un coup a été maintenu : sous charge, la mémoire du service est saturée jusqu'au crash et à l'indisponibilité.",
+      "whenState": "availability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "paginer-la-lecture",
+      "title": "Paginer la lecture",
+      "context": "L'écran a besoin de 20 lignes à la fois sur une table de millions de lignes, avec défilement infini. On hésite entre OFFSET profond et pagination par curseur.",
+      "event": "Quelle stratégie de pagination choisis-tu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["pagination-strategy", "batch-processing"],
+      "choices": [
+        {
+          "id": "keyset-cursor",
+          "label": "Pagination par curseur (keyset) : WHERE id > dernier_id ORDER BY id LIMIT 20, en s'appuyant sur l'index de la colonne triée",
+          "competencyScores": { "pagination-strategy": 40, "batch-processing": 15 },
+          "effects": [
+            { "variable": "loadAllRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le curseur positionne directement via l'index : coût constant quelle que soit la profondeur et navigation stable malgré insertions ou suppressions."
+        },
+        {
+          "id": "deep-offset",
+          "label": "Pagination par OFFSET/LIMIT, y compris pour les pages très profondes (OFFSET 100000)",
+          "competencyScores": { "pagination-strategy": 15 },
+          "effects": [
+            { "variable": "loadAllRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "OFFSET fait parcourir et jeter toutes les lignes sautées : lent sur grands décalages, et instable si une ligne est insérée entre deux pages."
+        },
+        {
+          "id": "load-all-paginate-memory",
+          "label": "Charger toute la table en mémoire puis la découper en pages côté application",
+          "competencyScores": { "pagination-strategy": 0, "batch-processing": 0 },
+          "effects": [
+            { "variable": "loadAllRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Tout charger d'un coup fait lire d'énormes volumes, gonfle le réseau et sature la mémoire du service : exactement ce qu'on veut éviter."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "traiter-par-lots" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "traiter-par-lots",
+      "title": "Traiter les écritures par lots",
+      "context": "Un traitement met à jour un statut pour 5000 identifiants, aujourd'hui avec une requête par identifiant. Le job peut échouer au milieu et être relancé.",
+      "event": "Comment regroupes-tu ces écritures ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["batch-processing", "idempotency"],
+      "choices": [
+        {
+          "id": "batched-idempotent",
+          "label": "Découper en lots d'une taille raisonnable (par exemple 1000) et mettre à jour chaque lot en une requête (WHERE id = ANY(...)), en rendant l'opération rejouable sans doublon",
+          "competencyScores": { "batch-processing": 35, "idempotency": 20 },
+          "effects": [
+            { "variable": "loadAllRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On passe de 5000 aller-retours à 5 requêtes groupées ; une taille modérée évite de tenir des verrous trop longtemps, et l'idempotence protège le rejeu."
+        },
+        {
+          "id": "one-giant-batch",
+          "label": "Faire un seul énorme lot couvrant les 5000 identifiants pour aller au plus vite",
+          "competencyScores": { "batch-processing": 12 },
+          "effects": [
+            { "variable": "loadAllRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un lot trop gros consomme beaucoup de mémoire, tient des verrous longtemps et peut dépasser les limites de la base : il faut une taille intermédiaire."
+        },
+        {
+          "id": "keep-row-by-row",
+          "label": "Garder une requête par identifiant, c'est plus simple à écrire",
+          "competencyScores": { "batch-processing": 0, "idempotency": 0 },
+          "effects": [
+            { "variable": "loadAllRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "5000 requêtes unitaires paient 5000 fois le coût du réseau et du traitement : c'est le gaspillage même que le traitement par lots élimine."
+        }
+      ],
+      "transitions": [
+        { "whenState": "loadAllRisk >= 3", "nextNodeId": "incident-memoire-saturee" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-memoire-saturee",
+      "title": "Incident : mémoire saturée",
+      "context": "L'export qui charge tout d'un coup a été conservé. Un utilisateur lance l'export sur une grosse table à l'heure de pointe ; la mémoire du service grimpe et le processus est tué.",
+      "event": "Comment rétablis-tu le service ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["pagination-strategy", "batch-processing"],
+      "choices": [
+        {
+          "id": "stream-paginated",
+          "label": "Remplacer le chargement massif par un parcours paginé par curseur qui lit et émet les lignes par tranches, à mémoire constante, puis surveiller la mémoire qui se stabilise",
+          "competencyScores": { "pagination-strategy": 35, "batch-processing": 20 },
+          "effects": [
+            { "variable": "loadAllRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Lire par pages à mémoire constante supprime le pic : le service traite n'importe quel volume sans jamais tout charger."
+        },
+        {
+          "id": "bump-heap",
+          "label": "Augmenter simplement la mémoire allouée au service et relancer l'export tel quel",
+          "competencyScores": { "pagination-strategy": 0, "batch-processing": 0 },
+          "effects": [
+            { "variable": "availability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Plus de mémoire recule le seuil mais ne change pas le principe : une table assez grande re-sature le service, qui retombe (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La lecture est paginée par curseur à coût constant et stable, les écritures sont groupées en lots idempotents, et la mémoire reste maîtrisée quel que soit le volume.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le chargement de tout d'un coup est resté en place ; sous charge, la mémoire a saturé jusqu'au crash et à l'indisponibilité.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

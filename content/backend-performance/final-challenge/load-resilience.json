@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-charge",
+  "nodeSlug": "load-resilience",
+  "title": "Tenir sous la charge ou tomber proprement",
+  "objective": "Connaître la capacité réelle par un test de charge, appliquer de la backpressure pour refuser vite l'excédent, et dégrader gracieusement face à une dépendance en panne, plutôt que d'accepter tout et s'effondrer.",
+  "briefing": "Une campagne va tripler le trafic de SkillForge. Personne ne connaît le point de rupture du service, qui accepte aujourd'hui toutes les requêtes sans limite et plante en bloc dès qu'une dépendance ralentit. Ton rôle est d'éprouver la capacité par un test de charge, puis de rendre le service résilient par la backpressure et la dégradation gracieuse. Contrainte : mieux vaut un service dégradé qu'un effondrement complet.",
+  "competencies": ["load-testing", "backpressure", "graceful-degradation"],
+  "competencyWeights": { "backpressure": 40, "load-testing": 35, "graceful-degradation": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "eprouver-la-capacite",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "effondrement-sous-charge",
+      "description": "Le service a accepté plus de trafic qu'il ne pouvait en traiter, sans backpressure : la file a débordé et tout s'est effondré, au lieu de refuser proprement l'excédent.",
+      "whenState": "availability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "eprouver-la-capacite",
+      "title": "Éprouver la capacité",
+      "context": "On ignore le débit auquel la p99 explose ou les erreurs apparaissent. La campagne approche et la capacité n'est pour l'instant qu'une hypothèse.",
+      "event": "Comment établis-tu la capacité réelle ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["load-testing", "backpressure"],
+      "choices": [
+        {
+          "id": "load-test-find-knee",
+          "label": "Lancer un test de charge simulant un trafic réaliste à débit croissant, observer où la p99 explose et où les erreurs apparaissent : ce seuil est la capacité réelle à protéger",
+          "competencyScores": { "load-testing": 35, "backpressure": 20 },
+          "effects": [
+            { "variable": "overloadRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le test de charge trouve le point de rupture avant les utilisateurs. Sans lui, la capacité reste une hypothèse et on découvre la limite en production."
+        },
+        {
+          "id": "guess-capacity",
+          "label": "Estimer la capacité d'après l'intuition de l'équipe, sans test",
+          "competencyScores": { "load-testing": 10 },
+          "effects": [
+            { "variable": "overloadRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une capacité devinée est un pari : le vrai seuil peut être bien plus bas, et on le découvrira au pire moment, pendant le pic."
+        },
+        {
+          "id": "add-servers-blind",
+          "label": "Ne pas tester et ajouter des serveurs au hasard « pour être sûr de tenir »",
+          "competencyScores": { "load-testing": 0, "backpressure": 0 },
+          "effects": [
+            { "variable": "overloadRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans connaître le goulot, ajouter des serveurs déplace souvent le problème vers la base et ne garantit rien : on reste aveugle au point de rupture."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "backpressure-et-degradation" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "backpressure-et-degradation",
+      "title": "Backpressure et dégradation",
+      "context": "La campagne pousse la demande au-delà de la capacité mesurée, et une dépendance commence à tomber en panne par intermittence.",
+      "event": "Comment réagis-tu quand la demande dépasse la capacité ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["backpressure", "graceful-degradation"],
+      "choices": [
+        {
+          "id": "shed-and-degrade",
+          "label": "Appliquer de la backpressure : refuser vite l'excédent (429, file bornée) au-delà de la capacité, et dégrader gracieusement face à la dépendance en panne (timeout, circuit breaker, repli en cache)",
+          "competencyScores": { "backpressure": 40, "graceful-degradation": 20 },
+          "effects": [
+            { "variable": "overloadRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Refuser proprement l'excédent garde le service vivant pour ceux qu'il peut traiter ; la dégradation gracieuse rend un résultat partiel plutôt que de tout perdre."
+        },
+        {
+          "id": "unbounded-queue",
+          "label": "Mettre toute la demande en file d'attente sans limite, pour ne rien refuser",
+          "competencyScores": { "backpressure": 10 },
+          "effects": [
+            { "variable": "overloadRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une file non bornée au-delà de la capacité gonfle la latence et la mémoire jusqu'à l'effondrement : accepter plus qu'on ne peut traiter garantit de tout rater."
+        },
+        {
+          "id": "accept-all-no-fallback",
+          "label": "Tout accepter sans limite et sans repli, en comptant sur la dépendance pour se rétablir vite",
+          "competencyScores": { "backpressure": 0, "graceful-degradation": 0 },
+          "effects": [
+            { "variable": "overloadRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Accepter tout sans backpressure ni repli, pendant qu'une dépendance tombe, propage la panne et effondre le service en bloc."
+        }
+      ],
+      "transitions": [
+        { "whenState": "overloadRisk >= 3", "nextNodeId": "incident-effondrement" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-effondrement",
+      "title": "Incident : le service s'effondre",
+      "context": "Faute de backpressure, le service a accepté tout le trafic du pic ; la file a débordé, la latence a explosé et il ne répond plus à personne, au lieu de servir au moins une partie des requêtes.",
+      "event": "Comment limites-tu la casse et rétablis-tu le service ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["backpressure", "graceful-degradation"],
+      "choices": [
+        {
+          "id": "shed-load-recover",
+          "label": "Borner l'admission et refuser vite l'excédent (429) au niveau de la capacité mesurée, dégrader les fonctions non essentielles, puis laisser la file se vider et le service se rétablir",
+          "competencyScores": { "backpressure": 40, "graceful-degradation": 20 },
+          "effects": [
+            { "variable": "overloadRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Refuser l'excédent ramène la charge sous la capacité : le service repart et sert ce qu'il peut, en mode dégradé assumé plutôt qu'effondré."
+        },
+        {
+          "id": "keep-accepting",
+          "label": "Continuer d'accepter tout le trafic en espérant que le pic retombe de lui-même",
+          "competencyScores": { "backpressure": 0, "graceful-degradation": 0 },
+          "effects": [
+            { "variable": "availability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Continuer d'accepter plus que la capacité maintient la file en débordement : le service reste effondré et ne rend plus aucun service (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La capacité est connue par le test de charge, l'excédent est refusé proprement par backpressure, et la dégradation gracieuse maintient un service partiel face aux pannes.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le service a accepté plus que sa capacité sans backpressure ; la file a débordé et tout s'est effondré au lieu de refuser proprement l'excédent.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

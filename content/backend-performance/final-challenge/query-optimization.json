@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "backend-performance-requetes",
+  "nodeSlug": "query-optimization",
+  "title": "Réécrire une requête que l'index ignore",
+  "objective": "Lire un plan EXPLAIN pour comprendre pourquoi une requête est lente, puis la réécrire pour qu'elle lise moins de données et utilise l'index existant, au lieu de deviner.",
+  "briefing": "Un rapport mensuel interroge la table des factures avec WHERE EXTRACT(YEAR FROM date_emission) = 2026. Malgré un index sur date_emission, EXPLAIN ANALYZE montre un Seq Scan et la requête met plusieurs secondes, bloquant une connexion précieuse. Ton rôle est de comprendre le plan et de réécrire la requête, pas d'empiler des index au hasard. Contrainte : utiliser l'index déjà présent.",
+  "competencies": ["explain-analysis", "query-rewriting", "index-usage"],
+  "competencyWeights": { "explain-analysis": 35, "query-rewriting": 40, "index-usage": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "lire-explain",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "requete-lente-en-prod",
+      "description": "La requête lue intégralement en Seq Scan a été laissée sur le chemin critique : sous charge, elle monopolise les connexions jusqu'à rendre le service indisponible.",
+      "whenState": "availability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "lire-explain",
+      "title": "Comprendre le plan",
+      "context": "EXPLAIN ANALYZE montre un Seq Scan alors qu'un index existe sur date_emission. La fonction EXTRACT(YEAR FROM date_emission) est appliquée à la colonne filtrée.",
+      "event": "Pourquoi l'index n'est-il pas utilisé, selon toi ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["explain-analysis", "index-usage"],
+      "choices": [
+        {
+          "id": "function-breaks-index",
+          "label": "Comprendre qu'appliquer une fonction à la colonne filtrée empêche d'utiliser l'index brut : la base doit calculer EXTRACT sur chaque ligne, d'où le Seq Scan",
+          "competencyScores": { "explain-analysis": 35, "index-usage": 25 },
+          "effects": [
+            { "variable": "planRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le plan le dit : la fonction sur la colonne rend l'index inutilisable. C'est la lecture correcte du Seq Scan, base de la réécriture."
+        },
+        {
+          "id": "stats-stale",
+          "label": "Supposer que les statistiques sont périmées et relancer ANALYZE en espérant que le plan change",
+          "competencyScores": { "explain-analysis": 12 },
+          "effects": [
+            { "variable": "planRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Des stats fraîches ne changent rien ici : tant que la fonction enveloppe la colonne, l'index reste hors jeu."
+        },
+        {
+          "id": "index-not-worth",
+          "label": "Conclure que l'index est inutile et le supprimer",
+          "competencyScores": { "explain-analysis": 0, "index-usage": 0 },
+          "effects": [
+            { "variable": "planRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "L'index est bon, c'est la requête qui l'empêche de servir. Le supprimer condamne aussi toutes les requêtes qui l'utilisaient correctement."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "reecrire-la-requete" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "reecrire-la-requete",
+      "title": "Réécrire la requête",
+      "context": "Il faut filtrer les factures de 2026 en laissant l'index travailler, et ne ramener que les colonnes utiles au rapport.",
+      "event": "Comment réécris-tu la requête ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["query-rewriting", "index-usage"],
+      "choices": [
+        {
+          "id": "range-and-projection",
+          "label": "Remplacer EXTRACT par une plage de dates sur la colonne indexée (date_emission >= '2026-01-01' AND < '2027-01-01') et ne sélectionner que les colonnes utiles au lieu de SELECT *",
+          "competencyScores": { "query-rewriting": 40, "index-usage": 20 },
+          "effects": [
+            { "variable": "planRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "La plage de dates laisse l'index positionner directement les lignes ; la projection réduit le volume lu et transporté. La requête la plus rapide lit le moins de données."
+        },
+        {
+          "id": "limit-only",
+          "label": "Garder EXTRACT mais ajouter un LIMIT pour « rendre la main plus vite »",
+          "competencyScores": { "query-rewriting": 10 },
+          "effects": [
+            { "variable": "planRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un LIMIT par-dessus un Seq Scan filtré par fonction fait toujours balayer la table : l'index reste inutilisé, le gain est fragile."
+        },
+        {
+          "id": "select-star-everywhere",
+          "label": "Laisser la requête telle quelle et augmenter le nombre de connexions pour compenser",
+          "competencyScores": { "query-rewriting": 0, "index-usage": 0 },
+          "effects": [
+            { "variable": "planRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Multiplier les connexions sur une requête qui balaie toute la table ne fait qu'étaler la saturation : la cause reste entière."
+        }
+      ],
+      "transitions": [
+        { "whenState": "planRisk >= 3", "nextNodeId": "incident-connexions-prises" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-connexions-prises",
+      "title": "Incident : les connexions sont prises",
+      "context": "La requête non optimisée est appelée en boucle par un tableau de bord. Chaque exécution dure plusieurs secondes, monopolise une connexion, et le pool se vide : le service ralentit pour tout le monde.",
+      "event": "Comment débloques-tu la situation ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["query-rewriting", "explain-analysis"],
+      "choices": [
+        {
+          "id": "deploy-rewrite",
+          "label": "Déployer la requête réécrite en plage de dates, vérifier par EXPLAIN qu'elle passe en Index Scan, et constater les connexions libérées",
+          "competencyScores": { "query-rewriting": 35, "explain-analysis": 20 },
+          "effects": [
+            { "variable": "planRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La requête réécrite passe de plusieurs secondes à quelques millisecondes : les connexions se libèrent et le service respire, confirmé par le plan."
+        },
+        {
+          "id": "kill-and-retry",
+          "label": "Tuer les requêtes lentes et laisser le tableau de bord les relancer à l'identique",
+          "competencyScores": { "query-rewriting": 0, "explain-analysis": 0 },
+          "effects": [
+            { "variable": "availability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Relancer la même requête en Seq Scan reprend aussitôt les connexions : le service reste indisponible (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La requête réécrite utilise l'index, lit peu de données et répond en quelques millisecondes ; le rapport ne bloque plus les connexions.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "La requête en Seq Scan est restée sur le chemin critique ; sous charge elle a monopolisé les connexions jusqu'à l'indisponibilité.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

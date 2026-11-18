@@ -7,18 +7,18 @@
 
 | Parcours | Nœuds | Statut | Notes |
 |---|---:|:--:|---|
-| backend | 26 | 🔄 | `transactions-acid` fait (exemple de référence) ; 25 restants |
+| backend | 26 | ✅ | 26 défis (dont transactions-acid), ingéré + commité |
 | docker | 16 | ✅ | 16 défis, ingéré + commité |
 | kubernetes | 20 | ✅ | 20 défis, ingéré + commité |
 | terraform | 19 | ✅ | 19 défis, ingéré + commité |
 | java-17-21 | 26 | 🔄 | vague 2 |
-| rust | 20 | 🔄 | vague 2 |
+| rust | 20 | ✅ | 20 défis, ingéré + commité |
 | software-design | 22 | 🔄 | vague 2 |
 | software-architect | 23 | 🔄 | vague 2 |
-| api-security | 18 | ⬜ | |
-| backend-performance | 18 | ⬜ | |
-| aws | 18 | ⬜ | |
-| prompt-engineering | 18 | ⬜ | |
+| api-security | 18 | ✅ | 18 défis, ingéré + commité |
+| backend-performance | 18 | ✅ | 18 défis, ingéré + commité |
+| aws | 18 | ✅ | 18 défis, ingéré + commité |
+| prompt-engineering | 18 | ✅ | 18 défis, ingéré + commité |
 | dapr | 20 | ⬜ | |
 | kcna | 15 | ⬜ | certification |
 | cka | 15 | ⬜ | certification |
