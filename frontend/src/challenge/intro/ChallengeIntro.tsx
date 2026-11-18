@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ChallengeMode } from '../../api/challenge'
 import GenericIntro from './GenericIntro'
 import { resolveConcept } from './registry'
@@ -78,7 +79,10 @@ export function ChallengeIntro({ concept, title, mode, onEnter }: ChallengeIntro
     window.setTimeout(() => onEnterRef.current(), DIVE_MS)
   }
 
-  return (
+  // Rendu via portail sur <body> : la cinématique doit recouvrir tout l'écran, or la zone de
+  // contenu de l'app (`view-transition-name: page`) crée un contexte d'empilement qui piégerait
+  // l'overlay sous le header. Le portail l'en fait sortir.
+  return createPortal(
     <div className={styles.stage} data-diving={diving}>
       <div className={styles.scaler}>
         <Suspense fallback={null}>
@@ -100,6 +104,7 @@ export function ChallengeIntro({ concept, title, mode, onEnter }: ChallengeIntro
           Entrer dans l'épreuve ›
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
