@@ -130,7 +130,6 @@ function AnimatedRoutes() {
           <Route path="nodes/:id" element={<NodePage />} />
           <Route path="lessons/:id" element={<LessonPage />} />
           <Route path="challenges/:id" element={<ChallengePage />} />
-          <Route path="final-challenge/:nodeId" element={<FinalChallengePage />} />
           <Route path="certificate/:slug" element={<CertificatePage />} />
           <Route path="exams/:id" element={<ExamPage />} />
           <Route path="profile" element={<ProfilePage />} />
@@ -139,6 +138,9 @@ function AnimatedRoutes() {
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>
+        {/* Final Challenge : « salle d'épreuve » plein cadre, hors AppLayout (ni sidebar, ni
+            barre XP, ni recherche) — l'apprenant n'a que l'essentiel de la mission (SF-93d). */}
+        <Route path="final-challenge/:nodeId" element={<FinalChallengePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

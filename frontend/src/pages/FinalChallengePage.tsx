@@ -38,7 +38,18 @@ export function FinalChallengePage() {
   const [error, setError] = useState<string | null>(null)
   const [lessons, setLessons] = useState<Lesson[] | null>(null)
   const [showLessons, setShowLessons] = useState(false)
+  const [confirmQuit, setConfirmQuit] = useState(false)
   const started = useRef(false)
+
+  // Sortie : en mode certificatif, on confirme avant de quitter une mission lancée (le score fait
+  // foi) ; en formatif, sortie directe. L'apprenant reprend là où il s'est arrêté s'il revient.
+  function quit() {
+    if (attempt?.mode === 'CERTIFICATIF' && phase === 'playing') {
+      setConfirmQuit(true)
+      return
+    }
+    navigate(`/nodes/${nodeId}`)
+  }
 
   function openLessons() {
     setShowLessons(true)
@@ -182,11 +193,7 @@ export function FinalChallengePage() {
         {phase === 'playing' && attempt?.node && (
           <div className={styles.play}>
             <header className={styles.topbar}>
-              <button
-                type="button"
-                className={styles.quit}
-                onClick={() => navigate(`/nodes/${nodeId}`)}
-              >
+              <button type="button" className={styles.quit} onClick={quit}>
                 ← Quitter
               </button>
               <GuidancePill guidance={attempt.guidance} />
@@ -239,6 +246,13 @@ export function FinalChallengePage() {
 
             {showLessons && (
               <LessonsDrawer lessons={lessons} onClose={() => setShowLessons(false)} />
+            )}
+
+            {confirmQuit && (
+              <ConfirmQuit
+                onCancel={() => setConfirmQuit(false)}
+                onConfirm={() => navigate(`/nodes/${nodeId}`)}
+              />
             )}
           </div>
         )}
@@ -351,6 +365,39 @@ function Report({
           Rejeu non disponible : épreuve certificative (le score fait foi).
         </p>
       )}
+    </div>
+  )
+}
+
+function ConfirmQuit({ onCancel, onConfirm }: { onCancel: () => void; onConfirm: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+  return (
+    <div
+      className={styles.confirmOverlay}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Quitter l'épreuve"
+    >
+      <button type="button" className={styles.drawerScrim} aria-label="Annuler" onClick={onCancel} />
+      <div className={styles.confirmCard}>
+        <h3 className={styles.confirmTitle}>Quitter l'épreuve certificative ?</h3>
+        <p className={styles.confirmText}>
+          Le score fait foi. Tu pourras reprendre là où tu t'es arrêté, mais le rejeu reste
+          indisponible.
+        </p>
+        <div className={styles.actions}>
+          <Button variant="secondary" onClick={onCancel}>
+            Rester dans l'épreuve
+          </Button>
+          <Button onClick={onConfirm}>Quitter</Button>
+        </div>
+      </div>
     </div>
   )
 }

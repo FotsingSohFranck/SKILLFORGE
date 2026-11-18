@@ -1736,7 +1736,7 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
     branches avec fin, compétences obligatoires couvertes → validations avant publication) ;
     accessibilité de l'UI immersive ; dépend de l'effort de tests front (SF-42).
 
-- 🚧 **SF-93 — Épic : Cinématiques d'entrée « Concept » du Final Challenge** (SF-93a + 93b faits)
+- 🚧 **SF-93 — Épic : Cinématiques d'entrée « Concept » du Final Challenge** (SF-93a/b/d faits)
   - **Intention** : avant d'entrer dans l'épreuve, l'apprenant vit une **cinématique immersive**
     propre au scénario (« boss final du nœud »). Chaque Final Challenge a **son concept** →
     l'apprenant est toujours ravi d'arriver à la fin. Interaction : la scène se compose, puis
@@ -1775,6 +1775,11 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
       migration **V19** posant `introConcept: "dossier-enquete"` sur la version publiée (V18 non
       modifiée). Rendu film (étalonnage + grain + vignette + fuite rouge) ; polices de l'app
       (Inter/mono) en attendant un éventuel ajout de polices display (follow-up). Build Vite vert.
+    - ✅ **SF-93d — « Salle d'épreuve » plein cadre** — **TERMINÉ** : la route
+      `final-challenge/:nodeId` sort de `AppLayout` (ni sidebar, ni barre XP, ni recherche) →
+      l'apprenant n'a que l'essentiel de la mission (Quitter, trajectoire, décisions, journal,
+      cours en formatif, bilan). Sortie **confirmée en certificatif** (dialogue `ConfirmQuit`,
+      Échap pour annuler) ; directe en formatif. `.stage` en pleine hauteur (`100dvh`).
     - **SF-93c+ — Un concept par lot** : un nouveau concept thématique par famille de Final
       Challenge, ajouté au registre au fil des scénarios (hors périmètre tant que 93a/93b non actés).
   - **Dépendances / notes** : s'appuie sur SF-92c (UI immersive) ; indépendant de SF-92f/g/h (gelés).
