@@ -1,0 +1,33 @@
+# Progression — Final Challenges par nœud (SF-94)
+
+> Objectif : **un Final Challenge (exercice de fin de nœud) par nœud, pour tous les parcours**.
+> Infra & gabarit : voir `GABARIT.md`. Boucle : author (agents) → `validate.mjs` → `ingest.mjs`
+> (`--api http://localhost:8090`) → commit par parcours.
+> Statuts : ⬜ à faire · 🔄 en cours (agent) · ✅ authoré+validé+ingéré+commité.
+
+| Parcours | Nœuds | Statut | Notes |
+|---|---:|:--:|---|
+| backend | 26 | 🔄 | `transactions-acid` fait (exemple de référence) ; 25 restants |
+| docker | 16 | 🔄 | vague 1 |
+| kubernetes | 20 | 🔄 | vague 1 |
+| terraform | 19 | 🔄 | vague 1 |
+| java-17-21 | 26 | ⬜ | |
+| rust | 20 | ⬜ | |
+| software-design | 22 | ⬜ | |
+| software-architect | 23 | ⬜ | |
+| api-security | 18 | ⬜ | |
+| backend-performance | 18 | ⬜ | |
+| aws | 18 | ⬜ | |
+| prompt-engineering | 18 | ⬜ | |
+| dapr | 20 | ⬜ | |
+| kcna | 15 | ⬜ | certification |
+| cka | 15 | ⬜ | certification |
+| ckad | 15 | ⬜ | certification |
+| demo | 2 | ⬜ | mini-démo |
+
+**Total ≈ 311 nœuds.** Le nœud *caching* du seed (`…d4`) a déjà un défi (V18) — distinct du nœud
+`caching` du parcours backend.
+
+**Décision en attente (utilisateur)** : faut-il basculer `requires_challenge = true` (gating
+obligatoire de complétion) sur les nœuds, ou laisser le défi **disponible mais non bloquant** ?
+Choix actuel : disponible, non bloquant (pas de régression de progression).

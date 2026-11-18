@@ -1794,6 +1794,18 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
     Décision à acter : où stocker `introConcept` (au `ScenarioDefinition`, non notant) — à confirmer
     avant 93a.
 
+- 🚧 **SF-94 — Épic : un Final Challenge (exercice de fin de nœud) + intro pour TOUS les nœuds**
+  - **But** : couvrir chaque nœud de chaque parcours (~311) par un scénario de décisions scoré,
+    précédé de son intro (briefing). Généré par agents parallèles, ancré dans le contenu du nœud.
+  - ✅ **SF-94a — Infra d'ingestion** : Final Challenges câblés dans le pipeline de contenu
+    (`content/<parcours>/final-challenge/<node>.json`, `nodeSlug` résolu → UUID, import via
+    `/api/v1/final-challenges/scenarios/import`, validation miroir du backend). GABARIT +
+    exemple de référence (`backend/transactions-acid`) prouvés de bout en bout.
+  - 🔄 **SF-94b — Génération par parcours** : suivi détaillé dans `content/challenge/PROGRESSION-FC.md`.
+    Boucle : author (agents) → `validate.mjs` → `ingest.mjs` → commit par parcours.
+  - **Décision en attente** : gating `requires_challenge` (défi bloquant la complétion) vs défi
+    disponible non bloquant. Choix courant : **disponible, non bloquant** (zéro régression).
+
 **Revue de lot 6 (à faire en fin de lot) :** un apprenant termine un nœud, lance une mission
 simulée, prend des décisions qui font évoluer l'état, et obtient un bilan par compétence —
 le tout déterministe, versionné et rejouable.
