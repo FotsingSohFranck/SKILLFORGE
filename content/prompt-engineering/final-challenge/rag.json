@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "prompt-engineering-rag",
+  "nodeSlug": "rag",
+  "title": "Ancrer les réponses dans les bonnes données",
+  "objective": "Rendre un assistant fiable en récupérant les passages pertinents et en ancrant la réponse dans les sources, plutôt qu'en laissant le modèle inventer.",
+  "briefing": "Tu bâtis un assistant qui répond aux questions des employés sur les procédures internes. Sans accès aux documents, il invente des réponses plausibles mais fausses. Tu dois l'ancrer dans la base documentaire et garantir qu'il cite ses sources, sans injecter n'importe quoi dans le prompt.",
+  "competencies": ["retrieval-grounding", "source-citation", "context-injection"],
+  "competencyWeights": { "retrieval-grounding": 34, "source-citation": 33, "context-injection": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-grounding",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "hallucinated-procedure-served",
+      "description": "Une procédure inventée a été servie comme officielle, sans source vérifiable : un employé l'a suivie à tort.",
+      "whenState": "reliability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-grounding",
+      "title": "Récupérer avant de générer",
+      "context": "Le modèle ne connaît pas vos procédures internes. Aujourd'hui, on lui pose la question nue et il répond de mémoire, souvent à côté.",
+      "event": "Comment fonder les réponses sur vos données ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["retrieval-grounding", "context-injection"],
+      "choices": [
+        {
+          "id": "retrieve-then-generate",
+          "label": "Indexer les procédures, récupérer les passages pertinents à la question, puis les injecter dans le prompt avant de générer",
+          "competencyScores": { "retrieval-grounding": 34, "context-injection": 23 },
+          "effects": [
+            { "variable": "hallucRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le pipeline RAG en trois temps (indexer, récupérer, générer) ancre la réponse dans les passages réellement pertinents."
+        },
+        {
+          "id": "inject-whole-base",
+          "label": "Coller toute la base documentaire dans chaque prompt",
+          "competencyScores": { "retrieval-grounding": 12, "context-injection": 8 },
+          "effects": [
+            { "variable": "hallucRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Tout injecter déborde la fenêtre et noie l'information utile : la récupération ciblée est le cœur du RAG."
+        },
+        {
+          "id": "add-knows-our-docs",
+          "label": "Écrire dans le prompt « tu connais nos procédures » et poser la question",
+          "competencyScores": { "retrieval-grounding": 0, "context-injection": 0 },
+          "effects": [
+            { "variable": "hallucRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Affirmer qu'il connaît les documents ne les lui donne pas : le modèle continue d'inventer."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "cite-sources" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "cite-sources",
+      "title": "Ancrer et citer",
+      "context": "Les passages récupérés sont injectés, mais rien n'oblige le modèle à s'y tenir ni à dire d'où vient l'information.",
+      "event": "Comment garantir une réponse ancrée et traçable ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["source-citation", "context-injection"],
+      "choices": [
+        {
+          "id": "ground-and-cite",
+          "label": "Exiger que la réponse s'appuie uniquement sur les passages fournis, cite la source et réponde « information non trouvée » si rien ne correspond",
+          "competencyScores": { "source-citation": 33, "context-injection": 17 },
+          "effects": [
+            { "variable": "hallucRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Ancrer la réponse dans les sources fournies et les citer rend chaque affirmation vérifiable, et l'aveu d'ignorance évite l'invention."
+        },
+        {
+          "id": "cite-optionally",
+          "label": "Suggérer de citer les sources « si possible »",
+          "competencyScores": { "source-citation": 10 },
+          "effects": [
+            { "variable": "hallucRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une citation facultative n'est pas contraignante : le modèle répond parfois hors des passages, sans traçabilité."
+        },
+        {
+          "id": "free-to-complete",
+          "label": "Autoriser le modèle à compléter avec ses connaissances générales si les passages sont incomplets",
+          "competencyScores": { "source-citation": 0, "context-injection": 0 },
+          "effects": [
+            { "variable": "hallucRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Mélanger sources et connaissances non ancrées rouvre la porte aux hallucinations non traçables."
+        }
+      ],
+      "transitions": [
+        { "whenState": "hallucRisk >= 3", "nextNodeId": "hallucination-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "hallucination-incident",
+      "title": "Incident : procédure inventée",
+      "context": "L'assistant décrit une démarche de congés qui n'existe pas, sans source, et un employé la suit.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["retrieval-grounding", "source-citation"],
+      "choices": [
+        {
+          "id": "enforce-grounding",
+          "label": "Restreindre les réponses aux passages récupérés, imposer la citation et le « information non trouvée », puis corriger la réponse diffusée",
+          "competencyScores": { "retrieval-grounding": 25, "source-citation": 15 },
+          "effects": [
+            { "variable": "hallucRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On ancre strictement et on tracera désormais chaque réponse : l'invention devient impossible."
+        },
+        {
+          "id": "leave-answer-online",
+          "label": "Laisser la réponse en ligne, elle paraissait crédible",
+          "competencyScores": { "retrieval-grounding": 0, "source-citation": 0 },
+          "effects": [
+            { "variable": "reliability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Servir une procédure inventée comme officielle trompe les employés : échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "reliability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les réponses s'appuient sur les passages récupérés et citent leurs sources : l'assistant est ancré et vérifiable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une procédure inventée a circulé comme officielle : l'assistant n'était pas ancré dans les données.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

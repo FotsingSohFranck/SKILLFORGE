@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "prompt-engineering-reasoning",
+  "nodeSlug": "chain-of-thought",
+  "title": "Faire raisonner avant de répondre",
+  "objective": "Améliorer la justesse d'un calcul d'éligibilité en déclenchant un raisonnement étape par étape, tout en ne livrant que la réponse finale.",
+  "briefing": "Tu automatises un calcul d'éligibilité à une aide, avec plusieurs conditions imbriquées. Le modèle répond vite mais se trompe une fois sur quatre, en sautant des étapes. La réponse brute est affichée au demandeur. Tu dois le faire réfléchir sans exposer son raisonnement.",
+  "competencies": ["step-by-step-reasoning", "reasoning-answer-separation", "verification"],
+  "competencyWeights": { "step-by-step-reasoning": 34, "reasoning-answer-separation": 33, "verification": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-reasoning",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "wrong-eligibility-served",
+      "description": "Une décision d'éligibilité fausse a été rendue au demandeur sans vérification : droit refusé ou accordé à tort.",
+      "whenState": "reliability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-reasoning",
+      "title": "Déclencher le pas-à-pas",
+      "context": "Le prompt demande directement « éligible ou non ». Le modèle répond d'un bloc et oublie des conditions quand elles s'empilent.",
+      "event": "Comment améliorer la justesse ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["step-by-step-reasoning", "verification"],
+      "choices": [
+        {
+          "id": "ask-step-by-step",
+          "label": "Demander au modèle de dérouler les conditions une par une avant de conclure, puis de vérifier chaque critère",
+          "competencyScores": { "step-by-step-reasoning": 34, "verification": 16 },
+          "effects": [
+            { "variable": "errorRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Raisonner étape par étape améliore nettement la justesse sur les tâches à conditions imbriquées : le modèle n'en saute plus."
+        },
+        {
+          "id": "say-be-careful",
+          "label": "Ajouter « sois très rigoureux » à la fin du prompt",
+          "competencyScores": { "step-by-step-reasoning": 12, "verification": 6 },
+          "effects": [
+            { "variable": "errorRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une exhortation ne structure pas le calcul : le modèle répond toujours d'un bloc et saute des étapes."
+        },
+        {
+          "id": "answer-only-fast",
+          "label": "Exiger juste la réponse finale, sans réflexion, pour aller plus vite",
+          "competencyScores": { "step-by-step-reasoning": 0, "verification": 0 },
+          "effects": [
+            { "variable": "errorRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Interdire le raisonnement sur une tâche à étapes multiplie les erreurs : c'est la cause du bug."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "separate-answer" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "separate-answer",
+      "title": "Séparer réflexion et réponse",
+      "context": "Le raisonnement interne ne doit pas s'afficher au demandeur : l'interface n'attend qu'un verdict clair, éligible ou non, avec le motif principal.",
+      "event": "Comment livrer uniquement la réponse utile ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["reasoning-answer-separation", "verification"],
+      "choices": [
+        {
+          "id": "think-then-final-block",
+          "label": "Faire raisonner dans une zone de travail, puis ne renvoyer qu'un bloc final structuré (verdict + motif) extrait pour l'affichage",
+          "competencyScores": { "reasoning-answer-separation": 33, "verification": 17 },
+          "effects": [
+            { "variable": "errorRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On garde le bénéfice du raisonnement sans le montrer, et on extrait proprement la réponse finale à livrer."
+        },
+        {
+          "id": "show-all-reasoning",
+          "label": "Afficher tout le raisonnement au demandeur, c'est plus transparent",
+          "competencyScores": { "reasoning-answer-separation": 10 },
+          "effects": [
+            { "variable": "errorRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Exposer la réflexion brute noie le verdict et peut divulguer des éléments internes : la sortie n'est pas exploitable telle quelle."
+        },
+        {
+          "id": "merge-reasoning-answer",
+          "label": "Laisser le modèle mélanger raisonnement et réponse dans un seul paragraphe",
+          "competencyScores": { "reasoning-answer-separation": 0, "verification": 0 },
+          "effects": [
+            { "variable": "errorRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans séparation, l'interface ne sait pas où est le verdict et peut afficher une étape intermédiaire comme conclusion."
+        }
+      ],
+      "transitions": [
+        { "whenState": "errorRisk >= 3", "nextNodeId": "decision-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "decision-incident",
+      "title": "Incident : éligibilité fausse rendue",
+      "context": "Un demandeur reçoit un refus alors qu'il remplissait les conditions : le modèle avait sauté un critère et personne n'a vérifié.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["verification", "step-by-step-reasoning"],
+      "choices": [
+        {
+          "id": "recompute-and-check",
+          "label": "Recalculer en déroulant les étapes, faire revérifier chaque condition par le modèle et par une règle de contrôle avant notification",
+          "competencyScores": { "verification": 25, "step-by-step-reasoning": 15 },
+          "effects": [
+            { "variable": "errorRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On rétablit le raisonnement structuré et une vérification croisée : la décision redevient fiable."
+        },
+        {
+          "id": "trust-first-answer",
+          "label": "Maintenir le premier verdict, le modèle se trompe rarement",
+          "competencyScores": { "verification": 0, "step-by-step-reasoning": 0 },
+          "effects": [
+            { "variable": "reliability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Confirmer une décision fausse sans vérification lèse le demandeur : échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "reliability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le modèle raisonne étape par étape en coulisses et ne livre qu'un verdict vérifié : la justesse remonte franchement.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Faute de raisonnement structuré et de vérification, une décision d'éligibilité fausse a été rendue.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

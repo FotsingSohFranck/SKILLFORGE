@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "prompt-engineering-token-budget",
+  "nodeSlug": "tokens-context",
+  "title": "Tenir dans le budget de tokens",
+  "objective": "Faire tenir un prompt dans la fenêtre de contexte et régler la génération pour une tâche factuelle, sans exploser la facture.",
+  "briefing": "Tu maintiens un service de résumé de tickets branché sur un LLM. Les coûts dérapent et certains résumés arrivent tronqués, parfois fantaisistes. Le budget mensuel est presque épuisé : tu dois comprendre où partent les tokens et comment régler la génération.",
+  "competencies": ["token-budgeting", "context-window", "generation-tuning"],
+  "competencyWeights": { "token-budgeting": 34, "context-window": 33, "generation-tuning": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-budget",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "fabricated-summary-served",
+      "description": "Un résumé tronqué puis complété au hasard par le modèle a été renvoyé comme fiable : une décision a été prise sur une information inventée.",
+      "whenState": "reliability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-budget",
+      "title": "Mesurer puis réduire la consommation",
+      "context": "Chaque appel renvoie tout l'historique du ticket plus des instructions répétées. On paie à l'entrée comme à la sortie, mais personne n'a compté les tokens.",
+      "event": "Par quoi commencer pour reprendre le contrôle du coût ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["token-budgeting", "context-window"],
+      "choices": [
+        {
+          "id": "measure-then-trim",
+          "label": "Mesurer d'abord la répartition des tokens (entrée vs sortie), puis retirer les répétitions et borner la longueur de réponse",
+          "competencyScores": { "token-budgeting": 34, "context-window": 16 },
+          "effects": [
+            { "variable": "overflowRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On mesure avant d'optimiser : on cible le vrai poste de coût et on supprime le gaspillage sans casser la tâche."
+        },
+        {
+          "id": "switch-tiny-model",
+          "label": "Passer sur le plus petit modèle disponible sans rien mesurer",
+          "competencyScores": { "token-budgeting": 12, "context-window": 8 },
+          "effects": [
+            { "variable": "overflowRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "On change de modèle à l'aveugle : la cause (prompt gonflé) reste et la qualité peut chuter sans baisse réelle de coût."
+        },
+        {
+          "id": "cut-max-tokens-hard",
+          "label": "Fixer une limite de sortie très basse pour tous les tickets, tant pis si ça coupe",
+          "competencyScores": { "token-budgeting": 0, "context-window": 0 },
+          "effects": [
+            { "variable": "overflowRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une coupe brutale tronque les résumés : on économise des tokens mais on produit des sorties inutilisables."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "tune-generation" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "tune-generation",
+      "title": "Régler la génération pour du factuel",
+      "context": "Les résumés doivent être fidèles et reproductibles. Aujourd'hui, la température est haute et la limite de sortie trop courte pour les longs tickets.",
+      "event": "Quels réglages pour une tâche factuelle ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["generation-tuning", "context-window"],
+      "choices": [
+        {
+          "id": "low-temp-right-limit",
+          "label": "Baisser la température et fixer une limite de sortie adaptée à la longueur réelle des résumés attendus",
+          "competencyScores": { "generation-tuning": 33, "context-window": 17 },
+          "effects": [
+            { "variable": "overflowRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Factuel = peu de hasard et une place suffisante pour finir : résumés fidèles et complets, tokens maîtrisés."
+        },
+        {
+          "id": "high-temp-creative",
+          "label": "Monter la température pour des résumés « plus vivants »",
+          "competencyScores": { "generation-tuning": 10 },
+          "effects": [
+            { "variable": "overflowRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Pour un résumé factuel, le hasard introduit des variations et des ajouts non fidèles : mauvais réglage."
+        },
+        {
+          "id": "leave-defaults",
+          "label": "Garder les réglages par défaut, ça marchait au début",
+          "competencyScores": { "generation-tuning": 0, "context-window": 0 },
+          "effects": [
+            { "variable": "overflowRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Les défauts ne sont pas calibrés pour cette tâche : température trop haute et sortie trop courte continuent de poser problème."
+        }
+      ],
+      "transitions": [
+        { "whenState": "overflowRisk >= 3", "nextNodeId": "summary-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "summary-incident",
+      "title": "Incident : résumé inventé",
+      "context": "Un ticket long déborde la fenêtre, la fin est coupée et le modèle comble le vide avec une conclusion inventée, transmise à un manager.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["context-window", "token-budgeting"],
+      "choices": [
+        {
+          "id": "chunk-and-flag",
+          "label": "Découper les tickets longs en morceaux résumés séparément, puis signaler toute troncature plutôt que de laisser le modèle combler",
+          "competencyScores": { "context-window": 25, "token-budgeting": 15 },
+          "effects": [
+            { "variable": "overflowRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On respecte le budget de la fenêtre et on rend visible toute perte d'information au lieu de la masquer."
+        },
+        {
+          "id": "trust-the-summary",
+          "label": "Transmettre le résumé tel quel : le modèle a sûrement bien deviné la fin",
+          "competencyScores": { "context-window": 0, "token-budgeting": 0 },
+          "effects": [
+            { "variable": "reliability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Servir une conclusion inventée comme fiable fausse une décision : échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "reliability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les prompts tiennent dans la fenêtre, la génération est calibrée pour du factuel et la facture est sous contrôle.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un résumé tronqué puis inventé a circulé comme fiable : le service n'est plus digne de confiance.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

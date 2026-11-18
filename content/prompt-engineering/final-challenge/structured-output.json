@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "prompt-engineering-structured-output",
+  "nodeSlug": "structured-output",
+  "title": "Du JSON exploitable, à coup sûr",
+  "objective": "Obtenir une sortie JSON fiable pour un pipeline en spécifiant le schéma et en validant systématiquement, avec un repli en cas d'échec.",
+  "briefing": "Tu alimentes un pipeline qui lit du JSON produit par un LLM pour créer des commandes. De temps en temps, le modèle ajoute une phrase avant l'objet ou oublie un champ, et le pipeline casse ou crée des commandes incomplètes. Tu dois garantir un format exploitable sans faire confiance aveuglément.",
+  "competencies": ["schema-specification", "output-validation", "failure-handling"],
+  "competencyWeights": { "schema-specification": 34, "output-validation": 33, "failure-handling": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-schema",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "unvalidated-json-consumed",
+      "description": "Un JSON non validé a été consommé par le pipeline et a créé une commande incohérente en production : donnée corrompue en aval.",
+      "whenState": "reliability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-schema",
+      "title": "Spécifier le schéma",
+      "context": "Le prompt demande « réponds en JSON » sans décrire les champs ni interdire le texte autour. Le modèle improvise la structure.",
+      "event": "Comment rendre la sortie structurée et stable ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["schema-specification", "output-validation"],
+      "choices": [
+        {
+          "id": "explicit-schema-only-json",
+          "label": "Décrire précisément le schéma (champs, types, obligatoires) avec un exemple, et exiger uniquement l'objet JSON, sans texte autour",
+          "competencyScores": { "schema-specification": 34, "output-validation": 23 },
+          "effects": [
+            { "variable": "corruptRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un programme a besoin d'un format structuré et stable : un schéma explicite et illustré rend la sortie prévisible."
+        },
+        {
+          "id": "ask-json-vaguely",
+          "label": "Garder « réponds en JSON » mais ajouter « sois rigoureux »",
+          "competencyScores": { "schema-specification": 12, "output-validation": 8 },
+          "effects": [
+            { "variable": "corruptRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Sans champs décrits, le modèle varie la structure : le pipeline continue de casser sur les champs manquants."
+        },
+        {
+          "id": "parse-freeform",
+          "label": "Laisser le modèle répondre librement et extraire le JSON à coups d'expressions régulières",
+          "competencyScores": { "schema-specification": 0, "output-validation": 0 },
+          "effects": [
+            { "variable": "corruptRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Extraire du JSON d'un texte libre est fragile : la moindre phrase parasite fait échouer l'analyse."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "validate-output" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "validate-output",
+      "title": "Valider, ne pas faire confiance",
+      "context": "Même avec un schéma décrit, le modèle peut dévier. Il faut valider chaque sortie avant de la consommer et savoir quoi faire si elle est invalide.",
+      "event": "Comment sécuriser la consommation de la sortie ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["output-validation", "failure-handling"],
+      "choices": [
+        {
+          "id": "validate-and-fallback",
+          "label": "Valider chaque sortie contre le schéma et, en cas d'échec, relancer ou router vers un repli plutôt que de consommer la donnée",
+          "competencyScores": { "output-validation": 33, "failure-handling": 17 },
+          "effects": [
+            { "variable": "corruptRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On valide systématiquement contre un schéma et on prévoit un repli : aucune donnée douteuse n'entre dans le pipeline."
+        },
+        {
+          "id": "validate-log-continue",
+          "label": "Valider mais seulement journaliser les erreurs et continuer avec la donnée telle quelle",
+          "competencyScores": { "output-validation": 10 },
+          "effects": [
+            { "variable": "corruptRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Journaliser sans bloquer laisse passer la donnée invalide : le pipeline consomme quand même une sortie cassée."
+        },
+        {
+          "id": "trust-the-model",
+          "label": "Supposer que le schéma suffit et consommer directement la sortie",
+          "competencyScores": { "output-validation": 0, "failure-handling": 0 },
+          "effects": [
+            { "variable": "corruptRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Ne jamais faire confiance sans valider : une déviation silencieuse corrompt les données en aval."
+        }
+      ],
+      "transitions": [
+        { "whenState": "corruptRisk >= 3", "nextNodeId": "pipeline-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "pipeline-incident",
+      "title": "Incident : commande incohérente créée",
+      "context": "Un JSON sans champ obligatoire est passé sans validation et a créé une commande avec un montant nul en production.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["failure-handling", "output-validation"],
+      "choices": [
+        {
+          "id": "add-validation-gate",
+          "label": "Mettre une validation bloquante en entrée du pipeline, rejeter les sorties invalides vers un repli et corriger la commande erronée",
+          "competencyScores": { "failure-handling": 25, "output-validation": 15 },
+          "effects": [
+            { "variable": "corruptRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Une barrière de validation et un repli empêchent toute donnée invalide d'entrer, et on répare l'incident."
+        },
+        {
+          "id": "patch-downstream",
+          "label": "Laisser passer et corriger la commande à la main de temps en temps",
+          "competencyScores": { "failure-handling": 0, "output-validation": 0 },
+          "effects": [
+            { "variable": "reliability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Consommer des JSON non validés corrompt durablement les données en aval : échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "reliability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le schéma est imposé et chaque sortie validée avant consommation, avec repli : le pipeline ne reçoit que du JSON propre.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un JSON non validé a corrompu une commande en production : la sortie n'était pas fiable.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

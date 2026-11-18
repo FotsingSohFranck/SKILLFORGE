@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "prompt-engineering-few-shot",
+  "nodeSlug": "few-shot",
+  "title": "Stabiliser une classification par l'exemple",
+  "objective": "Fiabiliser la classification d'avis clients en choisissant la bonne stratégie zero-shot/few-shot et des exemples représentatifs.",
+  "briefing": "Tu automatises le tri des avis clients en trois catégories pour un tableau de bord. En zero-shot, le modèle invente des libellés et hésite sur les cas mitigés. Tu dois guider par l'exemple sans gonfler inutilement le prompt.",
+  "competencies": ["example-selection", "format-consistency", "shot-strategy"],
+  "competencyWeights": { "example-selection": 34, "format-consistency": 33, "shot-strategy": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-strategy",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "mislabeled-feed-shipped",
+      "description": "Un flux d'avis mal étiquetés a alimenté un tableau de bord de décision sans contrôle : les indicateurs sont faux.",
+      "whenState": "reliability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-strategy",
+      "title": "Zero-shot ou few-shot ?",
+      "context": "La tâche a un format de sortie précis (une catégorie parmi trois) et des cas limites (avis mitigés). Le zero-shot actuel produit des libellés variables.",
+      "event": "Quelle stratégie pour fixer le format et le comportement ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["shot-strategy", "format-consistency"],
+      "choices": [
+        {
+          "id": "few-shot-cover-cases",
+          "label": "Ajouter trois ou quatre exemples entrée→sortie couvrant les cas limites et montrant exactement le libellé attendu",
+          "competencyScores": { "shot-strategy": 33, "format-consistency": 24 },
+          "effects": [
+            { "variable": "driftRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Quand le format est difficile à décrire, les exemples valent mille mots : le modèle imite le motif et les libellés se stabilisent."
+        },
+        {
+          "id": "zero-shot-longer-rules",
+          "label": "Rester en zero-shot mais écrire un paragraphe de règles détaillées",
+          "competencyScores": { "shot-strategy": 12, "format-consistency": 8 },
+          "effects": [
+            { "variable": "driftRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Des règles verbeuses sont plus ambiguës qu'un exemple montré : les cas limites restent mal tranchés."
+        },
+        {
+          "id": "flood-fifty-examples",
+          "label": "Coller cinquante exemples pour couvrir tous les cas",
+          "competencyScores": { "shot-strategy": 0, "format-consistency": 0 },
+          "effects": [
+            { "variable": "driftRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Trop d'exemples gonflent le contexte et le coût sans gain : deux ou trois bien choisis suffisent, le reste nuit."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "pick-examples" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "pick-examples",
+      "title": "Choisir de bons exemples",
+      "context": "Les exemples retenus doivent être représentatifs et cohérents avec le format voulu, pas des cas rares ou contradictoires.",
+      "event": "Comment sélectionner les exemples few-shot ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["example-selection", "format-consistency"],
+      "choices": [
+        {
+          "id": "representative-consistent",
+          "label": "Prendre des exemples représentatifs, cohérents dans le format, et inclure un cas limite typique où le modèle se trompe",
+          "competencyScores": { "example-selection": 34, "format-consistency": 16 },
+          "effects": [
+            { "variable": "driftRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Des exemples représentatifs et cohérents comptent plus que leur nombre, et le cas limite corrige l'erreur fréquente."
+        },
+        {
+          "id": "only-easy-examples",
+          "label": "Ne montrer que des avis très tranchés, faciles à classer",
+          "competencyScores": { "example-selection": 10 },
+          "effects": [
+            { "variable": "driftRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Sans cas limite, le modèle reste perdu précisément là où il échouait : les avis mitigés."
+        },
+        {
+          "id": "inconsistent-examples",
+          "label": "Reprendre d'anciens exemples au format incohérent, sans les relire",
+          "competencyScores": { "example-selection": 0, "format-consistency": 0 },
+          "effects": [
+            { "variable": "driftRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Des exemples contradictoires apprennent au modèle le désordre : la sortie devient encore moins fiable."
+        }
+      ],
+      "transitions": [
+        { "whenState": "driftRisk >= 3", "nextNodeId": "label-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "label-incident",
+      "title": "Incident : étiquettes incohérentes en prod",
+      "context": "Le flux produit des libellés hors des trois catégories et le tableau de bord affiche des parts fausses, utilisées en réunion.",
+      "event": "Comment corriger ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["format-consistency", "example-selection"],
+      "choices": [
+        {
+          "id": "fix-examples-validate",
+          "label": "Reprendre des exemples cohérents couvrant les cas limites et valider chaque sortie contre la liste fermée des catégories",
+          "competencyScores": { "format-consistency": 25, "example-selection": 15 },
+          "effects": [
+            { "variable": "driftRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On corrige la cause (exemples) et on ajoute une validation : seules les trois catégories passent."
+        },
+        {
+          "id": "publish-anyway",
+          "label": "Publier les parts telles quelles, on affinera la prochaine fois",
+          "competencyScores": { "format-consistency": 0, "example-selection": 0 },
+          "effects": [
+            { "variable": "reliability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Des indicateurs faux servent de base à des décisions : échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "reliability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Quelques exemples bien choisis fixent le format : la classification est stable et le prompt reste léger.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des avis mal étiquetés ont faussé le tableau de bord : la classification n'était pas prête.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "prompt-engineering-cost-latency",
+  "nodeSlug": "cost-latency",
+  "title": "Maîtriser la facture et la latence",
+  "objective": "Réduire le coût et la latence d'un service LLM en mesurant d'abord, en choisissant le bon modèle et en mettant en cache, sans dégrader la qualité.",
+  "briefing": "Ton service de génération est lent et la facture mensuelle double. La direction veut des économies sans perte de qualité visible. Tu dois mesurer d'où vient le coût avant d'optimiser, puis agir sur le modèle, le prompt et le cache.",
+  "competencies": ["token-optimization", "model-selection", "caching-strategy"],
+  "competencyWeights": { "token-optimization": 34, "model-selection": 33, "caching-strategy": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-measure",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "quality-destroyed-by-cuts",
+      "description": "Des coupes faites à l'aveugle pour économiser ont dégradé la qualité au point de rendre le service inutilisable : les économies ont cassé le produit.",
+      "whenState": "reliability < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-measure",
+      "title": "Mesurer avant d'optimiser",
+      "context": "On paie au token, à l'entrée comme à la sortie. Personne ne sait quelle part du coût vient du prompt, de la sortie ou du nombre d'appels.",
+      "event": "Par où commencer ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["token-optimization", "model-selection"],
+      "choices": [
+        {
+          "id": "measure-then-trim",
+          "label": "Mesurer la consommation de tokens par appel (entrée/sortie) et le volume d'appels, puis réduire le prompt verbeux là où c'est le plus coûteux",
+          "competencyScores": { "token-optimization": 34, "model-selection": 23 },
+          "effects": [
+            { "variable": "regressionRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Mesurer la consommation avant d'optimiser cible le vrai poste de coût : on réduit le verbeux sans toucher à l'essentiel."
+        },
+        {
+          "id": "cut-prompt-blindly",
+          "label": "Raccourcir tous les prompts au maximum sans regarder les mesures",
+          "competencyScores": { "token-optimization": 12, "model-selection": 8 },
+          "effects": [
+            { "variable": "regressionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Couper à l'aveugle retire parfois des instructions utiles : on économise peu et on risque la qualité."
+        },
+        {
+          "id": "optimize-by-feeling",
+          "label": "Optimiser à l'intuition, sans rien mesurer",
+          "competencyScores": { "token-optimization": 0, "model-selection": 0 },
+          "effects": [
+            { "variable": "regressionRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans mesure, on optimise au hasard : on peut aggraver le coût ou casser la qualité sans le savoir."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "model-and-cache" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "model-and-cache",
+      "title": "Choisir le modèle et mettre en cache",
+      "context": "Le choix du modèle fait pencher la balance du prix et de la vitesse. Beaucoup d'appels sont répétitifs sur des entrées identiques.",
+      "event": "Comment réduire coût et latence sans perte visible ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["model-selection", "caching-strategy"],
+      "choices": [
+        {
+          "id": "right-model-plus-cache",
+          "label": "Router les tâches simples vers un modèle plus petit et rapide, garder le gros modèle pour les cas difficiles, et mettre en cache les réponses aux entrées identiques",
+          "competencyScores": { "model-selection": 33, "caching-strategy": 17 },
+          "effects": [
+            { "variable": "regressionRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le bon modèle par tâche plus un cache sur les répétitions réduisent coût et latence sans dégrader les cas exigeants."
+        },
+        {
+          "id": "tiny-model-everywhere",
+          "label": "Basculer toutes les tâches, même complexes, sur le plus petit modèle",
+          "competencyScores": { "model-selection": 10 },
+          "effects": [
+            { "variable": "regressionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un modèle trop faible sur les tâches difficiles fait chuter la qualité : l'économie se paie en erreurs."
+        },
+        {
+          "id": "no-cache-biggest-model",
+          "label": "Tout envoyer au plus gros modèle sans cache, la qualité d'abord",
+          "competencyScores": { "model-selection": 0, "caching-strategy": 0 },
+          "effects": [
+            { "variable": "regressionRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Ignorer le dimensionnement et le cache laisse coût et latence au plus haut : l'objectif n'est pas tenu."
+        }
+      ],
+      "transitions": [
+        { "whenState": "regressionRisk >= 3", "nextNodeId": "quality-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "quality-incident",
+      "title": "Incident : qualité effondrée",
+      "context": "Les coupes et le petit modèle appliqués partout ont dégradé les réponses ; les utilisateurs abandonnent le service.",
+      "event": "Comment réagir ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["model-selection", "token-optimization"],
+      "choices": [
+        {
+          "id": "rebalance-on-metrics",
+          "label": "Revenir aux réglages éprouvés sur les cas difficiles, rétablir les instructions coupées, et ne garder les économies qu'où les mesures montrent zéro perte",
+          "competencyScores": { "model-selection": 25, "token-optimization": 15 },
+          "effects": [
+            { "variable": "regressionRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On rééquilibre sur des mesures : on économise là où c'est sûr et on préserve la qualité là où elle compte."
+        },
+        {
+          "id": "keep-cutting",
+          "label": "Garder les coupes, les économies priment sur quelques plaintes",
+          "competencyScores": { "model-selection": 0, "token-optimization": 0 },
+          "effects": [
+            { "variable": "reliability", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Sacrifier la qualité jusqu'à rendre le service inutilisable ruine le produit : échec éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "reliability < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les coûts sont mesurés, le modèle choisi par tâche et les répétitions mises en cache : facture et latence baissent sans perte de qualité.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des coupes à l'aveugle ont effondré la qualité : les économies ont cassé le service.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
