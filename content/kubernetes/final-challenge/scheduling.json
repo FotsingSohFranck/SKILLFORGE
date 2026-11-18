@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "kubernetes-scheduling",
+  "nodeSlug": "scheduling",
+  "title": "Placer les pods là où il faut",
+  "objective": "Maîtriser le placement des pods avec taints/tolerations et affinités, répartir les charges critiques sur plusieurs domaines, et gérer priorités et évictions sans concentrer le risque.",
+  "briefing": "Tu es ingénieur plateforme. Des nœuds GPU coûteux se font squatter par des pods quelconques, une application critique a toutes ses répliques sur le même nœud (et tombe entièrement quand il redémarre), et des charges peu importantes prennent la place des essentielles. Tu dois orchestrer un placement sûr : réserver les nœuds spéciaux, étaler les charges critiques et arbitrer les priorités, sans paralyser l'ordonnancement.",
+  "competencies": ["pod-scheduling", "taints-tolerations", "affinity-rules"],
+  "competencyWeights": { "pod-scheduling": 30, "taints-tolerations": 35, "affinity-rules": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "reserve-nodes",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "critical-single-point",
+      "description": "Toutes les répliques d'un service critique ont été concentrées sur un unique nœud qui est tombé, provoquant une panne totale du service.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "reserve-nodes",
+      "title": "Réserver les nœuds spéciaux",
+      "context": "Des nœuds GPU coûteux accueillent aujourd'hui n'importe quel pod, privant les charges qui en ont vraiment besoin.",
+      "event": "Comment réserves-tu les nœuds GPU aux charges qui les nécessitent ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["taints-tolerations", "pod-scheduling"],
+      "choices": [
+        {
+          "id": "taint-and-tolerate",
+          "label": "Teinter les nœuds GPU (taint) pour repousser tout pod, et n'ajouter la toleration correspondante qu'aux charges GPU, avec une affinité vers ces nœuds",
+          "competencyScores": { "taints-tolerations": 35, "pod-scheduling": 18 },
+          "effects": [
+            { "variable": "placementRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un taint repousse par défaut ; seules les charges portant la toleration (et attirées par l'affinité) atterrissent sur les nœuds GPU : la réservation est garantie."
+        },
+        {
+          "id": "nodeselector-only",
+          "label": "Mettre un nodeSelector sur les charges GPU sans teinter les nœuds",
+          "competencyScores": { "taints-tolerations": 12, "pod-scheduling": 8 },
+          "effects": [
+            { "variable": "placementRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le nodeSelector attire les charges GPU vers ces nœuds mais n'empêche pas les autres pods de s'y poser : les nœuds restent squattables."
+        },
+        {
+          "id": "hope-scheduler-knows",
+          "label": "Compter sur le scheduler pour « deviner » que ces nœuds sont réservés aux GPU",
+          "competencyScores": { "taints-tolerations": 0, "pod-scheduling": 0 },
+          "effects": [
+            { "variable": "placementRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le scheduler ne devine rien sans taint ni affinité : les nœuds coûteux continueront d'accueillir n'importe quoi, cause exacte du problème."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "spread-critical" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "spread-critical",
+      "title": "Étaler les charges critiques",
+      "context": "Le service critique a ses trois répliques sur le même nœud : quand ce nœud redémarre, tout tombe en même temps.",
+      "event": "Comment répartis-tu les répliques pour éliminer le point unique ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["affinity-rules", "pod-scheduling"],
+      "choices": [
+        {
+          "id": "topology-spread-antiaffinity",
+          "label": "Utiliser une anti-affinité de pods et des topologySpreadConstraints pour répartir les répliques sur différents nœuds et zones",
+          "competencyScores": { "affinity-rules": 35, "pod-scheduling": 15 },
+          "effects": [
+            { "variable": "placementRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "L'anti-affinité et la répartition topologique forcent les répliques à s'étaler : la perte d'un nœud ou d'une zone n'emporte plus tout le service."
+        },
+        {
+          "id": "preferred-only",
+          "label": "Poser une anti-affinité seulement « preferred » (souhaitée), sans contrainte ferme",
+          "competencyScores": { "affinity-rules": 15 },
+          "effects": [
+            { "variable": "placementRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "En preferred, le scheduler peut tout de même entasser les répliques si c'est pratique : la protection contre le point unique n'est pas garantie."
+        },
+        {
+          "id": "pin-all-same-node",
+          "label": "Épingler les trois répliques sur le même nœud puissant via une affinité stricte pour « simplifier le réseau »",
+          "competencyScores": { "affinity-rules": 0, "pod-scheduling": 0 },
+          "effects": [
+            { "variable": "placementRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Concentrer toutes les répliques sur un nœud recrée exactement le point unique de défaillance : la panne d'un nœud = panne totale."
+        }
+      ],
+      "transitions": [
+        { "whenState": "placementRisk >= 3", "nextNodeId": "eviction-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "eviction-incident",
+      "title": "Incident : des charges critiques évincées",
+      "context": "Un nœud sous pression déclenche des évictions ; sans priorités, des pods critiques sont préemptés par des charges secondaires.",
+      "event": "Comment protèges-tu les charges essentielles ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["pod-scheduling", "affinity-rules"],
+      "choices": [
+        {
+          "id": "priorityclass-and-spread",
+          "label": "Attribuer une PriorityClass élevée aux charges critiques pour qu'elles préemptent les secondaires, tout en gardant la répartition topologique",
+          "competencyScores": { "pod-scheduling": 25, "affinity-rules": 15 },
+          "effects": [
+            { "variable": "placementRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Les priorités font céder les charges délaissables en premier et l'étalement évite de tout reconcentrer : le service essentiel survit à la pression."
+        },
+        {
+          "id": "same-priority-cram",
+          "label": "Mettre toutes les charges à la même priorité et laisser le scheduler les regrouper sur les nœuds restants",
+          "competencyScores": { "pod-scheduling": 0, "affinity-rules": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Sans priorité ni étalement, les répliques critiques se retrouvent entassées sur le dernier nœud debout, qui tombe à son tour : panne totale (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les nœuds spéciaux sont réservés par taints, les charges critiques sont étalées sur plusieurs domaines et priorisées : plus de point unique ni de squat de capacité.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Les répliques critiques se sont retrouvées concentrées sur un seul nœud qui est tombé : le service a connu une panne totale.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

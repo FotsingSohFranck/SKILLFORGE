@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "kubernetes-pods",
+  "nodeSlug": "pods",
+  "title": "Des pods qui redémarrent en boucle",
+  "objective": "Stabiliser une application en réglant correctement les probes et l'arrêt gracieux, pour cesser les redémarrages intempestifs et les requêtes perdues.",
+  "briefing": "Tu es ingénieur applicatif. Après une mise en service, un pod d'API redémarre en boucle (CrashLoopBackOff par moments) et les clients voient des erreurs 502 lors des déploiements. L'application met quelques secondes à charger son cache au démarrage et doit finir ses requêtes en cours avant de s'arrêter. Tu dois régler le cycle de vie du pod pour que Kubernetes cesse de le tuer à tort et que l'arrêt soit propre.",
+  "competencies": ["pod-lifecycle", "health-probes", "graceful-shutdown"],
+  "competencyWeights": { "pod-lifecycle": 30, "health-probes": 40, "graceful-shutdown": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "fix-probes",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "dropped-in-flight-requests",
+      "description": "L'arrêt brutal des pods coupe des requêtes en cours de traitement et laisse des écritures incomplètes côté clients.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fix-probes",
+      "title": "Régler les probes de santé",
+      "context": "L'app charge son cache pendant ~10 s au démarrage. La liveness probe interroge / dès la première seconde et considère le pod mort s'il ne répond pas.",
+      "event": "Comment configures-tu les probes pour arrêter les redémarrages à tort ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["health-probes", "pod-lifecycle"],
+      "choices": [
+        {
+          "id": "startup-plus-readiness",
+          "label": "Ajouter une startup probe pour couvrir le démarrage lent, une readiness probe pour n'envoyer du trafic qu'une fois prêt, et une liveness probe tolérante",
+          "competencyScores": { "health-probes": 40, "pod-lifecycle": 22 },
+          "effects": [
+            { "variable": "instabilityRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La startup probe protège l'initialisation, la readiness tient le trafic à distance tant que le pod n'est pas prêt, la liveness ne tue qu'en cas de vrai blocage : chaque probe à son rôle."
+        },
+        {
+          "id": "loosen-liveness-only",
+          "label": "Augmenter fortement le délai et le seuil d'échec de la seule liveness probe, sans readiness ni startup",
+          "competencyScores": { "health-probes": 15, "pod-lifecycle": 10 },
+          "effects": [
+            { "variable": "instabilityRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "On masque les redémarrages mais sans readiness le trafic arrive sur un pod pas prêt, et une liveness trop molle met longtemps à détecter un vrai blocage."
+        },
+        {
+          "id": "remove-probes",
+          "label": "Supprimer toutes les probes pour que Kubernetes arrête de redémarrer le pod",
+          "competencyScores": { "health-probes": 0, "pod-lifecycle": 0 },
+          "effects": [
+            { "variable": "instabilityRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans probes, Kubernetes envoie du trafic à un pod non prêt et ne détecte plus jamais un pod réellement bloqué : on échange un bug visible contre des pannes silencieuses."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "graceful-stop" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "graceful-stop",
+      "title": "Assurer l'arrêt gracieux",
+      "context": "À chaque rollout, les anciens pods reçoivent SIGTERM mais sont retirés des endpoints en même temps ; des requêtes en vol sont coupées net, d'où les 502.",
+      "event": "Comment rends-tu la terminaison propre ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["graceful-shutdown", "pod-lifecycle"],
+      "choices": [
+        {
+          "id": "sigterm-drain-grace",
+          "label": "Gérer SIGTERM pour arrêter d'accepter de nouvelles requêtes et finir les en-cours, ajouter un preStop court et un terminationGracePeriod suffisant",
+          "competencyScores": { "graceful-shutdown": 30, "pod-lifecycle": 15 },
+          "effects": [
+            { "variable": "instabilityRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le pod se retire des endpoints, draine ses requêtes en cours puis s'éteint dans le délai de grâce : plus de coupures pendant les rollouts."
+        },
+        {
+          "id": "shorten-grace",
+          "label": "Réduire le terminationGracePeriod à 1 s pour que les rollouts aillent plus vite",
+          "competencyScores": { "graceful-shutdown": 8 },
+          "effects": [
+            { "variable": "instabilityRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un délai de grâce trop court force le SIGKILL avant la fin des requêtes : on aggrave précisément les coupures qu'on veut supprimer."
+        },
+        {
+          "id": "ignore-sigterm",
+          "label": "Laisser l'application ignorer SIGTERM et compter sur le SIGKILL final pour l'arrêter",
+          "competencyScores": { "graceful-shutdown": 0, "pod-lifecycle": 0 },
+          "effects": [
+            { "variable": "instabilityRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Ignorer SIGTERM garantit un arrêt brutal au SIGKILL, en plein milieu des requêtes en cours : coupures et travail perdu assurés."
+        }
+      ],
+      "transitions": [
+        { "whenState": "instabilityRisk >= 3", "nextNodeId": "stability-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "stability-incident",
+      "title": "Incident : des requêtes coupées en production",
+      "context": "Pendant un rollout, des utilisateurs signalent des paiements interrompus : des requêtes ont été tuées en plein traitement.",
+      "event": "Quelle correction appliques-tu ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["graceful-shutdown", "health-probes"],
+      "choices": [
+        {
+          "id": "endpoint-removal-then-drain",
+          "label": "Garantir que le pod quitte les endpoints avant de recevoir SIGTERM, drainer les connexions puis s'éteindre, et vérifier avec la readiness",
+          "competencyScores": { "graceful-shutdown": 25, "health-probes": 18 },
+          "effects": [
+            { "variable": "instabilityRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "En retirant le pod du routage avant de l'arrêter et en drainant, plus aucune nouvelle requête ne tombe sur un pod qui s'éteint."
+        },
+        {
+          "id": "force-kill-fast",
+          "label": "Forcer un SIGKILL immédiat de tous les anciens pods à chaque déploiement pour « finir vite »",
+          "competencyScores": { "graceful-shutdown": 0, "health-probes": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Tuer les pods en plein traitement coupe des transactions et laisse des écritures à moitié faites (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les probes reflètent le vrai état du pod et l'arrêt gracieux draine les requêtes : plus de redémarrages à tort ni de 502 pendant les rollouts.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Les pods s'arrêtent brutalement : des requêtes clients sont coupées en cours de traitement et l'intégrité des opérations n'est plus garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "kubernetes-observability",
+  "nodeSlug": "observability",
+  "title": "Voir clair pendant une panne",
+  "objective": "Instrumenter un cluster avec logs, métriques et traces complémentaires pour diagnostiquer une latence intermittente, en raisonnant percentiles et SLO plutôt que moyennes.",
+  "briefing": "Tu es ingénieur SRE. Les utilisateurs signalent des lenteurs sporadiques sur une chaîne de microservices, mais les tableaux de bord affichent des moyennes « vertes ». Les logs des pods partent avec eux à chaque redéploiement et personne ne sait quel service ralentit la requête. Tu dois mettre en place l'observabilité qui permet de localiser le vrai goulot et de mesurer l'expérience réelle des utilisateurs.",
+  "competencies": ["metrics-monitoring", "log-aggregation", "distributed-tracing"],
+  "competencyWeights": { "metrics-monitoring": 35, "log-aggregation": 30, "distributed-tracing": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "instrument-signals",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "root-cause-missed",
+      "description": "Faute de données fiables, une fausse cause a été corrigée et le vrai incident a dégénéré en panne majeure non maîtrisée.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "instrument-signals",
+      "title": "Choisir les bons signaux",
+      "context": "Les logs sont perdus à chaque rotation de pod et seules des moyennes sont suivies, qui masquent les pics ressentis par les utilisateurs.",
+      "event": "Comment instrumentes-tu le cluster pour voir le problème ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["metrics-monitoring", "log-aggregation"],
+      "choices": [
+        {
+          "id": "centralize-logs-percentiles",
+          "label": "Centraliser les logs hors des pods, collecter des métriques avec Prometheus et suivre des percentiles (p95/p99) plutôt que des moyennes",
+          "competencyScores": { "metrics-monitoring": 35, "log-aggregation": 25 },
+          "effects": [
+            { "variable": "blindnessRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Les logs centralisés survivent aux pods et les percentiles révèlent la latence de queue que les moyennes cachent : on voit enfin le problème réel."
+        },
+        {
+          "id": "more-dashboards-averages",
+          "label": "Ajouter davantage de tableaux de bord basés sur les moyennes pour « avoir plus de visibilité »",
+          "competencyScores": { "metrics-monitoring": 12, "log-aggregation": 5 },
+          "effects": [
+            { "variable": "blindnessRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Multiplier des moyennes ne révèle toujours pas les pics : on reste aveugle à la latence de queue, et les logs partent encore avec les pods."
+        },
+        {
+          "id": "ssh-into-pods",
+          "label": "Se connecter manuellement aux pods pour lire les logs locaux quand un problème survient",
+          "competencyScores": { "metrics-monitoring": 0, "log-aggregation": 0 },
+          "effects": [
+            { "variable": "blindnessRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Les logs disparaissent au redéploiement et l'approche manuelle ne tient pas à l'échelle : on perd justement la trace au moment où on en a besoin."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "trace-request" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "trace-request",
+      "title": "Suivre la requête de bout en bout",
+      "context": "La latence apparaît quelque part dans une chaîne de cinq services, mais métriques et logs seuls ne disent pas lequel ralentit la requête.",
+      "event": "Comment localises-tu le service responsable ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["distributed-tracing", "metrics-monitoring"],
+      "choices": [
+        {
+          "id": "distributed-tracing",
+          "label": "Instrumenter le tracing distribué (propagation de contexte, spans par service) pour suivre une requête de bout en bout et voir où le temps est passé",
+          "competencyScores": { "distributed-tracing": 35, "metrics-monitoring": 12 },
+          "effects": [
+            { "variable": "blindnessRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Les traces relient les étapes d'une même requête à travers les services : on voit précisément quel span consomme le temps, ce que logs et métriques isolés ne montrent pas."
+        },
+        {
+          "id": "correlate-logs-by-hand",
+          "label": "Corréler à la main les logs des cinq services par horodatage pour reconstituer le parcours",
+          "competencyScores": { "distributed-tracing": 10 },
+          "effects": [
+            { "variable": "blindnessRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Sans identifiant de corrélation, recoller les logs par l'heure est fragile et lent : on devine le chemin au lieu de le suivre."
+        },
+        {
+          "id": "guess-the-slowest",
+          "label": "Désigner le service qu'on « sent » le plus lent et l'optimiser en premier",
+          "competencyScores": { "distributed-tracing": 0, "metrics-monitoring": 0 },
+          "effects": [
+            { "variable": "blindnessRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Optimiser à l'intuition sans donnée, c'est risquer de corriger le mauvais service et de perdre du temps pendant que l'incident dure."
+        }
+      ],
+      "transitions": [
+        { "whenState": "blindnessRisk >= 3", "nextNodeId": "diagnosis-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "diagnosis-incident",
+      "title": "Incident : la panne s'aggrave sans données",
+      "context": "Faute d'observabilité fiable, l'équipe a optimisé un service au hasard ; la latence empire et l'incident s'étend à toute la chaîne.",
+      "event": "Comment reprends-tu le contrôle du diagnostic ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["distributed-tracing", "log-aggregation"],
+      "choices": [
+        {
+          "id": "traces-and-slo",
+          "label": "S'appuyer sur les traces et les logs corrélés pour isoler le vrai span lent, et piloter la correction par un SLO sur les percentiles",
+          "competencyScores": { "distributed-tracing": 25, "log-aggregation": 15 },
+          "effects": [
+            { "variable": "blindnessRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On revient aux faits : les traces désignent le vrai goulot et le SLO sur percentiles mesure si la correction améliore réellement l'expérience."
+        },
+        {
+          "id": "keep-guessing",
+          "label": "Continuer à redémarrer et retoucher des services au hasard en espérant que ça passe",
+          "competencyScores": { "distributed-tracing": 0, "log-aggregation": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Agir à l'aveugle sur la production prolonge et aggrave l'incident jusqu'à la panne majeure non maîtrisée (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Logs centralisés, métriques en percentiles et tracing distribué se complètent : le goulot est localisé et l'expérience réelle est mesurée par un SLO.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Sans données fiables, l'équipe a corrigé une fausse cause : l'incident a dégénéré en panne majeure qu'on ne maîtrisait plus.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

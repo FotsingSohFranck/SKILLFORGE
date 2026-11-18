@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "kubernetes-fundamentals",
+  "nodeSlug": "what-is-kubernetes",
+  "title": "Faut-il vraiment Kubernetes pour ce produit ?",
+  "objective": "Décider si et comment adopter Kubernetes pour un nouveau produit, en pesant le modèle déclaratif, la charge opérationnelle et la pertinence réelle plutôt que l'effet de mode.",
+  "briefing": "Tu es architecte dans une jeune startup qui lance une API et un petit site vitrine, servis par trois équipes de deux développeurs. La direction technique veut « passer sur Kubernetes comme tout le monde » avant la levée de fonds. On te demande un arbitrage honnête : la plateforme doit tenir la montée en charge sans noyer l'équipe sous l'opération d'un cluster. Tu as une semaine pour trancher et poser les bases.",
+  "competencies": ["orchestration-fundamentals", "declarative-model", "platform-fit"],
+  "competencyWeights": { "orchestration-fundamentals": 34, "declarative-model": 33, "platform-fit": 33 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "assess-fit",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "operational-overload",
+      "description": "L'équipe s'est engagée à auto-opérer un cluster qu'elle n'a pas les moyens de maintenir : le produit devient instable faute de ressources d'exploitation.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "assess-fit",
+      "title": "Décider de la pertinence de Kubernetes",
+      "context": "Le produit est une API sans état et un site vitrine, trafic modeste mais pics marketing. L'équipe est petite et sans expertise ops dédiée.",
+      "event": "Que recommandes-tu pour la plateforme de départ ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["platform-fit", "orchestration-fundamentals"],
+      "choices": [
+        {
+          "id": "right-size-first",
+          "label": "Commencer simple (conteneurs sur une plateforme managée légère) et ne passer à Kubernetes que lorsque l'échelle ou le besoin d'orchestration le justifie",
+          "competencyScores": { "platform-fit": 33, "orchestration-fundamentals": 25 },
+          "effects": [
+            { "variable": "opsRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Kubernetes brille pour orchestrer une flotte ; pour quelques conteneurs sans état, il ajoute surtout de la complexité. Garder la porte ouverte est la décision mesurée."
+        },
+        {
+          "id": "k8s-managed-anyway",
+          "label": "Adopter Kubernetes tout de suite, mais via une offre managée pour limiter la charge d'opération",
+          "competencyScores": { "platform-fit": 18, "orchestration-fundamentals": 20 },
+          "effects": [
+            { "variable": "opsRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Défendable si la croissance est certaine, mais on paie la complexité de k8s avant d'en avoir le besoin ; le managé atténue sans supprimer le coût d'apprentissage."
+        },
+        {
+          "id": "self-managed-hype",
+          "label": "Monter un cluster auto-géré sur des VM pour « maîtriser toute la stack » dès le départ",
+          "competencyScores": { "platform-fit": 0, "orchestration-fundamentals": 0 },
+          "effects": [
+            { "variable": "opsRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Auto-gérer le plan de contrôle sans équipe ops, c'est exactement le piège : effort énorme pour un besoin inexistant à ce stade."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "pick-model" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "pick-model",
+      "title": "Ancrer l'exploitation sur le bon modèle",
+      "context": "La décision est prise de prévoir une trajectoire vers Kubernetes. Reste à choisir comment l'équipe pilotera l'infrastructure au quotidien.",
+      "event": "Comment veux-tu que l'équipe opère la plateforme ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["declarative-model", "orchestration-fundamentals"],
+      "choices": [
+        {
+          "id": "declarative-managed",
+          "label": "Décrire l'état voulu dans des manifestes versionnés et s'appuyer sur un cluster managé qui réconcilie et auto-répare",
+          "competencyScores": { "declarative-model": 33, "orchestration-fundamentals": 22 },
+          "effects": [
+            { "variable": "opsRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le modèle déclaratif + réconciliation est le cœur de la valeur de Kubernetes : on décrit, la plateforme maintient. Managé = l'équipe se concentre sur l'app."
+        },
+        {
+          "id": "imperative-scripts",
+          "label": "Garder des scripts impératifs de déploiement « parce qu'on les connaît », et ne décrire que partiellement l'état",
+          "competencyScores": { "declarative-model": 10 },
+          "effects": [
+            { "variable": "opsRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Mélanger impératif et déclaratif crée des dérives entre l'état réel et l'état décrit : on perd la reproductibilité et l'auto-réparation."
+        },
+        {
+          "id": "self-operate-plane",
+          "label": "Prendre en charge soi-même le plan de contrôle, etcd et les mises à jour pour « ne pas dépendre d'un fournisseur »",
+          "competencyScores": { "declarative-model": 0, "orchestration-fundamentals": 0 },
+          "effects": [
+            { "variable": "opsRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Opérer le plan de contrôle est un métier à plein temps ; sans équipe dédiée, c'est la dette opérationnelle assurée."
+        }
+      ],
+      "transitions": [
+        { "whenState": "opsRisk >= 3", "nextNodeId": "ops-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "ops-incident",
+      "title": "Incident : la plateforme déborde l'équipe",
+      "context": "Trois mois plus tard, l'équipe passe ses journées à rattraper le cluster : mises à jour ratées, dérive de configuration, astreintes. Le produit en souffre.",
+      "event": "Comment redresser la situation ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["platform-fit", "declarative-model"],
+      "choices": [
+        {
+          "id": "offload-to-managed",
+          "label": "Basculer vers une offre managée et remettre toute la configuration sous forme déclarative versionnée, en coupant les manipulations manuelles",
+          "competencyScores": { "platform-fit": 25, "declarative-model": 20 },
+          "effects": [
+            { "variable": "opsRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On déplace la charge d'opération vers le fournisseur et on rétablit une source de vérité déclarative : l'équipe redevient concentrée sur le produit."
+        },
+        {
+          "id": "hire-and-hope",
+          "label": "Continuer en l'état et compter sur un futur recrutement hypothétique pour éponger l'opération",
+          "competencyScores": { "platform-fit": 0, "declarative-model": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On laisse une plateforme ingérable fragiliser le produit en pariant sur un recrutement incertain : atteinte directe à la fiabilité (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La plateforme est dimensionnée pour le besoin réel, pilotée de façon déclarative, et laisse l'équipe livrer de la valeur sans être engloutie par l'opération.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "La fascination pour l'outil a primé sur le besoin : l'équipe s'épuise à opérer une plateforme surdimensionnée et le produit en paie le prix.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

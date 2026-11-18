@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "kubernetes-workloads-advanced",
+  "nodeSlug": "workloads-advanced",
+  "title": "La bonne charge de travail pour chaque besoin",
+  "objective": "Choisir le bon type de workload (StatefulSet, DaemonSet, Job/CronJob) selon l'état, l'agent par nœud ou la tâche, et éviter les pièges de concurrence et d'identité.",
+  "briefing": "Tu es ingénieur plateforme. Trois besoins arrivent le même sprint : déployer une base répliquée qui exige une identité et un disque stables par instance, faire tourner un agent de collecte de logs sur chaque nœud, et exécuter une sauvegarde planifiée chaque nuit. L'équipe veut « tout mettre en Deployment » par habitude. Tu dois cadrer chaque charge avec le workload adapté pour éviter corruption d'état et exécutions qui se chevauchent.",
+  "competencies": ["stateful-workloads", "daemon-scheduling", "batch-jobs"],
+  "competencyWeights": { "stateful-workloads": 40, "daemon-scheduling": 30, "batch-jobs": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-stateful",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "shared-volume-corruption",
+      "description": "Plusieurs répliques d'une base ont partagé le même volume et la même identité, corrompant les données persistées.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-stateful",
+      "title": "Déployer la base répliquée",
+      "context": "La base a besoin d'un nom réseau stable par instance et d'un volume persistant propre à chaque pod, avec un ordre de démarrage maîtrisé.",
+      "event": "Quel workload choisis-tu pour la base ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["stateful-workloads"],
+      "choices": [
+        {
+          "id": "statefulset-per-pod-storage",
+          "label": "Un StatefulSet, qui donne à chaque pod une identité stable et un volume persistant dédié via volumeClaimTemplates",
+          "competencyScores": { "stateful-workloads": 40 },
+          "effects": [
+            { "variable": "stateRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le StatefulSet est fait pour l'état : identité réseau stable, stockage par pod et ordre de démarrage/arrêt maîtrisés, exactement ce que la base exige."
+        },
+        {
+          "id": "deployment-with-pvc",
+          "label": "Un Deployment partageant un unique PVC entre toutes les répliques",
+          "competencyScores": { "stateful-workloads": 12 },
+          "effects": [
+            { "variable": "stateRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un Deployment traite ses pods comme interchangeables et un PVC unique partagé entre répliques de base mène vite aux conflits d'écriture."
+        },
+        {
+          "id": "deployment-shared-identity",
+          "label": "Un Deployment classique, toutes les répliques derrière le même nom et le même volume",
+          "competencyScores": { "stateful-workloads": 0 },
+          "effects": [
+            { "variable": "stateRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans identité ni disque par pod, plusieurs instances écrivent au même endroit sans coordination : corruption d'état quasi garantie."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "agent-and-batch" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "agent-and-batch",
+      "title": "Agent par nœud et tâche planifiée",
+      "context": "Il reste à placer un agent de logs sur chaque nœud (y compris les nœuds ajoutés plus tard) et à planifier une sauvegarde nocturne qui ne doit jamais se chevaucher avec elle-même.",
+      "event": "Comment modélises-tu ces deux besoins ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["daemon-scheduling", "batch-jobs"],
+      "choices": [
+        {
+          "id": "daemonset-and-cronjob-forbid",
+          "label": "Un DaemonSet pour l'agent (un pod par nœud, auto-étendu aux nouveaux nœuds) et un CronJob avec concurrencyPolicy: Forbid pour la sauvegarde",
+          "competencyScores": { "daemon-scheduling": 30, "batch-jobs": 25 },
+          "effects": [
+            { "variable": "stateRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le DaemonSet garantit un agent sur chaque nœud présent et futur ; le CronJob planifie la tâche et Forbid empêche deux sauvegardes de se chevaucher."
+        },
+        {
+          "id": "deployment-agent-cronjob",
+          "label": "Un Deployment à N répliques pour l'agent et un CronJob sans politique de concurrence pour la sauvegarde",
+          "competencyScores": { "daemon-scheduling": 10, "batch-jobs": 12 },
+          "effects": [
+            { "variable": "stateRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un Deployment ne garantit pas un pod par nœud, et un CronJob sans concurrencyPolicy laisse deux exécutions se chevaucher si l'une déborde."
+        },
+        {
+          "id": "manual-everything",
+          "label": "Lancer l'agent à la main sur quelques nœuds et déclencher la sauvegarde via un script cron externe au cluster",
+          "competencyScores": { "daemon-scheduling": 0, "batch-jobs": 0 },
+          "effects": [
+            { "variable": "stateRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Hors de Kubernetes, rien ne couvre les nouveaux nœuds ni ne gère les exécutions concurrentes : couverture partielle et chevauchements incontrôlés."
+        }
+      ],
+      "transitions": [
+        { "whenState": "stateRisk >= 3", "nextNodeId": "concurrency-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "concurrency-incident",
+      "title": "Incident : des exécutions qui se marchent dessus",
+      "context": "Une sauvegarde a débordé sur la suivante et deux jobs ont écrit en même temps dans le même dépôt ; des fichiers de sauvegarde sont corrompus.",
+      "event": "Comment sécurises-tu la tâche planifiée ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["batch-jobs", "stateful-workloads"],
+      "choices": [
+        {
+          "id": "forbid-and-deadline",
+          "label": "Imposer concurrencyPolicy: Forbid, un activeDeadlineSeconds et un backoffLimit raisonnables, et vérifier l'idempotence de la sauvegarde",
+          "competencyScores": { "batch-jobs": 25, "stateful-workloads": 15 },
+          "effects": [
+            { "variable": "stateRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Forbid empêche le chevauchement, la deadline borne les exécutions qui traînent, et l'idempotence protège contre les reprises : la sauvegarde redevient fiable."
+        },
+        {
+          "id": "ignore-overlap",
+          "label": "Laisser les jobs se chevaucher en supposant que « le dernier qui écrit gagne »",
+          "competencyScores": { "batch-jobs": 0, "stateful-workloads": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Deux écritures concurrentes sur le même dépôt entrelacent les données et corrompent les sauvegardes (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Chaque besoin est servi par le bon workload : StatefulSet pour l'état, DaemonSet pour l'agent par nœud, CronJob sans chevauchement pour la sauvegarde.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des répliques ont partagé état et identité, et des tâches se sont chevauchées : les données persistées et les sauvegardes sont corrompues.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

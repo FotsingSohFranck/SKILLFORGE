@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "kubernetes-autoscaling",
+  "nodeSlug": "autoscaling",
+  "title": "Tenir un pic sans gaspiller",
+  "objective": "Adapter automatiquement répliques et nœuds à la charge avec HPA et Cluster Autoscaler, choisir le bon signal de scaling et éviter le flapping comme la famine de capacité.",
+  "briefing": "Tu es ingénieur SRE. Un service subit des pics marketing imprévisibles : tantôt il sature et renvoie des erreurs, tantôt il tourne à vide en consommant des ressources coûteuses. Les répliques sont fixées à la main et les nœuds sont souvent soit pleins, soit sous-utilisés. Tu dois mettre en place un autoscaling qui suit la charge réelle, sans osciller sans fin ni laisser des pods sans nœud.",
+  "competencies": ["horizontal-autoscaling", "cluster-autoscaling", "scaling-signals"],
+  "competencyWeights": { "horizontal-autoscaling": 40, "cluster-autoscaling": 30, "scaling-signals": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "scale-pods",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "saturation-outage",
+      "description": "Le service est resté saturé sans capacité supplémentaire pendant un pic majeur, provoquant une panne totale et des requêtes perdues.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "scale-pods",
+      "title": "Faire varier les répliques",
+      "context": "Les répliques sont fixées à la main. Les pods ont des requests CPU déclarées et la charge varie fortement selon les campagnes.",
+      "event": "Comment ajustes-tu le nombre de répliques à la charge ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["horizontal-autoscaling", "scaling-signals"],
+      "choices": [
+        {
+          "id": "hpa-on-utilization",
+          "label": "Déployer un HPA qui scale sur l'utilisation CPU (et/ou une métrique applicative pertinente) par rapport aux requests, avec des bornes min/max",
+          "competencyScores": { "horizontal-autoscaling": 40, "scaling-signals": 22 },
+          "effects": [
+            { "variable": "capacityRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'HPA ajuste les répliques en fonction d'un signal corrélé à la charge, borné par min/max : le service suit les pics sans intervention manuelle."
+        },
+        {
+          "id": "overprovision-fixed",
+          "label": "Fixer les répliques au maximum nécessaire en permanence pour ne jamais saturer",
+          "competencyScores": { "horizontal-autoscaling": 12, "scaling-signals": 8 },
+          "effects": [
+            { "variable": "capacityRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Surprovisionner en continu évite la saturation mais gaspille énormément hors pic : c'est précisément le coût qu'on veut éviter."
+        },
+        {
+          "id": "scale-on-random-metric",
+          "label": "Scaler sur une métrique sans lien avec la charge (nombre de logs, par exemple) pour « réagir vite »",
+          "competencyScores": { "horizontal-autoscaling": 0, "scaling-signals": 0 },
+          "effects": [
+            { "variable": "capacityRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un signal non corrélé à la charge fait scaler à contretemps : on ajoute des pods quand il ne faut pas et on sature quand il faudrait grossir."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "scale-nodes" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "scale-nodes",
+      "title": "Fournir les nœuds nécessaires",
+      "context": "Quand l'HPA demande plus de pods, certains restent en Pending faute de nœud disponible ; hors pic, des nœuds tournent presque vides.",
+      "event": "Comment ajustes-tu la capacité en nœuds ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["cluster-autoscaling", "horizontal-autoscaling"],
+      "choices": [
+        {
+          "id": "cluster-autoscaler",
+          "label": "Activer le Cluster Autoscaler pour ajouter des nœuds quand des pods sont Pending et en retirer quand ils sont sous-utilisés",
+          "competencyScores": { "cluster-autoscaling": 30, "horizontal-autoscaling": 15 },
+          "effects": [
+            { "variable": "capacityRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le Cluster Autoscaler complète l'HPA : il fournit les nœuds quand les pods n'ont nulle part où aller et libère la capacité inutile hors pic."
+        },
+        {
+          "id": "manual-node-add",
+          "label": "Ajouter des nœuds à la main avant chaque campagne prévue et les retirer après",
+          "competencyScores": { "cluster-autoscaling": 10 },
+          "effects": [
+            { "variable": "capacityRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'ajout manuel ne couvre pas les pics imprévisibles et repose sur la vigilance humaine : des pods resteront Pending au mauvais moment."
+        },
+        {
+          "id": "ignore-pending",
+          "label": "Laisser les pods en Pending en comptant sur le fait que « ça finira par se libérer »",
+          "competencyScores": { "cluster-autoscaling": 0, "horizontal-autoscaling": 0 },
+          "effects": [
+            { "variable": "capacityRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Des pods Pending pendant un pic signifient capacité insuffisante maintenue : l'HPA réclame mais rien ne vient, le service sature."
+        }
+      ],
+      "transitions": [
+        { "whenState": "capacityRisk >= 3", "nextNodeId": "spike-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "spike-incident",
+      "title": "Incident : un pic sature le service",
+      "context": "Une campagne virale déclenche un pic bien au-delà du prévu ; le service sature et commence à renvoyer des erreurs en masse.",
+      "event": "Comment absorbes-tu le pic sans effondrement ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["cluster-autoscaling", "scaling-signals"],
+      "choices": [
+        {
+          "id": "autoscale-and-stabilize",
+          "label": "Laisser HPA et Cluster Autoscaler monter en capacité, régler le comportement de l'HPA pour éviter le flapping, et relever temporairement le max",
+          "competencyScores": { "cluster-autoscaling": 25, "scaling-signals": 18 },
+          "effects": [
+            { "variable": "capacityRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On laisse l'autoscaling faire son travail en stabilisant les oscillations et en ouvrant le plafond : le service grossit proprement pour absorber le pic."
+        },
+        {
+          "id": "cap-max-low",
+          "label": "Garder un max de répliques très bas pour « maîtriser les coûts » en plein pic, quitte à refuser du trafic",
+          "competencyScores": { "cluster-autoscaling": 0, "scaling-signals": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Plafonner la capacité pendant un pic majeur maintient la saturation et transforme la lenteur en panne totale avec requêtes perdues (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'HPA suit la charge sur un signal pertinent, le Cluster Autoscaler fournit et libère les nœuds, et le service tient les pics sans gaspiller hors pointe.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Faute de capacité au bon moment, le service est resté saturé pendant un pic majeur : panne totale et requêtes perdues.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

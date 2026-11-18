@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "kubernetes-helm-gitops",
+  "nodeSlug": "helm-gitops",
+  "title": "Packager et livrer en GitOps",
+  "objective": "Packager une application avec Helm pour éviter la prolifération de YAML, faire de Git la source de vérité des déploiements, et séparer proprement CI et CD.",
+  "briefing": "Tu es ingénieur plateforme. Une application est dupliquée en manifestes YAML copiés-collés pour chaque environnement, les déploiements se font à la main avec kubectl depuis des postes, et personne ne sait quelle version tourne où. Des dérives apparaissent entre l'état réel des clusters et ce qui est censé être déployé. Tu dois industrialiser le packaging et la livraison sans perdre la traçabilité ni mélanger build et déploiement.",
+  "competencies": ["helm-packaging", "gitops-delivery", "cicd-separation"],
+  "competencyWeights": { "helm-packaging": 35, "gitops-delivery": 40, "cicd-separation": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "package-app",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "untracked-prod-drift",
+      "description": "Une modification manuelle non tracée a été appliquée directement en production, divergente de Git, et a écrasé l'état attendu sans trace ni possibilité de reconstruction.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "package-app",
+      "title": "Packager l'application",
+      "context": "Les manifestes sont dupliqués par environnement, avec des valeurs copiées-collées qui divergent peu à peu.",
+      "event": "Comment packages-tu l'application pour éviter la duplication ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["helm-packaging"],
+      "choices": [
+        {
+          "id": "helm-chart-values",
+          "label": "Créer un chart Helm paramétré et un fichier de values par environnement, pour un seul modèle réutilisé partout",
+          "competencyScores": { "helm-packaging": 35 },
+          "effects": [
+            { "variable": "deliveryRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un chart + des values par environnement supprime le copier-coller : un même modèle versionné, décliné proprement, met fin à la prolifération de YAML."
+        },
+        {
+          "id": "kustomize-base-overlays",
+          "label": "Garder du YAML brut mais factoriser avec des overlays Kustomize par environnement",
+          "competencyScores": { "helm-packaging": 18 },
+          "effects": [
+            { "variable": "deliveryRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Kustomize réduit la duplication et reste une option valable, mais ici le besoin de packaging réutilisable et versionné (release, upgrade) pointe vers Helm."
+        },
+        {
+          "id": "keep-copy-paste",
+          "label": "Continuer à copier les manifestes par environnement en faisant attention aux différences",
+          "competencyScores": { "helm-packaging": 0 },
+          "effects": [
+            { "variable": "deliveryRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le copier-coller est exactement la source des dérives : les environnements divergent inévitablement et deviennent impossibles à maintenir."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "setup-gitops" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "setup-gitops",
+      "title": "Mettre en place la livraison",
+      "context": "Les déploiements se font à la main depuis des postes et l'état réel des clusters dérive de ce qui est censé être déployé.",
+      "event": "Comment organises-tu le déploiement et la séparation CI/CD ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["gitops-delivery", "cicd-separation"],
+      "choices": [
+        {
+          "id": "gitops-reconcile",
+          "label": "Faire de Git la source de vérité et laisser un agent GitOps réconcilier le cluster vers l'état déclaré, la CI construisant les images et la CD se limitant à mettre à jour Git",
+          "competencyScores": { "gitops-delivery": 40, "cicd-separation": 22 },
+          "effects": [
+            { "variable": "deliveryRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Git comme source de vérité + réconciliation continue élimine la dérive et trace tout ; séparer CI (build) et CD (déploiement) clarifie les responsabilités."
+        },
+        {
+          "id": "ci-pushes-kubectl",
+          "label": "Faire que la CI exécute kubectl apply directement sur les clusters à chaque build",
+          "competencyScores": { "gitops-delivery": 12, "cicd-separation": 5 },
+          "effects": [
+            { "variable": "deliveryRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La CI qui pousse en direct mélange build et déploiement et donne au pipeline des accès larges au cluster, sans réconciliation ni détection de dérive."
+        },
+        {
+          "id": "manual-kubectl-prod",
+          "label": "Garder les déploiements manuels par kubectl depuis les postes, mais « noter » qui déploie quoi",
+          "competencyScores": { "gitops-delivery": 0, "cicd-separation": 0 },
+          "effects": [
+            { "variable": "deliveryRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le déploiement manuel sans source de vérité est la cause des dérives et de l'ignorance de ce qui tourne où : rien n'est corrigé."
+        }
+      ],
+      "transitions": [
+        { "whenState": "deliveryRisk >= 3", "nextNodeId": "drift-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "drift-incident",
+      "title": "Incident : une dérive en production",
+      "context": "Un correctif urgent a été appliqué à la main directement sur le cluster, sans passer par Git ; l'état réel diverge désormais de la source de vérité.",
+      "event": "Comment rétablis-tu la cohérence ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["gitops-delivery", "cicd-separation"],
+      "choices": [
+        {
+          "id": "reconcile-through-git",
+          "label": "Reporter le correctif dans Git, laisser l'agent GitOps réconcilier, et activer la détection/alerte de dérive pour l'avenir",
+          "competencyScores": { "gitops-delivery": 25, "cicd-separation": 15 },
+          "effects": [
+            { "variable": "deliveryRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On réintègre le changement dans la source de vérité et la réconciliation réaligne le cluster : la dérive est résorbée et tracée, et ne se reproduira pas en silence."
+        },
+        {
+          "id": "keep-manual-patch",
+          "label": "Laisser le correctif manuel en place sans le reporter dans Git, « le temps que ça tienne »",
+          "competencyScores": { "gitops-delivery": 0, "cicd-separation": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Un état de production non tracé et divergent de Git finira écrasé par la prochaine réconciliation ou irreconstructible après panne (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'application est packagée en chart Helm, Git est la source de vérité réconciliée en continu, et CI et CD ont des rôles clairs et séparés.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une modification manuelle non tracée a divergé de Git : l'état de production n'est plus fiable ni reconstructible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

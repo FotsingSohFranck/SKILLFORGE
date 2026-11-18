@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "kubernetes-services",
+  "nodeSlug": "services",
+  "title": "Exposer un service sans perdre ses pods",
+  "objective": "Donner un point d'entrée stable à des pods mouvants en choisissant le bon type de Service, un sélecteur correct et la découverte par DNS, tout en préservant l'IP source quand c'est requis.",
+  "briefing": "Tu es ingénieur backend. Une nouvelle API doit être jointe par d'autres services du cluster et, pour certaines routes, exposée à l'extérieur. Les pods changent d'IP à chaque redéploiement et une équipe amont code en dur l'IP d'un pod, ce qui casse régulièrement. De plus, le module anti-fraude a besoin de connaître la vraie IP du client. Tu dois mettre en place une exposition stable et correcte.",
+  "competencies": ["service-exposure", "service-discovery", "endpoint-routing"],
+  "competencyWeights": { "service-exposure": 35, "service-discovery": 35, "endpoint-routing": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "stable-endpoint",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "fraud-blind-to-client-ip",
+      "description": "Le module anti-fraude a été laissé aveugle à l'IP cliente réelle, invalidant des décisions de sécurité sur des transactions.",
+      "whenState": "dataIntegrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "stable-endpoint",
+      "title": "Donner un point d'entrée stable",
+      "context": "Les consommateurs internes de l'API doivent l'atteindre de façon fiable malgré le renouvellement des pods et leurs IP changeantes.",
+      "event": "Comment exposes-tu l'API aux autres services du cluster ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["service-exposure", "service-discovery"],
+      "choices": [
+        {
+          "id": "clusterip-dns-selector",
+          "label": "Créer un Service ClusterIP avec un sélecteur d'étiquettes correct, et faire consommer par son nom DNS stable",
+          "competencyScores": { "service-exposure": 35, "service-discovery": 30 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le ClusterIP offre une IP virtuelle et un nom DNS stables devant des pods mouvants ; le sélecteur maintient les endpoints à jour automatiquement."
+        },
+        {
+          "id": "nodeport-internal",
+          "label": "Exposer en NodePort et faire pointer les appels internes vers l'IP d'un nœud et le port alloué",
+          "competencyScores": { "service-exposure": 15, "service-discovery": 10 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "NodePort n'est pas fait pour le trafic interne : on se lie à des IP de nœuds et des ports hauts, fragile et peu lisible face au DNS de Service."
+        },
+        {
+          "id": "hardcode-pod-ip",
+          "label": "Distribuer aux consommateurs l'IP actuelle d'un pod et la mettre à jour quand elle change",
+          "competencyScores": { "service-exposure": 0, "service-discovery": 0 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Coder en dur une IP de pod est précisément la cause des pannes : à chaque redéploiement, l'IP change et les appels tombent."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "preserve-source-ip" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "preserve-source-ip",
+      "title": "Exposer à l'extérieur en gardant l'IP source",
+      "context": "Certaines routes sont exposées via un Service LoadBalancer. Le double saut du routage masque l'IP cliente, dont l'anti-fraude a besoin.",
+      "event": "Comment exposes-tu vers l'extérieur sans perdre l'IP cliente ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["endpoint-routing", "service-exposure"],
+      "choices": [
+        {
+          "id": "external-traffic-local",
+          "label": "Utiliser un Service LoadBalancer avec externalTrafficPolicy: Local pour préserver l'IP source, en tenant compte de son effet sur l'équilibrage",
+          "competencyScores": { "endpoint-routing": 30, "service-exposure": 18 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "externalTrafficPolicy: Local supprime le second saut et conserve l'IP cliente réelle ; on accepte un équilibrage par nœud, ce qui est le compromis attendu ici."
+        },
+        {
+          "id": "x-forwarded-only",
+          "label": "Garder la politique Cluster et se reposer uniquement sur un en-tête applicatif ajouté plus loin dans la chaîne",
+          "competencyScores": { "endpoint-routing": 12 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un en-tête applicatif peut aider mais, sans maîtrise du chemin, l'IP vue au niveau réseau reste celle d'un nœud : fiabilité incertaine pour l'anti-fraude."
+        },
+        {
+          "id": "ignore-source-ip",
+          "label": "Laisser la configuration par défaut et dire à l'anti-fraude de se débrouiller avec l'IP du nœud",
+          "competencyScores": { "endpoint-routing": 0, "service-exposure": 0 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "L'IP du nœud n'est pas celle du client : l'anti-fraude prend des décisions sur une fausse source, ce qui est inacceptable."
+        }
+      ],
+      "transitions": [
+        { "whenState": "exposureRisk >= 3", "nextNodeId": "routing-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "routing-incident",
+      "title": "Incident : l'anti-fraude voit la mauvaise IP",
+      "context": "L'anti-fraude bloque de vrais clients et laisse passer des requêtes suspectes : toutes les requêtes semblent venir d'une poignée d'IP de nœuds.",
+      "event": "Comment corriges-tu définitivement la visibilité de l'IP cliente ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["endpoint-routing", "service-discovery"],
+      "choices": [
+        {
+          "id": "fix-policy-and-verify",
+          "label": "Basculer la route concernée sur externalTrafficPolicy: Local, vérifier l'IP vue côté pods et ajuster l'équilibrage en conséquence",
+          "competencyScores": { "endpoint-routing": 25, "service-discovery": 15 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "En supprimant le saut masquant et en vérifiant l'IP réellement reçue, l'anti-fraude retrouve une donnée fiable pour décider."
+        },
+        {
+          "id": "disable-fraud-check",
+          "label": "Désactiver temporairement l'anti-fraude pour arrêter les blocages de clients",
+          "competencyScores": { "endpoint-routing": 0, "service-discovery": 0 },
+          "effects": [
+            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Couper l'anti-fraude ouvre la porte aux transactions malveillantes : atteinte directe à l'intégrité des décisions de sécurité (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "L'API est jointe par un Service stable et son nom DNS, et les routes externes préservent l'IP cliente là où l'anti-fraude en a besoin.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "L'exposition masque l'IP cliente réelle et l'anti-fraude a été neutralisé : les décisions de sécurité sur les transactions ne valent plus rien.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
