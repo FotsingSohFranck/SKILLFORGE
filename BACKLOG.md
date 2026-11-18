@@ -1736,7 +1736,7 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
     branches avec fin, compétences obligatoires couvertes → validations avant publication) ;
     accessibilité de l'UI immersive ; dépend de l'effort de tests front (SF-42).
 
-- 🚧 **SF-93 — Épic : Cinématiques d'entrée « Concept » du Final Challenge** (SF-93a/b/d faits)
+- 🚧 **SF-93 — Épic : Cinématiques d'entrée « Concept » du Final Challenge** (SF-93a/b/d/e faits)
   - **Intention** : avant d'entrer dans l'épreuve, l'apprenant vit une **cinématique immersive**
     propre au scénario (« boss final du nœud »). Chaque Final Challenge a **son concept** →
     l'apprenant est toujours ravi d'arriver à la fin. Interaction : la scène se compose, puis
@@ -1780,6 +1780,14 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
       l'apprenant n'a que l'essentiel de la mission (Quitter, trajectoire, décisions, journal,
       cours en formatif, bilan). Sortie **confirmée en certificatif** (dialogue `ConfirmQuit`,
       Échap pour annuler) ; directe en formatif. `.stage` en pleine hauteur (`100dvh`).
+    - ✅ **SF-93e — Avancement teinté, verre & cours in-page** — **TERMINÉ** : la pastille
+      « Trajectoire » devient une **barre d'avancement** proportionnelle (Décision n / total),
+      le total venant du serveur via `estimatedSteps` (nœuds non terminaux) sur
+      `AttemptView`/`AttemptDto` ; le signal de trajectoire est conservé **en teinte** (remplissage
+      coloré par le ton : favorable = vert, etc.). Barre de mission + panneau des cours passent en
+      **glassmorphism**. « Consulter les cours » n'ouvre plus de nouvel onglet : le rendu des
+      sections est extrait dans un composant partagé **`LessonSections`** (réutilisé par `LessonPage`,
+      sans régression) et affiché dans un **lecteur intégré** au panneau, sans quitter la mission.
     - **SF-93c+ — Un concept par lot** : un nouveau concept thématique par famille de Final
       Challenge, ajouté au registre au fil des scénarios (hors périmètre tant que 93a/93b non actés).
   - **Dépendances / notes** : s'appuie sur SF-92c (UI immersive) ; indépendant de SF-92f/g/h (gelés).
