@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-well-architected-piliers",
+  "nodeSlug": "well-architected",
+  "title": "Arbitrer avec les cinq piliers",
+  "objective": "Évaluer une conception à l'aune des cinq piliers du Well-Architected Framework et assumer des compromis explicites, pour corriger les faiblesses sans sacrifier un pilier critique en douce.",
+  "briefing": "Tu mènes une revue d'architecture avant la mise en production d'une application de paiement. La conception privilégie fortement le coût : instance unique, pas de chiffrement sur certaines données, aucune supervision. L'équipe soutient que « c'est optimisé ». Tu dois relire la conception avec les cinq piliers et arbitrer les compromis en connaissance de cause, sans laisser passer un risque majeur.",
+  "competencies": ["piliers-well-architected", "arbitrage-compromis", "revue-architecture"],
+  "competencyWeights": { "piliers-well-architected": 40, "arbitrage-compromis": 30, "revue-architecture": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "cadrer-revue",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "pilier-sacrifie",
+      "description": "Un pilier critique (sécurité ou fiabilité) a été sacrifié en silence au nom du coût : l'application part en production avec un risque majeur non assumé.",
+      "whenState": "conformite < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "cadrer-revue",
+      "title": "Relire avec les cinq piliers",
+      "context": "Le Well-Architected Framework structure la conception autour de cinq piliers : excellence opérationnelle, sécurité, fiabilité, performance et coût.",
+      "event": "Comment mener la revue de cette conception ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["piliers-well-architected", "revue-architecture"],
+      "choices": [
+        {
+          "id": "passer-les-cinq",
+          "label": "Évaluer la conception pilier par pilier et signaler que sécurité, fiabilité et opération sont sacrifiées au seul coût",
+          "competencyScores": { "piliers-well-architected": 40, "revue-architecture": 20 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Les cinq piliers servent à voir les angles morts : ici l'optimisation du coût masque des défauts de sécurité et de fiabilité qu'il faut nommer."
+        },
+        {
+          "id": "regarder-cout-perf",
+          "label": "Se concentrer sur le coût et la performance, puisque c'est ce que l'équipe a optimisé",
+          "competencyScores": { "piliers-well-architected": 15, "revue-architecture": 10 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Revoir seulement deux piliers laisse sécurité, fiabilité et opération dans l'ombre : la revue manque précisément les risques majeurs."
+        },
+        {
+          "id": "valider-car-optimise",
+          "label": "Valider la conception telle quelle puisqu'elle est optimisée pour le coût",
+          "competencyScores": { "piliers-well-architected": 0, "revue-architecture": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Optimiser un seul pilier n'est pas bien concevoir : valider sans regarder les autres laisse passer des failles graves."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "arbitrer-compromis" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "arbitrer-compromis",
+      "title": "Assumer les compromis",
+      "context": "Bien concevoir, c'est arbitrer des compromis en connaissance de cause. Il faut décider quoi corriger avant la production sur une application de paiement.",
+      "event": "Comment arbitrer entre coût et risques identifiés ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["arbitrage-compromis", "piliers-well-architected"],
+      "choices": [
+        {
+          "id": "corriger-critiques",
+          "label": "Exiger le chiffrement des données de paiement, une redondance minimale et de la supervision, quitte à accepter un surcoût assumé",
+          "competencyScores": { "arbitrage-compromis": 30, "piliers-well-architected": 15 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On arbitre en connaissance de cause : sur du paiement, sécurité et fiabilité priment : le surcoût est un compromis explicite et justifié."
+        },
+        {
+          "id": "corriger-plus-tard",
+          "label": "Partir en production maintenant et promettre de corriger sécurité et fiabilité dans un lot ultérieur",
+          "competencyScores": { "arbitrage-compromis": 12, "piliers-well-architected": 8 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Reporter les corrections critiques sur du paiement, c'est accepter un risque majeur sans l'assumer : le compromis est mal placé."
+        },
+        {
+          "id": "garder-pour-le-cout",
+          "label": "Tout garder en l'état pour préserver le coût, en pariant que rien n'arrivera",
+          "competencyScores": { "arbitrage-compromis": 0, "piliers-well-architected": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sacrifier sécurité et fiabilité sur du paiement pour le seul coût est un compromis inacceptable : le risque n'est ni mesuré ni assumé."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risque >= 3", "nextNodeId": "incident-mise-en-prod" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-mise-en-prod",
+      "title": "Incident : un risque majeur passe en production",
+      "context": "La conception est partie en production avec des données de paiement non chiffrées et aucune supervision. Un audit de conformité le relève.",
+      "event": "Comment réagir face au risque laissé passer ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["revue-architecture", "arbitrage-compromis"],
+      "choices": [
+        {
+          "id": "reprendre-et-corriger",
+          "label": "Geler le déploiement, corriger les piliers sécurité et fiabilité, puis documenter les compromis restants de façon explicite",
+          "competencyScores": { "revue-architecture": 30, "arbitrage-compromis": 20 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On traite la cause : les piliers critiques sont rétablis et les compromis restants deviennent assumés et tracés, pas subis."
+        },
+        {
+          "id": "laisser-en-prod",
+          "label": "Laisser l'application en production telle quelle en espérant qu'aucun incident ne survienne",
+          "competencyScores": { "revue-architecture": 0, "arbitrage-compromis": 0 },
+          "effects": [
+            { "variable": "conformite", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Des données de paiement non chiffrées sans supervision sont une faute de conformité majeure : laisser courir l'assume en silence. Éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "conformite < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La conception a été relue sur les cinq piliers, les risques critiques corrigés et les compromis restants assumés explicitement : une architecture équilibrée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Un pilier critique a été sacrifié en silence au nom du coût : l'application de paiement tourne avec un risque majeur non assumé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

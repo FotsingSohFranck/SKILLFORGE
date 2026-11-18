@@ -1,0 +1,138 @@
+{
+  "scenarioKey": "rust-structs",
+  "nodeSlug": "structs",
+  "title": "Modéliser un domaine avec des structures robustes",
+  "objective": "Concevoir des structs et leurs méthodes de façon à encapsuler les invariants du domaine, sans exposer des états incohérents ni dupliquer la logique.",
+  "briefing": "Tu modélises le panier d'une boutique. Le code actuel manipule des champs publics épars et recalcule le total à vingt endroits, parfois faux. On te demande une structure qui protège ses invariants et offre des méthodes claires, pour que le panier soit toujours cohérent.",
+  "competencies": ["modelisation-donnees", "conception-methodes", "encapsulation"],
+  "competencyWeights": { "modelisation-donnees": 35, "conception-methodes": 30, "encapsulation": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "definir-structure",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "invariant-rompu-expose",
+      "description": "Un panier dans un état incohérent (total faux, quantité négative) a été exposé et persisté sans validation.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "definir-structure",
+      "title": "Structurer les données du panier",
+      "context": "Aujourd'hui le panier est un ensemble de variables libres ; rien n'empêche une quantité négative ou un total désynchronisé.",
+      "event": "Comment modéliser le panier ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["modelisation-donnees", "encapsulation"],
+      "choices": [
+        {
+          "id": "struct-champs-prives",
+          "label": "Une struct Panier aux champs privés, construite par un constructeur qui valide, exposant des méthodes pour muter",
+          "competencyScores": { "modelisation-donnees": 30, "encapsulation": 30 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "Les champs privés et un constructeur validant garantissent qu'un panier ne peut exister que dans un état cohérent."
+        },
+        {
+          "id": "struct-champs-publics",
+          "label": "Une struct aux champs tous publics pour laisser chacun lire et écrire directement",
+          "competencyScores": { "modelisation-donnees": 10, "encapsulation": 6 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Regroupe les données mais n'encapsule rien : n'importe quel code peut poser une quantité négative ou désynchroniser le total."
+        },
+        {
+          "id": "tuples-libres",
+          "label": "Continuer avec des tuples et des variables libres, sans type dédié",
+          "competencyScores": { "modelisation-donnees": 0, "encapsulation": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "Aucune frontière ni invariant : la logique reste dispersée et les incohérences prolifèrent, comme aujourd'hui."
+        }
+      ],
+      "transitions": [ { "whenState": "default", "nextNodeId": "concevoir-methodes" } ],
+      "terminal": false
+    },
+    {
+      "id": "concevoir-methodes",
+      "title": "Concevoir les méthodes de mutation",
+      "context": "Le total doit rester le reflet exact des lignes du panier à tout moment. Plusieurs endroits le recalculent à la main.",
+      "event": "Comment exposer l'ajout d'article et le total ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["conception-methodes", "encapsulation"],
+      "choices": [
+        {
+          "id": "methode-unique",
+          "label": "Une méthode ajouter_article(&mut self, ...) qui met à jour les lignes et le total, le total devenant une valeur dérivée calculée au même endroit",
+          "competencyScores": { "conception-methodes": 30, "encapsulation": 18 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "Un seul point de mutation maintient l'invariant total = somme des lignes : impossible de désynchroniser depuis l'extérieur."
+        },
+        {
+          "id": "setters-separes",
+          "label": "Exposer des setters indépendants pour les lignes et pour le total",
+          "competencyScores": { "conception-methodes": 10, "encapsulation": 8 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Permet de changer le total sans toucher aux lignes : l'invariant peut être violé par un appelant distrait."
+        },
+        {
+          "id": "recalcul-externe",
+          "label": "Laisser chaque appelant recalculer le total après avoir modifié les lignes directement",
+          "competencyScores": { "conception-methodes": 0, "encapsulation": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "La logique dupliquée dérive : un appelant qui oublie le recalcul expose un total faux, exactement le bug initial."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-total" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-total",
+      "title": "Incident : un panier au total incohérent persisté",
+      "context": "Une commande est enregistrée avec un total qui ne correspond pas aux articles. Le recalcul manuel avait été oublié à un endroit.",
+      "event": "Comment garantir durablement la cohérence du panier ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["encapsulation", "conception-methodes"],
+      "choices": [
+        {
+          "id": "centraliser-invariant",
+          "label": "Rendre les champs privés, centraliser toute mutation dans des méthodes qui maintiennent l'invariant et tester la cohérence",
+          "competencyScores": { "encapsulation": 30, "conception-methodes": 10 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "rationale": "L'invariant devient une propriété du type, non une convention : aucun chemin ne peut produire un panier incohérent."
+        },
+        {
+          "id": "corriger-a-la-main",
+          "label": "Corriger la commande en base et garder les champs publics",
+          "competencyScores": { "encapsulation": 0, "conception-methodes": 0 },
+          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "rationale": "La cause reste ouverte : d'autres paniers incohérents seront exposés et persistés (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Le panier encapsule ses données, ses méthodes maintiennent l'invariant et le total ne peut plus diverger des lignes.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le code tourne mais rien n'empêche un appelant d'exposer un panier au total incohérent.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

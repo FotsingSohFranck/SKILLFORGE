@@ -1,0 +1,138 @@
+{
+  "scenarioKey": "rust-ownership",
+  "nodeSlug": "ownership",
+  "title": "Cesser de se battre avec le borrow checker",
+  "objective": "Concevoir le passage des données entre fonctions selon l'ownership et l'emprunt, sans clones inutiles ni transferts de propriété qui cassent les appelants.",
+  "briefing": "Tu reprends un module Rust où, à chaque erreur du compilateur, l'auteur précédent ajoutait un .clone(). Le code compile mais alloue à outrance et reste illisible. Ta mission : rétablir un modèle de propriété propre, où l'on emprunte ce qu'on lit et où l'on ne déplace que ce qu'on consomme.",
+  "competencies": ["modele-ownership", "emprunts", "semantique-move"],
+  "competencyWeights": { "modele-ownership": 40, "emprunts": 35, "semantique-move": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "passer-les-donnees",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "double-liberation-tentee",
+      "description": "Un contournement a tenté de réutiliser une valeur déplacée via du code non sûr, menant à une double libération potentielle laissée en place.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "passer-les-donnees",
+      "title": "Décider comment passer la donnée",
+      "context": "Une fonction d'analyse a seulement besoin de lire une grande String, mais elle la prend par valeur, forçant l'appelant à cloner pour continuer à l'utiliser.",
+      "event": "Comment passer la donnée à la fonction de lecture ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["modele-ownership", "emprunts"],
+      "choices": [
+        {
+          "id": "emprunt-lecture",
+          "label": "Faire prendre un emprunt partagé &str / &String : la fonction lit sans prendre la propriété",
+          "competencyScores": { "modele-ownership": 32, "emprunts": 30 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "Lire n'exige pas de posséder : un emprunt partagé évite le clone et laisse l'appelant propriétaire de sa valeur."
+        },
+        {
+          "id": "clone-systematique",
+          "label": "Garder le passage par valeur et cloner à l'appel pour que l'appelant conserve sa copie",
+          "competencyScores": { "modele-ownership": 8, "emprunts": 6 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Le clone fait disparaître l'erreur mais duplique la donnée à chaque appel : coûteux et symptôme d'un modèle de propriété mal posé."
+        },
+        {
+          "id": "move-puis-reutiliser",
+          "label": "Déplacer la valeur dans la fonction et continuer à l'utiliser ensuite dans l'appelant",
+          "competencyScores": { "modele-ownership": 0, "emprunts": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "Après un move la valeur n'est plus valide chez l'appelant : le compilateur refuse, et forcer le passage mène à des contournements dangereux."
+        }
+      ],
+      "transitions": [ { "whenState": "default", "nextNodeId": "mutation-partagee" } ],
+      "terminal": false
+    },
+    {
+      "id": "mutation-partagee",
+      "title": "Modifier sans dupliquer",
+      "context": "Une autre fonction doit modifier le contenu de la String en place, pendant qu'ailleurs on souhaite encore la lire.",
+      "event": "Comment organiser lecture et modification de la même donnée ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["emprunts", "semantique-move"],
+      "choices": [
+        {
+          "id": "emprunt-mutable-scope",
+          "label": "Passer un emprunt mutable &mut le temps de la modification, puis relire une fois l'emprunt terminé",
+          "competencyScores": { "emprunts": 30, "semantique-move": 20 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "Un seul &mut à la fois, dans un scope borné, permet de muter en place sans copie ni conflit d'aliasing."
+        },
+        {
+          "id": "copier-modifier-reecrire",
+          "label": "Cloner, modifier la copie, puis réaffecter la copie à l'original",
+          "competencyScores": { "emprunts": 8, "semantique-move": 8 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Fonctionne mais alloue une copie entière pour une mutation : on retombe dans la sur-allocation que l'on veut éliminer."
+        },
+        {
+          "id": "alias-mut-et-ref",
+          "label": "Garder une référence de lecture active pendant qu'on prend aussi un &mut pour aller plus vite",
+          "competencyScores": { "emprunts": 0, "semantique-move": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "Mélanger &mut et & simultanément viole la règle d'aliasing : le compilateur refuse, et la contourner rouvre la porte aux data races."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-contournement" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-contournement",
+      "title": "Incident : un contournement unsafe pour réutiliser une valeur déplacée",
+      "context": "Pour taire les erreurs de borrow, quelqu'un a copié un pointeur brut afin de réutiliser une valeur déjà déplacée. Des crashs apparaissent à la libération.",
+      "event": "Comment remettre le modèle de propriété d'aplomb ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["modele-ownership", "semantique-move"],
+      "choices": [
+        {
+          "id": "repenser-proprietaire",
+          "label": "Supprimer le pointeur brut, désigner un unique propriétaire clair et passer le reste par emprunt selon les besoins",
+          "competencyScores": { "modele-ownership": 30, "semantique-move": 10 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "rationale": "On rétablit la règle d'un propriétaire unique : les emprunts expriment les accès et le compilateur garantit à nouveau l'absence de double libération."
+        },
+        {
+          "id": "garder-pointeur-brut",
+          "label": "Conserver le pointeur brut et ajouter un commentaire pour prévenir les collègues",
+          "competencyScores": { "modele-ownership": 0, "semantique-move": 0 },
+          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "rationale": "On laisse une double libération potentielle en place : comportement indéfini maintenu en production (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La lecture emprunte, la mutation prend un &mut borné, et seul ce qui est consommé est déplacé : plus de clones inutiles.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le code compile grâce à un contournement non sûr, mais une double libération potentielle subsiste en production.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-choix-base-donnees",
+  "nodeSlug": "databases",
+  "title": "Choisir la base selon les accès",
+  "objective": "Sélectionner entre RDS et DynamoDB selon la façon dont les données seront lues et écrites, et dimensionner la base pour tenir la charge sans effondrement ni surcoût.",
+  "briefing": "Tu conçois le stockage d'une application de billetterie. Deux charges cohabitent : un catalogue relationnel avec des requêtes croisées pour l'administration, et un journal d'événements de clics à très fort volume et accès par clé. L'équipe veut tout mettre dans une seule base relationnelle « pour simplifier ». Les pics de clics menacent déjà de la saturer. Tu dois choisir la bonne base par usage.",
+  "competencies": ["choix-modele-donnees", "scalabilite-base", "conception-acces"],
+  "competencyWeights": { "choix-modele-donnees": 40, "scalabilite-base": 30, "conception-acces": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choisir-base",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "base-effondree",
+      "description": "Une charge massive par clé a été forcée sur une base relationnelle mal adaptée : la base s'effondre sous les pics et bloque toute l'application.",
+      "whenState": "stabilite < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choisir-base",
+      "title": "Relationnel ou NoSQL",
+      "context": "RDS gère une base relationnelle classique, idéale pour les requêtes croisées. DynamoDB encaisse d'énormes volumes à latence constante, sur des accès par clé.",
+      "event": "Comment répartir le catalogue et le journal de clics ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["choix-modele-donnees", "conception-acces"],
+      "choices": [
+        {
+          "id": "rds-catalogue-dynamo-clics",
+          "label": "Mettre le catalogue relationnel sur RDS et le journal de clics à fort volume par clé sur DynamoDB",
+          "competencyScores": { "choix-modele-donnees": 40, "conception-acces": 20 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On choisit selon l'accès : requêtes croisées sur du relationnel, très gros volume par clé sur du NoSQL à latence constante."
+        },
+        {
+          "id": "tout-dynamo",
+          "label": "Tout mettre sur DynamoDB, y compris le catalogue aux requêtes croisées et aux filtres multiples",
+          "competencyScores": { "choix-modele-donnees": 15, "conception-acces": 12 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "DynamoDB excelle par clé mais rend les requêtes croisées et les filtres complexes du catalogue laborieux : mauvais pour cette charge."
+        },
+        {
+          "id": "tout-rds",
+          "label": "Tout mettre sur une seule base RDS, journal de clics compris, pour simplifier",
+          "competencyScores": { "choix-modele-donnees": 0, "conception-acces": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un journal de clics à très fort volume submerge une base relationnelle : c'est exactement la charge qui menace de la saturer."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "dimensionner-base" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "dimensionner-base",
+      "title": "Tenir la charge",
+      "context": "Le catalogue RDS sert surtout des lectures d'administration et de consultation. Il faut tenir les pics sans surdimensionner en continu.",
+      "event": "Comment dimensionner et protéger la base relationnelle ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["scalabilite-base", "conception-acces"],
+      "choices": [
+        {
+          "id": "replicas-lecture",
+          "label": "Ajouter des réplicas en lecture pour absorber les consultations et réserver l'instance principale aux écritures",
+          "competencyScores": { "scalabilite-base": 30, "conception-acces": 15 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Les réplicas en lecture encaissent les pics de consultation sans charger l'instance d'écriture : la base tient sans surdimensionner."
+        },
+        {
+          "id": "grossir-instance",
+          "label": "Prendre une instance RDS beaucoup plus grosse pour tout absorber, sans réplica",
+          "competencyScores": { "scalabilite-base": 12, "conception-acces": 8 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Grossir verticalement a une limite et coûte en continu ; les pics de lecture finiront par rattraper l'instance unique."
+        },
+        {
+          "id": "rien-prevoir",
+          "label": "Garder une petite instance unique sans réplica ni protection contre les pics",
+          "competencyScores": { "scalabilite-base": 0, "conception-acces": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans capacité de lecture additionnelle, le premier afflux de consultations sature la base : indisponibilité assurée."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risque >= 3", "nextNodeId": "incident-effondrement" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-effondrement",
+      "title": "Incident : la base ploie sous les clics",
+      "context": "Une vague de clics a été écrite sur la base relationnelle : les connexions saturent et le catalogue devient inaccessible.",
+      "event": "Comment rétablir et pérenniser l'architecture de données ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["choix-modele-donnees", "scalabilite-base"],
+      "choices": [
+        {
+          "id": "deplacer-vers-dynamo",
+          "label": "Déplacer le journal de clics vers DynamoDB, adapté au très gros volume par clé, et laisser RDS au seul catalogue",
+          "competencyScores": { "choix-modele-donnees": 40, "scalabilite-base": 10 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On traite la cause : la charge massive part sur une base conçue pour elle, le relationnel retrouve de l'air."
+        },
+        {
+          "id": "augmenter-connexions",
+          "label": "Augmenter la limite de connexions de RDS et continuer d'y écrire les clics",
+          "competencyScores": { "choix-modele-donnees": 0, "scalabilite-base": 0 },
+          "effects": [
+            { "variable": "stabilite", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Repousser la limite ne change pas le fond : le volume de clics dépasse ce qu'une base relationnelle encaisse. Faute éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "stabilite < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Catalogue relationnel sur RDS avec réplicas de lecture, journal de clics sur DynamoDB : chaque charge sur la base conçue pour elle.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "La charge massive par clé est restée sur le relationnel : la base s'effondre aux pics et bloque toute la billetterie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

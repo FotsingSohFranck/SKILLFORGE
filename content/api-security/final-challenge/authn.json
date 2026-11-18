@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "api-security-authentication",
+  "nodeSlug": "authn",
+  "title": "Prouver qui appelle, sans faille",
+  "objective": "Mettre en place une authentification robuste sur une API : stockage des mots de passe, gestion des sessions et résistance au bourrage d'identifiants, sans laisser un compte se faire usurper.",
+  "briefing": "Tu es chargé de l'authentification d'une API grand public. L'ancien système stocke les mots de passe en clair, n'a aucune limite de tentatives et des jetons de session qui n'expirent jamais. Ton rôle : prouver qui appelle de manière fiable avant qu'une campagne de credential stuffing ne vide des comptes.",
+  "competencies": ["credential-security", "session-management", "authentication-flows"],
+  "competencyWeights": { "credential-security": 40, "session-management": 30, "authentication-flows": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "store-credentials",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "account-takeover",
+      "description": "Des comptes ont été pris de contrôle faute de protection des identifiants : l'authentification ne prouve plus rien.",
+      "whenState": "accountCompromise < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "store-credentials",
+      "title": "Protéger les identifiants",
+      "context": "Les mots de passe sont stockés en clair dans la base. On te demande comment les protéger.",
+      "event": "Comment stocker et vérifier les mots de passe ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["credential-security", "authentication-flows"],
+      "choices": [
+        {
+          "id": "hash-with-argon2",
+          "label": "Hacher avec un algorithme lent et salé (Argon2 ou bcrypt), rehacher à la connexion lors de la migration, ne jamais stocker ni logger le mot de passe",
+          "competencyScores": { "credential-security": 40, "authentication-flows": 25 },
+          "effects": [
+            { "variable": "takeoverRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Un hachage lent et salé rend le vol de base inexploitable par force brute et empêche la comparaison directe : c'est la base de la sécurité des identifiants."
+        },
+        {
+          "id": "sha256-unsalted",
+          "label": "Hacher en SHA-256 sans sel, c'est rapide et déjà mieux que le clair",
+          "competencyScores": { "credential-security": 15, "authentication-flows": 10 },
+          "effects": [
+            { "variable": "takeoverRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un hachage rapide sans sel tombe aux tables arc-en-ciel et à la force brute GPU : en cas de fuite de base, les mots de passe sont retrouvés."
+        },
+        {
+          "id": "reversible-encryption",
+          "label": "Chiffrer les mots de passe de façon réversible pour pouvoir les récupérer si besoin",
+          "competencyScores": { "credential-security": 0, "authentication-flows": 0 },
+          "effects": [
+            { "variable": "takeoverRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un chiffrement réversible signifie qu'une clé volée révèle tous les mots de passe. On ne doit jamais pouvoir lire un mot de passe utilisateur."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "protect-login" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "protect-login",
+      "title": "Protéger le point de connexion",
+      "context": "Le endpoint de login accepte un nombre illimité de tentatives et émet des jetons de session sans expiration.",
+      "event": "Comment durcir la connexion et les sessions ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["session-management", "authentication-flows"],
+      "choices": [
+        {
+          "id": "ratelimit-and-expiry",
+          "label": "Limiter et temporiser les tentatives par compte et par IP, émettre des sessions à durée courte avec rotation et révocation",
+          "competencyScores": { "session-management": 30, "authentication-flows": 25 },
+          "effects": [
+            { "variable": "takeoverRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Limiter les tentatives casse le bourrage d'identifiants ; des sessions courtes et révocables réduisent la fenêtre d'un jeton volé."
+        },
+        {
+          "id": "captcha-only",
+          "label": "Ajouter un CAPTCHA après dix échecs, sans limite par compte ni expiration des sessions",
+          "competencyScores": { "session-management": 10, "authentication-flows": 8 },
+          "effects": [
+            { "variable": "takeoverRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un CAPTCHA tardif se contourne par des fermes de résolution et ne touche pas aux sessions éternelles : la fenêtre d'abus reste large."
+        },
+        {
+          "id": "no-limits",
+          "label": "Ne rien limiter pour ne pas gêner les utilisateurs légitimes",
+          "competencyScores": { "session-management": 0, "authentication-flows": 0 },
+          "effects": [
+            { "variable": "takeoverRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans limite, une liste d'identifiants volés ailleurs est rejouée en masse jusqu'à trouver les comptes réutilisant leur mot de passe."
+        }
+      ],
+      "transitions": [
+        { "whenState": "takeoverRisk >= 3", "nextNodeId": "stuffing-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "stuffing-incident",
+      "title": "Incident : campagne de bourrage d'identifiants",
+      "context": "Des milliers de tentatives de connexion réussissent avec des identifiants volés ailleurs. Des comptes commencent à être pris de contrôle.",
+      "event": "Comment réagir à l'attaque en cours ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["credential-security", "session-management"],
+      "choices": [
+        {
+          "id": "block-reset-mfa",
+          "label": "Bloquer les sources, forcer la réinitialisation et la révocation des sessions des comptes touchés, proposer une seconde étape d'authentification",
+          "competencyScores": { "credential-security": 30, "session-management": 25 },
+          "effects": [
+            { "variable": "takeoverRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On coupe l'attaque, on neutralise les sessions acquises et on élève la barre avec un second facteur : les comptes redeviennent protégés."
+        },
+        {
+          "id": "email-warning-only",
+          "label": "Envoyer un e-mail d'avertissement aux utilisateurs touchés sans révoquer les sessions",
+          "competencyScores": { "credential-security": 8, "session-management": 5 },
+          "effects": [
+            { "variable": "takeoverRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un e-mail n'expulse pas l'attaquant déjà connecté : les sessions volées restent actives et les comptes exposés."
+        },
+        {
+          "id": "ignore-stuffing",
+          "label": "Considérer que les utilisateurs sont responsables de leurs mots de passe et ne rien faire",
+          "competencyScores": { "credential-security": 0, "session-management": 0 },
+          "effects": [
+            { "variable": "accountCompromise", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser une prise de contrôle en cours sans réaction compromet les comptes et la confiance : échec direct (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "accountCompromise < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les mots de passe sont hachés solidement, les connexions limitées et les sessions courtes et révocables : l'authentification prouve de nouveau qui appelle.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des comptes ont été pris de contrôle sans réaction efficace : l'authentification n'offre plus aucune garantie.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

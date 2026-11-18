@@ -1,0 +1,138 @@
+{
+  "scenarioKey": "rust-slices-chaines",
+  "nodeSlug": "slices-chaines",
+  "title": "Des API qui copient trop et un slice qui pend",
+  "objective": "Concevoir des signatures autour de &str et des slices pour éviter les copies inutiles, sans produire de slice invalide ni d'indexation hors frontière de caractère.",
+  "briefing": "Tu optimises un parseur de logs. Chaque fonction exige une String possédée, forçant des allocations à chaque étape, et un refactor récent a introduit un slice qui référence une chaîne temporaire déjà libérée. Ta mission : rendre les API empruntées et sûres, sans copies superflues.",
+  "competencies": ["types-de-chaines", "usage-des-slices", "vues-sans-copie"],
+  "competencyWeights": { "types-de-chaines": 35, "usage-des-slices": 40, "vues-sans-copie": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "signer-les-fonctions",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "slice-invalide-utilise",
+      "description": "Un slice pointant vers une chaîne temporaire libérée, ou coupant un caractère UTF-8 en deux, a été laissé en production.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "signer-les-fonctions",
+      "title": "Choisir le type d'entrée des fonctions",
+      "context": "Les fonctions d'analyse prennent toutes String par valeur alors qu'elles ne font que lire. L'appelant doit cloner ou abandonner sa donnée.",
+      "event": "Quel type d'entrée exposer pour ces fonctions de lecture ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["types-de-chaines", "vues-sans-copie"],
+      "choices": [
+        {
+          "id": "accepter-str",
+          "label": "Accepter &str : la fonction lit une vue, qu'elle vienne d'une String ou d'un littéral, sans copie",
+          "competencyScores": { "types-de-chaines": 32, "vues-sans-copie": 22 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "&str est la vue empruntée universelle : l'appelant garde sa String, aucune allocation, l'API accepte tous les cas."
+        },
+        {
+          "id": "garder-string",
+          "label": "Garder String en entrée et demander aux appelants de cloner si besoin",
+          "competencyScores": { "types-de-chaines": 8, "vues-sans-copie": 6 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Impose la possession là où une lecture suffit : chaque appel peut allouer une copie, ce qu'on cherche à éviter."
+        },
+        {
+          "id": "exposer-bytes-bruts",
+          "label": "Exposer &[u8] partout et traiter les octets directement pour aller plus vite",
+          "competencyScores": { "types-de-chaines": 0, "vues-sans-copie": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "Travailler en octets bruts perd la garantie UTF-8 : on risque de couper des caractères multi-octets et de produire du texte invalide."
+        }
+      ],
+      "transitions": [ { "whenState": "default", "nextNodeId": "extraire-un-slice" } ],
+      "terminal": false
+    },
+    {
+      "id": "extraire-un-slice",
+      "title": "Extraire une sous-chaîne en toute sûreté",
+      "context": "On veut renvoyer un champ extrait d'une ligne. Le refactor renvoie un &str qui réfère une String locale construite dans la fonction.",
+      "event": "Comment extraire et renvoyer la sous-chaîne ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["usage-des-slices", "vues-sans-copie"],
+      "choices": [
+        {
+          "id": "slice-sur-entree",
+          "label": "Renvoyer un slice de l'entrée empruntée (durée de vie liée à l'entrée) via découpage sur frontières de caractères",
+          "competencyScores": { "usage-des-slices": 32, "vues-sans-copie": 18 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "Le slice pointe dans la donnée de l'appelant, qui lui survit : vue sans copie et valide, découpée sur des frontières correctes."
+        },
+        {
+          "id": "to-owned",
+          "label": "Construire une String locale et renvoyer sa valeur possédée",
+          "competencyScores": { "usage-des-slices": 10, "vues-sans-copie": 6 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Correct mais alloue une copie à chaque extraction : acceptable ponctuellement, coûteux dans une boucle chaude."
+        },
+        {
+          "id": "slice-sur-locale",
+          "label": "Construire une String locale et renvoyer un &str qui pointe dedans",
+          "competencyScores": { "usage-des-slices": 0, "vues-sans-copie": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "La String locale est libérée au retour : le slice renvoyé pend. Rust le refuse, et le contourner mène à une lecture invalide."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-slice" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-slice",
+      "title": "Incident : un panic d'indexation et des champs tronqués",
+      "context": "En production, un log contenant des accents provoque un panic : un slice par octet a coupé un caractère UTF-8 en deux.",
+      "event": "Comment fiabiliser le découpage des chaînes ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["usage-des-slices", "types-de-chaines"],
+      "choices": [
+        {
+          "id": "decouper-par-caracteres",
+          "label": "Découper sur des frontières de caractères (char_indices, méthodes de recherche) et lier le slice à la donnée source",
+          "competencyScores": { "usage-des-slices": 30, "types-de-chaines": 10 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "rationale": "On respecte l'encodage UTF-8 et la durée de vie de la source : plus de panic d'indexation ni de slice pendant."
+        },
+        {
+          "id": "ignorer-utf8",
+          "label": "Attraper le panic et renvoyer le champ tronqué tel quel",
+          "competencyScores": { "usage-des-slices": 0, "types-de-chaines": 0 },
+          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "rationale": "On sert des chaînes invalides ou tronquées en silence : atteinte directe à l'intégrité des données textuelles (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Les fonctions acceptent &str, les sous-chaînes sont des slices valides liés à leur source et découpés sur des frontières de caractères.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le parseur tourne mais un slice invalide ou pendant peut encore paniquer ou produire du texte corrompu.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

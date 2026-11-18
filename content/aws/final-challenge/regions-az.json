@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-regions-haute-dispo",
+  "nodeSlug": "regions-az",
+  "title": "Choisir où poser son application dans le monde",
+  "objective": "Implanter un service pour qu'il résiste à la panne d'une zone et serve ses utilisateurs avec une faible latence, en distinguant correctement services régionaux et globaux.",
+  "briefing": "Tu conçois l'implantation d'une application dont la majorité des utilisateurs sont en Europe. L'équipe a d'abord tout déployé dans une seule zone de disponibilité d'une région américaine, par habitude. Les utilisateurs se plaignent de lenteurs et un incident de datacenter a déjà coupé le service une matinée entière. Tu dois choisir la bonne géographie avant la montée en charge.",
+  "competencies": ["haute-disponibilite", "implantation-regionale", "latence-utilisateur"],
+  "competencyWeights": { "haute-disponibilite": 40, "implantation-regionale": 30, "latence-utilisateur": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choisir-region",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "indispo-totale",
+      "description": "Le service reste concentré sur une seule zone : une panne de datacenter coupe l'intégralité de l'application.",
+      "whenState": "disponibilite < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choisir-region",
+      "title": "Choisir la région",
+      "context": "La latence dépend de la distance entre l'utilisateur et la région. Le service est aujourd'hui dans une région lointaine.",
+      "event": "Dans quelle région implanter le service ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["implantation-regionale", "latence-utilisateur"],
+      "choices": [
+        {
+          "id": "region-proche",
+          "label": "Déployer dans une région européenne proche de la majorité des utilisateurs",
+          "competencyScores": { "implantation-regionale": 30, "latence-utilisateur": 25 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Choisir une région proche réduit directement la latence : c'est le levier le plus simple pour accélérer l'application."
+        },
+        {
+          "id": "region-par-defaut",
+          "label": "Garder la région américaine par défaut mais ajouter un point de présence CDN pour le statique",
+          "competencyScores": { "implantation-regionale": 12, "latence-utilisateur": 15 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le CDN aide pour le contenu statique, mais les appels dynamiques restent lents : la base de l'application est toujours mal placée."
+        },
+        {
+          "id": "region-la-moins-chere",
+          "label": "Choisir la région la moins chère du catalogue, où qu'elle soit",
+          "competencyScores": { "implantation-regionale": 0, "latence-utilisateur": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Optimiser le seul prix en ignorant la distance dégrade l'expérience de tous les utilisateurs : mauvais arbitrage."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "repartir-zones" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "repartir-zones",
+      "title": "Répartir sur les zones",
+      "context": "Une région est faite de plusieurs zones de disponibilité indépendantes. Le service est pour l'instant sur une seule AZ.",
+      "event": "Comment répartir le service dans la région choisie ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["haute-disponibilite", "implantation-regionale"],
+      "choices": [
+        {
+          "id": "multi-az",
+          "label": "Répartir l'application sur au moins deux zones de disponibilité de la région",
+          "competencyScores": { "haute-disponibilite": 40, "implantation-regionale": 10 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Plusieurs AZ assurent la haute disponibilité : la perte d'une zone n'arrête pas le service."
+        },
+        {
+          "id": "az-secours-froide",
+          "label": "Rester sur une AZ active et garder une seconde AZ en secours à démarrer manuellement en cas de panne",
+          "competencyScores": { "haute-disponibilite": 15, "implantation-regionale": 6 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un secours manuel implique une coupure et une intervention : la disponibilité n'est pas vraiment assurée pendant la bascule."
+        },
+        {
+          "id": "mono-az",
+          "label": "Tout concentrer sur une seule AZ pour simplifier l'exploitation",
+          "competencyScores": { "haute-disponibilite": 0, "implantation-regionale": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Point unique de défaillance : la prochaine panne de datacenter recoupe le service. On n'a rien appris de l'incident."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risque >= 3", "nextNodeId": "incident-panne-az" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-panne-az",
+      "title": "Incident : une zone tombe",
+      "context": "Une zone de disponibilité subit une panne. Le service n'y a pas survécu faute de répartition.",
+      "event": "Comment rétablir et pérenniser le service ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["haute-disponibilite", "latence-utilisateur"],
+      "choices": [
+        {
+          "id": "basculer-multi-az",
+          "label": "Rebâtir l'application sur plusieurs AZ et placer un répartiteur devant pour absorber la perte d'une zone sans coupure",
+          "competencyScores": { "haute-disponibilite": 40, "latence-utilisateur": 10 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On traite la cause : la haute disponibilité devient structurelle, une panne de zone ne coupe plus rien."
+        },
+        {
+          "id": "attendre-retablissement",
+          "label": "Attendre qu'AWS répare la zone et garder le déploiement mono-AZ tel quel",
+          "competencyScores": { "haute-disponibilite": 0, "latence-utilisateur": 0 },
+          "effects": [
+            { "variable": "disponibilite", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "On accepte de recouper à la prochaine panne : la disponibilité reste compromise. Faute éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "disponibilite < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Le service est dans une région proche des utilisateurs et réparti sur plusieurs zones : rapide et résistant à la panne d'un datacenter.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le service reste exposé à une panne de zone unique : la prochaine défaillance de datacenter le coupera à nouveau.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

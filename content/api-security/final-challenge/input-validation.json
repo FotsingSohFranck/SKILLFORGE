@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "api-security-input-validation",
+  "nodeSlug": "input-validation",
+  "title": "Ne jamais faire confiance au client",
+  "objective": "Valider et assainir les entrées d'une API au bon endroit pour qu'aucune donnée malveillante ne franchisse la frontière de confiance ni n'atteigne la base ou le système.",
+  "briefing": "Tu durcis une API qui concatène les entrées utilisateur directement dans ses requêtes et fait confiance aux validations du frontend. Un testeur a déjà fait remonter un contournement. Ton rôle : poser une validation stricte à la frontière avant qu'une entrée hostile ne déclenche une injection.",
+  "competencies": ["input-sanitization", "parameterized-queries", "trust-boundaries"],
+  "competencyWeights": { "input-sanitization": 30, "parameterized-queries": 40, "trust-boundaries": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "set-trust-boundary",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "malicious-input-breach",
+      "description": "Une entrée non validée a atteint la base et provoqué une fuite de données : la frontière de confiance a cédé.",
+      "whenState": "inputBreach < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "set-trust-boundary",
+      "title": "Poser la frontière de confiance",
+      "context": "L'API fait confiance à la validation JavaScript du frontend et n'en refait aucune côté serveur.",
+      "event": "Où et comment valider les entrées ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["trust-boundaries", "input-sanitization"],
+      "choices": [
+        {
+          "id": "validate-server-side",
+          "label": "Revalider systématiquement côté serveur au bord de l'API : type, format, bornes et liste blanche, indépendamment du frontend",
+          "competencyScores": { "trust-boundaries": 30, "input-sanitization": 25 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le frontend est hors de la frontière de confiance : un attaquant appelle l'API directement. La validation serveur est la seule qui compte."
+        },
+        {
+          "id": "sanitize-only-known",
+          "label": "Nettoyer seulement les champs réputés sensibles et faire confiance au reste venant du frontend",
+          "competencyScores": { "trust-boundaries": 12, "input-sanitization": 10 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Décider à l'avance quels champs sont dangereux rate ceux qu'on n'a pas anticipés : un champ oublié devient le vecteur d'injection."
+        },
+        {
+          "id": "trust-frontend",
+          "label": "Garder la validation uniquement dans le frontend, c'est là que l'utilisateur saisit",
+          "competencyScores": { "trust-boundaries": 0, "input-sanitization": 0 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "La validation client est cosmétique : curl ou un proxy la contournent en une requête. Toute entrée arrive alors brute dans le backend."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "parameterize-queries" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "parameterize-queries",
+      "title": "Couper l'injection à la source",
+      "context": "Les requêtes SQL sont construites par concaténation de chaînes avec les valeurs reçues.",
+      "event": "Comment empêcher qu'une entrée altère la structure d'une requête ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["parameterized-queries", "input-sanitization"],
+      "choices": [
+        {
+          "id": "use-parameters",
+          "label": "Utiliser des requêtes paramétrées ou préparées partout, où la donnée ne peut jamais être interprétée comme du code",
+          "competencyScores": { "parameterized-queries": 40, "input-sanitization": 15 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le paramétrage sépare le code de la donnée : la base traite l'entrée comme une valeur, jamais comme de la syntaxe. C'est la parade de fond à l'injection."
+        },
+        {
+          "id": "escape-manually",
+          "label": "Garder la concaténation mais échapper manuellement les caractères dangereux comme les apostrophes",
+          "competencyScores": { "parameterized-queries": 12, "input-sanitization": 10 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'échappement manuel oublie des cas (encodages, contextes, types numériques) : une variante contourne le filtre et l'injection repasse."
+        },
+        {
+          "id": "blocklist-keywords",
+          "label": "Bloquer les mots-clés SQL comme SELECT ou DROP dans les entrées",
+          "competencyScores": { "parameterized-queries": 0, "input-sanitization": 0 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une liste noire de mots-clés se contourne trivialement (casse, commentaires, encodage) et casse des entrées légitimes : fausse sécurité."
+        }
+      ],
+      "transitions": [
+        { "whenState": "injectionRisk >= 3", "nextNodeId": "injection-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "injection-incident",
+      "title": "Incident : une entrée fait fuiter la base",
+      "context": "Les journaux montrent un paramètre de recherche contenant une clause injectée qui a renvoyé des lignes d'autres tables.",
+      "event": "Comment réagir à l'exploitation ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["parameterized-queries", "trust-boundaries"],
+      "choices": [
+        {
+          "id": "parameterize-and-audit",
+          "label": "Passer la requête fautive en paramétrée, balayer le code pour les autres concaténations et auditer les données exposées",
+          "competencyScores": { "parameterized-queries": 30, "trust-boundaries": 25 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On ferme la requête vulnérable et on traite la classe : une injection trouvée en annonce d'autres. Le paramétrage généralisé coupe le vecteur."
+        },
+        {
+          "id": "filter-the-payload",
+          "label": "Ajouter un filtre sur la chaîne d'attaque exacte observée dans les logs",
+          "competencyScores": { "parameterized-queries": 8, "trust-boundaries": 5 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Filtrer une charge précise laisse mille variantes : l'attaquant change une virgule et l'injection repasse. La requête reste vulnérable."
+        },
+        {
+          "id": "ignore-injection",
+          "label": "Supposer une recherche inhabituelle mais inoffensive et ne rien changer",
+          "competencyScores": { "parameterized-queries": 0, "trust-boundaries": 0 },
+          "effects": [
+            { "variable": "inputBreach", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser une entrée exfiltrer des données d'autres tables, c'est une fuite active par injection : échec direct (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "inputBreach < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les entrées sont revalidées côté serveur et toutes les requêtes paramétrées : aucune donnée hostile ne franchit plus la frontière.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une entrée non validée a atteint la base et provoqué une fuite sans réaction : la frontière de confiance a cédé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

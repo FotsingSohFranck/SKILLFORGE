@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-cdn-cloudfront",
+  "nodeSlug": "caching-cdn",
+  "title": "Rapprocher le contenu et soulager l'origine",
+  "objective": "Mettre une application derrière CloudFront pour servir le contenu au plus près des utilisateurs, avec un TTL adapté et une origine protégée, sans servir de contenu périmé ni laisser l'origine exposée.",
+  "briefing": "Tu accélères un site dont les utilisateurs sont répartis dans le monde et dont l'origine S3 sature aux heures de pointe. On te demande de mettre CloudFront devant. L'équipe veut un TTL très long sur tout « pour un maximum de cache » et laisse le bucket d'origine accessible publiquement. Les mises à jour de prix doivent pourtant être visibles vite. Tu dois régler cache et protection de l'origine.",
+  "competencies": ["mise-en-cache", "protection-origine", "gestion-ttl"],
+  "competencyWeights": { "mise-en-cache": 30, "protection-origine": 35, "gestion-ttl": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "regler-ttl",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "origine-exposee",
+      "description": "L'origine est restée accessible en direct depuis Internet, contournant CloudFront : elle reste exposée et peut être submergée malgré le CDN.",
+      "whenState": "exposition < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "regler-ttl",
+      "title": "Régler le cache",
+      "context": "Le cache sert les demandes depuis le point de présence le temps du TTL. Au-delà, la demande repart vers l'origine (cache miss).",
+      "event": "Comment régler le TTL selon la nature du contenu ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["gestion-ttl", "mise-en-cache"],
+      "choices": [
+        {
+          "id": "ttl-par-contenu",
+          "label": "TTL long sur les ressources statiques versionnées, TTL court ou invalidation ciblée sur les pages de prix qui changent",
+          "competencyScores": { "gestion-ttl": 35, "mise-en-cache": 20 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On adapte le TTL à la volatilité : le statique profite d'un long cache, le prix reste frais via un TTL court et des invalidations."
+        },
+        {
+          "id": "ttl-court-partout",
+          "label": "Mettre un TTL très court sur tout le contenu pour être sûr de toujours servir du frais",
+          "competencyScores": { "gestion-ttl": 15, "mise-en-cache": 10 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un TTL court partout multiplie les cache miss sur le statique : l'origine est peu soulagée, on perd l'intérêt du CDN."
+        },
+        {
+          "id": "ttl-long-partout",
+          "label": "Mettre un TTL très long sur tout, pages de prix comprises, pour maximiser le cache",
+          "competencyScores": { "gestion-ttl": 0, "mise-en-cache": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un TTL long sur du contenu volatil sert des prix périmés pendant des heures : correct sur la charge, faux sur la fraîcheur."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "proteger-origine" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "proteger-origine",
+      "title": "Protéger l'origine",
+      "context": "L'OAC (Origin Access Control) garde l'origine privée et n'autorise que CloudFront à la lire. Le bucket d'origine est pour l'instant public.",
+      "event": "Comment protéger l'origine derrière CloudFront ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["protection-origine", "mise-en-cache"],
+      "choices": [
+        {
+          "id": "oac-bucket-prive",
+          "label": "Rendre le bucket privé et n'autoriser l'accès qu'à CloudFront via OAC, pour que tout passe par le CDN",
+          "competencyScores": { "protection-origine": 35, "mise-en-cache": 10 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "L'OAC garde l'origine privée : seul CloudFront la lit, l'origine n'est plus joignable ni submersible en direct."
+        },
+        {
+          "id": "limiter-par-ip",
+          "label": "Laisser le bucket public mais filtrer l'accès par une liste des plages d'adresses de CloudFront, maintenue à la main",
+          "competencyScores": { "protection-origine": 15, "mise-en-cache": 6 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Maintenir à la main des plages d'IP est fragile et vite périmé ; l'OAC fait ce travail proprement sans exposer l'origine."
+        },
+        {
+          "id": "origine-publique",
+          "label": "Laisser l'origine publique, puisque CloudFront est devant de toute façon",
+          "competencyScores": { "protection-origine": 0, "mise-en-cache": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une origine publique peut être appelée en direct, contournant le cache : elle reste exposée et submersible. Le CDN ne protège rien ainsi."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risque >= 3", "nextNodeId": "incident-origine" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-origine",
+      "title": "Incident : l'origine est frappée en direct",
+      "context": "Des requêtes massives frappent directement l'URL publique de l'origine, contournant CloudFront, et la saturent aux heures de pointe.",
+      "event": "Comment réagir pour refermer l'accès direct ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["protection-origine", "gestion-ttl"],
+      "choices": [
+        {
+          "id": "fermer-avec-oac",
+          "label": "Rendre l'origine privée et n'autoriser que CloudFront via OAC, de sorte que l'accès direct devienne impossible",
+          "competencyScores": { "protection-origine": 35, "gestion-ttl": 10 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On traite la cause : l'origine n'est plus joignable directement, tout le trafic repasse par le cache du CDN."
+        },
+        {
+          "id": "laisser-origine-ouverte",
+          "label": "Laisser l'origine publique et compter sur le cache pour qu'elle reçoive peu de trafic",
+          "competencyScores": { "protection-origine": 0, "gestion-ttl": 0 },
+          "effects": [
+            { "variable": "exposition", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Tant que l'origine est publique, on peut la frapper en direct et la saturer : le cache ne la protège pas. Faute éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "exposition < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "CloudFront sert le contenu au plus près des utilisateurs, TTL adapté à chaque type, origine privée derrière OAC : rapide, frais et protégé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "L'origine est restée joignable en direct : elle peut être contournée et submergée malgré le CDN.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

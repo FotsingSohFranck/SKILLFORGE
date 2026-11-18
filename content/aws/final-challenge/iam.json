@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-iam-moindre-privilege",
+  "nodeSlug": "iam",
+  "title": "Donner juste ce qu'il faut, pas plus",
+  "objective": "Autoriser une application à accéder uniquement aux ressources dont elle a besoin, avec des identifiants temporaires, sans jamais ouvrir un accès administrateur ni laisser traîner de clés permanentes.",
+  "briefing": "Tu es responsable de la sécurité d'un compte AWS partagé par plusieurs équipes. Une application de traitement d'images doit lire et écrire dans un bucket S3 précis. Pressée, l'équipe a demandé la policy AdministratorAccess « pour éviter les soucis de droits », et une clé d'accès a déjà été collée dans une variable d'environnement d'un serveur. Tu dois ramener cet accès au strict nécessaire avant qu'un incident n'arrive.",
+  "competencies": ["moindre-privilege", "roles-iam", "gestion-identifiants"],
+  "competencyWeights": { "moindre-privilege": 40, "roles-iam": 35, "gestion-identifiants": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "definir-la-policy",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "admin-compromis",
+      "description": "Une clé longue durée aux droits administrateur a fuité : un attaquant peut prendre le contrôle total du compte AWS.",
+      "whenState": "compromission < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "definir-la-policy",
+      "title": "Dimensionner les permissions",
+      "context": "L'application n'a besoin que de lire et écrire des objets dans un bucket donné. La demande initiale est AdministratorAccess.",
+      "event": "Quelle policy IAM attacher à l'application ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["moindre-privilege", "roles-iam"],
+      "choices": [
+        {
+          "id": "policy-ciblee",
+          "label": "Une policy limitée à s3:GetObject et s3:PutObject sur l'ARN du seul bucket concerné",
+          "competencyScores": { "moindre-privilege": 40, "roles-iam": 15 },
+          "effects": [
+            { "variable": "surfaceRisque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "C'est le moindre privilège appliqué à la lettre : seules les actions nécessaires, sur la seule ressource concernée."
+        },
+        {
+          "id": "s3-full",
+          "label": "Accorder AmazonS3FullAccess pour couvrir tous les buckets, au cas où",
+          "competencyScores": { "moindre-privilege": 15, "roles-iam": 10 },
+          "effects": [
+            { "variable": "surfaceRisque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Trop large : l'application pourrait lire et détruire les données de toutes les équipes. Mieux que l'admin, mais loin du moindre privilège."
+        },
+        {
+          "id": "admin-access",
+          "label": "Garder AdministratorAccess pour ne plus jamais avoir de refus de droits",
+          "competencyScores": { "moindre-privilege": 0, "roles-iam": 0 },
+          "effects": [
+            { "variable": "surfaceRisque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Violation directe du moindre privilège : si l'application est compromise, l'attaquant contrôle tout le compte."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "choisir-identifiants" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "choisir-identifiants",
+      "title": "Fournir les identifiants",
+      "context": "Une clé d'accès longue durée est déjà posée en clair sur un serveur. L'application tourne sur une instance AWS.",
+      "event": "Comment l'application doit-elle recevoir ses identifiants ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["roles-iam", "gestion-identifiants"],
+      "choices": [
+        {
+          "id": "role-instance",
+          "label": "Supprimer la clé et attacher un rôle IAM à l'instance : l'application reçoit des identifiants temporaires rotés automatiquement",
+          "competencyScores": { "roles-iam": 35, "gestion-identifiants": 25 },
+          "effects": [
+            { "variable": "surfaceRisque", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Un rôle fournit des identifiants temporaires : rien à stocker, rien à roter à la main, et aucune clé qui traîne."
+        },
+        {
+          "id": "cle-dans-secret",
+          "label": "Garder la clé longue durée mais la déplacer dans un gestionnaire de secrets",
+          "competencyScores": { "roles-iam": 10, "gestion-identifiants": 12 },
+          "effects": [
+            { "variable": "surfaceRisque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Mieux rangée, mais une clé permanente reste une clé permanente : elle n'expire pas seule et doit être rotée. Le rôle est supérieur."
+        },
+        {
+          "id": "cle-en-clair",
+          "label": "Laisser la clé longue durée en variable d'environnement, c'est plus simple",
+          "competencyScores": { "roles-iam": 0, "gestion-identifiants": 0 },
+          "effects": [
+            { "variable": "surfaceRisque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une clé en clair peut fuiter et ne s'invalide jamais toute seule : c'est la faille la plus courante."
+        }
+      ],
+      "transitions": [
+        { "whenState": "surfaceRisque >= 3", "nextNodeId": "incident-fuite" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-fuite",
+      "title": "Incident : une clé trop puissante dans un dépôt public",
+      "context": "La clé longue durée aux droits trop larges a été poussée par erreur dans un dépôt Git public. Des appels inconnus apparaissent dans les journaux.",
+      "event": "Comment réagir pour contenir la compromission ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["gestion-identifiants", "moindre-privilege"],
+      "choices": [
+        {
+          "id": "revoquer-et-restreindre",
+          "label": "Révoquer immédiatement la clé, basculer sur un rôle temporaire et restreindre la policy au strict nécessaire",
+          "competencyScores": { "gestion-identifiants": 25, "moindre-privilege": 15 },
+          "effects": [
+            { "variable": "surfaceRisque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On coupe l'accès fuité et on supprime la cause : plus de clé permanente, périmètre minimal. La compromission est contenue."
+        },
+        {
+          "id": "ignorer-la-fuite",
+          "label": "Laisser la clé active en pensant que personne ne la trouvera dans l'historique Git",
+          "competencyScores": { "gestion-identifiants": 0, "moindre-privilege": 0 },
+          "effects": [
+            { "variable": "compromission", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Une clé admin publique est scannée en quelques minutes : laisser courir ouvre le compte entier. Faute éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "compromission < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "L'application n'a que les droits nécessaires sur son bucket, via un rôle à identifiants temporaires. Plus aucune clé permanente ne traîne.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Une clé trop puissante est restée active après sa fuite : le compte AWS est à la merci d'un attaquant.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

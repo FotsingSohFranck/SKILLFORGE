@@ -1,0 +1,138 @@
+{
+  "scenarioKey": "rust-lifetimes",
+  "nodeSlug": "lifetimes",
+  "title": "Annoter les durées de vie sans céder à la facilité",
+  "objective": "Introduire les annotations de durée de vie justes sur une structure qui détient des références, pour exprimer la validité sans dupliquer les données ni masquer une référence pendante.",
+  "briefing": "Tu conçois un analyseur qui renvoie des vues (tokens) pointant dans le texte source. Le compilateur réclame des annotations de durée de vie et l'équipe, lassée, veut tout passer en 'static ou tout cloner. Ta mission : poser les lifetimes correctes pour que les tokens restent valides exactement aussi longtemps que le texte.",
+  "competencies": ["annotation-lifetimes", "validite-des-references", "portee-emprunt"],
+  "competencyWeights": { "annotation-lifetimes": 40, "validite-des-references": 35, "portee-emprunt": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "annoter-structure",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "lifetime-falsifiee",
+      "description": "Une durée de vie a été falsifiée (transmute/'static mensonger) laissant une référence survivre à sa donnée en production.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "annoter-structure",
+      "title": "Annoter la structure qui détient des références",
+      "context": "La struct Token { texte: &str } est refusée : le compilateur exige une durée de vie liant la référence à sa source.",
+      "event": "Comment typer la structure qui emprunte le texte source ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["annotation-lifetimes", "validite-des-references"],
+      "choices": [
+        {
+          "id": "parametre-lifetime",
+          "label": "Paramétrer la struct par une durée de vie : Token<'a> { texte: &'a str }, liant la vue à la source",
+          "competencyScores": { "annotation-lifetimes": 32, "validite-des-references": 28 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "La durée de vie exprime exactement l'invariant : le token ne peut pas survivre au texte qu'il référence, vérifié à la compilation."
+        },
+        {
+          "id": "tout-cloner",
+          "label": "Faire détenir une String possédée par Token pour éviter toute annotation",
+          "competencyScores": { "annotation-lifetimes": 10, "validite-des-references": 8 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Correct mais alloue une copie par token : on perd l'intérêt des vues sans copie et la mémoire grimpe sur de gros textes."
+        },
+        {
+          "id": "forcer-static",
+          "label": "Déclarer &'static str pour faire taire le compilateur",
+          "competencyScores": { "annotation-lifetimes": 0, "validite-des-references": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "'static prétend que la référence vit pour toujours : faux pour un texte dynamique, cela force des contournements qui mentent sur la validité."
+        }
+      ],
+      "transitions": [ { "whenState": "default", "nextNodeId": "relier-entree-sortie" } ],
+      "terminal": false
+    },
+    {
+      "id": "relier-entree-sortie",
+      "title": "Relier les durées de vie entrée/sortie",
+      "context": "Une fonction reçoit deux &str et renvoie une vue issue de l'un d'eux. Les annotations actuelles laissent le compilateur incapable de prouver la validité du retour.",
+      "event": "Comment annoter la fonction de découpage ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["annotation-lifetimes", "portee-emprunt"],
+      "choices": [
+        {
+          "id": "lier-au-bon-parametre",
+          "label": "Lier la durée de vie du retour uniquement au paramètre d'où provient la vue",
+          "competencyScores": { "annotation-lifetimes": 30, "portee-emprunt": 20 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "La signature dit la vérité : le retour vit aussi longtemps que la source réelle, ni plus ni moins, et le compilateur peut le prouver."
+        },
+        {
+          "id": "meme-lifetime-partout",
+          "label": "Mettre la même durée de vie 'a sur les deux paramètres et le retour pour simplifier",
+          "competencyScores": { "annotation-lifetimes": 10, "portee-emprunt": 8 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Compile, mais contraint inutilement les appelants à des durées de vie communes : signature trop rigide qui rejette des usages valides."
+        },
+        {
+          "id": "lifetime-mensongere",
+          "label": "Annoter le retour avec la durée de vie du paramètre le plus long même si la vue vient de l'autre",
+          "competencyScores": { "annotation-lifetimes": 0, "portee-emprunt": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "La signature ment sur l'origine de la vue : la référence peut survivre à sa vraie source, menant à une référence pendante."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-lifetime" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-lifetime",
+      "title": "Incident : une vue qui survit à son texte",
+      "context": "Un token est conservé après que le buffer source a été réutilisé. Un transmute avait forcé 'static. Lecture de mémoire recyclée en production.",
+      "event": "Comment rétablir des durées de vie honnêtes ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["validite-des-references", "annotation-lifetimes"],
+      "choices": [
+        {
+          "id": "retablir-lifetimes",
+          "label": "Supprimer le transmute, rétablir les durées de vie réelles et, si la vue doit survivre, la convertir explicitement en donnée possédée",
+          "competencyScores": { "validite-des-references": 30, "annotation-lifetimes": 10 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "rationale": "Soit la vue reste liée à une source vivante, soit on possède la donnée : dans les deux cas plus aucune référence pendante."
+        },
+        {
+          "id": "garder-static-force",
+          "label": "Conserver le 'static forcé et réutiliser le buffer avec prudence",
+          "competencyScores": { "validite-des-references": 0, "annotation-lifetimes": 0 },
+          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "rationale": "On laisse une référence mentir sur sa durée de vie : lecture de mémoire libérée possible, comportement indéfini en production (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Les structures et fonctions portent des durées de vie justes : chaque vue est valide exactement aussi longtemps que sa source.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le code compile grâce à une durée de vie falsifiée, mais une vue peut survivre à son texte et lire de la mémoire recyclée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

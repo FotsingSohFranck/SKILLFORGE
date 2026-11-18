@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-s3-cycle-vie-securite",
+  "nodeSlug": "s3-deep",
+  "title": "Faire vivre et protéger les objets S3",
+  "objective": "Optimiser le coût d'un bucket S3 avec les classes de stockage et le cycle de vie sans détruire de données à conserver, tout en gardant le bucket privé et chiffré.",
+  "briefing": "Tu gères un bucket qui mélange des journaux d'audit à conserver légalement sept ans et des miniatures régénérables. La facture de stockage grimpe et l'équipe veut purger agressivement pour la réduire. Le versioning est désactivé et le chiffrement au repos n'a jamais été vérifié. Tu dois rationaliser le cycle de vie sans perdre les données sensibles.",
+  "competencies": ["classes-stockage", "cycle-de-vie", "securite-bucket"],
+  "competencyWeights": { "classes-stockage": 30, "cycle-de-vie": 40, "securite-bucket": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "regler-cycle-vie",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "audit-detruit",
+      "description": "Une règle de cycle de vie trop agressive a expiré des journaux d'audit à conservation légale : des données irremplaçables sont perdues.",
+      "whenState": "perte < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "regler-cycle-vie",
+      "title": "Archiver sans détruire",
+      "context": "Les classes de stockage rangent les objets selon leur fréquence de lecture, et les règles de cycle de vie archivent puis expirent les données au fil du temps.",
+      "event": "Comment régler le cycle de vie des objets du bucket ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["cycle-de-vie", "classes-stockage"],
+      "choices": [
+        {
+          "id": "regles-par-prefixe",
+          "label": "Des règles par préfixe : archiver les journaux d'audit en classe froide avec expiration à sept ans, et expirer rapidement les miniatures régénérables",
+          "competencyScores": { "cycle-de-vie": 40, "classes-stockage": 20 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Chaque type d'objet suit sa propre règle : l'audit est archivé et conservé le temps légal, le régénérable est purgé tôt. Coût réduit sans perte."
+        },
+        {
+          "id": "regle-unique-douce",
+          "label": "Une seule règle qui archive tout en classe froide après 90 jours, sans distinguer audit et miniatures",
+          "competencyScores": { "cycle-de-vie": 18, "classes-stockage": 12 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Mieux que rien, mais traiter tous les objets pareil laisse des miniatures jamais lues coûter en archive et n'optimise pas finement."
+        },
+        {
+          "id": "expiration-globale-courte",
+          "label": "Une règle globale qui expire tout objet de plus de 90 jours pour vider le bucket au maximum",
+          "competencyScores": { "cycle-de-vie": 0, "classes-stockage": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Expirer sans distinction détruit les journaux d'audit à conservation légale : c'est une perte de données irréversible."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "securiser-bucket" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "securiser-bucket",
+      "title": "Garder privé et chiffré",
+      "context": "Un bucket reste privé par défaut et verrouillé contre tout accès public. Le chiffrement au repos protège les données sur les disques d'AWS.",
+      "event": "Comment sécuriser durablement le bucket ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["securite-bucket", "cycle-de-vie"],
+      "choices": [
+        {
+          "id": "prive-chiffre-versioning",
+          "label": "Confirmer le blocage de l'accès public, activer le chiffrement au repos et le versioning pour se prémunir d'une suppression accidentelle",
+          "competencyScores": { "securite-bucket": 30, "cycle-de-vie": 10 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Bucket privé, données chiffrées et versioning actif : une suppression malheureuse reste récupérable, l'accès reste fermé."
+        },
+        {
+          "id": "chiffrer-sans-versioning",
+          "label": "Activer le chiffrement mais laisser le versioning désactivé pour ne pas payer les versions",
+          "competencyScores": { "securite-bucket": 15, "cycle-de-vie": 6 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le chiffrement est bien, mais sans versioning une suppression ou un écrasement accidentel est définitif : le filet de sécurité manque."
+        },
+        {
+          "id": "ouvrir-pour-lire",
+          "label": "Rendre le bucket public en lecture pour que les journaux soient faciles à consulter",
+          "competencyScores": { "securite-bucket": 0, "cycle-de-vie": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Des journaux d'audit publics sont une fuite de données sensibles : le bucket doit rester privé par défaut."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risque >= 3", "nextNodeId": "incident-suppression" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-suppression",
+      "title": "Incident : des journaux ont disparu",
+      "context": "Une règle trop agressive a expiré des journaux d'audit encore sous obligation légale. Un contrôle les réclame.",
+      "event": "Comment réagir et empêcher la récidive ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["cycle-de-vie", "securite-bucket"],
+      "choices": [
+        {
+          "id": "corriger-regles-versioning",
+          "label": "Restaurer ce qui reste depuis les versions, corriger les règles pour protéger l'audit jusqu'à sept ans et activer le versioning",
+          "competencyScores": { "cycle-de-vie": 40, "securite-bucket": 10 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On traite la cause : les règles distinguent enfin les données à conserver, et le versioning protège des prochaines suppressions."
+        },
+        {
+          "id": "garder-regle-agressive",
+          "label": "Garder la règle d'expiration globale et espérer que personne ne réclame les anciens journaux",
+          "competencyScores": { "cycle-de-vie": 0, "securite-bucket": 0 },
+          "effects": [
+            { "variable": "perte", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "La règle continue de détruire des données à conservation légale : perte irréversible et non-conformité. Faute éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "perte < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Audit archivé et conservé le temps légal, régénérable purgé tôt, bucket privé, chiffré et versionné : coût maîtrisé sans perte.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Une règle trop agressive a détruit des journaux d'audit irremplaçables sous obligation légale.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

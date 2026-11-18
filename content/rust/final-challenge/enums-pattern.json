@@ -1,0 +1,138 @@
+{
+  "scenarioKey": "rust-enums-pattern",
+  "nodeSlug": "enums-pattern",
+  "title": "Rendre les états impossibles irreprésentables",
+  "objective": "Modéliser les états d'un flux avec des types algébriques et un match exhaustif, pour supprimer les états invalides et les unwrap qui paniquent en production.",
+  "briefing": "Tu refactores le suivi d'une commande dont l'état est aujourd'hui une poignée de booléens et un Option déballé à coups d'unwrap. Un cas oublié a provoqué un panic en production. Ta mission : représenter les états avec un enum et un match exhaustif, pour que l'oubli devienne une erreur de compilation.",
+  "competencies": ["types-algebriques", "pattern-matching", "exhaustivite"],
+  "competencyWeights": { "types-algebriques": 35, "pattern-matching": 35, "exhaustivite": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "modeliser-etat",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "unwrap-panic-prod",
+      "description": "Un unwrap/expect sur une valeur absente a été laissé sur un chemin atteignable en production, provoquant un panic non géré.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "modeliser-etat",
+      "title": "Modéliser l'état de la commande",
+      "context": "L'état est codé par plusieurs booléens (payée, expédiée, annulée) qui autorisent des combinaisons absurdes comme annulée et expédiée.",
+      "event": "Comment représenter l'état de la commande ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["types-algebriques", "exhaustivite"],
+      "choices": [
+        {
+          "id": "enum-etats",
+          "label": "Un enum Etat { EnAttente, Payee, Expediee, Annulee } portant les données propres à chaque variante",
+          "competencyScores": { "types-algebriques": 32, "exhaustivite": 22 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "L'enum rend les combinaisons absurdes irreprésentables : une commande est dans exactement un état, données incluses."
+        },
+        {
+          "id": "booleens-plus-check",
+          "label": "Garder les booléens mais ajouter des assertions pour interdire les combinaisons invalides",
+          "competencyScores": { "types-algebriques": 10, "exhaustivite": 6 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Les états invalides restent représentables : on les attrape à l'exécution au lieu de les rendre impossibles par le type."
+        },
+        {
+          "id": "code-entier",
+          "label": "Coder l'état par un entier (0,1,2,3) interprété partout où c'est nécessaire",
+          "competencyScores": { "types-algebriques": 0, "exhaustivite": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "Un entier magique n'a aucune garantie : une valeur hors domaine passe inaperçue et chaque site d'interprétation peut diverger."
+        }
+      ],
+      "transitions": [ { "whenState": "default", "nextNodeId": "traiter-les-cas" } ],
+      "terminal": false
+    },
+    {
+      "id": "traiter-les-cas",
+      "title": "Traiter tous les cas et l'absence de valeur",
+      "context": "Une fonction lit l'adresse de livraison, parfois absente, via unwrap. Un match sur l'état oublie la variante Annulee.",
+      "event": "Comment traiter les cas et les valeurs optionnelles ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["pattern-matching", "exhaustivite"],
+      "choices": [
+        {
+          "id": "match-exhaustif-option",
+          "label": "Un match exhaustif sur l'état et sur Option pour gérer explicitement l'adresse absente",
+          "competencyScores": { "pattern-matching": 32, "exhaustivite": 20 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "Le compilateur impose de couvrir chaque variante et chaque None : aucun cas ne peut être oublié silencieusement."
+        },
+        {
+          "id": "match-avec-wildcard",
+          "label": "Faire un match avec un bras _ => () pour couvrir tout le reste rapidement",
+          "competencyScores": { "pattern-matching": 10, "exhaustivite": 6 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Le wildcard désactive la vérification d'exhaustivité : ajouter une variante plus tard ne provoquera aucune erreur, le cas sera silencieusement ignoré."
+        },
+        {
+          "id": "unwrap-direct",
+          "label": "Déballer l'adresse avec unwrap et supposer l'état toujours valide",
+          "competencyScores": { "pattern-matching": 0, "exhaustivite": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "unwrap sur None panique : c'est exactement le crash observé en production sur un chemin pourtant atteignable."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-panic" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-panic",
+      "title": "Incident : un panic sur une commande annulée",
+      "context": "Une commande annulée sans adresse traverse le code : un unwrap panique et interrompt le traitement du lot.",
+      "event": "Comment supprimer durablement ce type de panic ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["exhaustivite", "pattern-matching"],
+      "choices": [
+        {
+          "id": "remplacer-par-match",
+          "label": "Remplacer les unwrap par un match/if let qui traite l'absence, et retirer les wildcards pour forcer l'exhaustivité",
+          "competencyScores": { "exhaustivite": 30, "pattern-matching": 10 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "rationale": "Chaque cas, y compris l'absence, est traité explicitement : un futur oubli deviendra une erreur de compilation, plus un panic."
+        },
+        {
+          "id": "try-catch-global",
+          "label": "Entourer le traitement d'un attrape-panic global et continuer avec les unwrap",
+          "competencyScores": { "exhaustivite": 0, "pattern-matching": 0 },
+          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "rationale": "On masque des panics sur des chemins atteignables : des commandes restent à moitié traitées, intégrité du flux rompue (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Les états sont un enum, chaque match est exhaustif et l'absence de valeur est traitée : les cas oubliés ne compilent plus.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le traitement tourne mais un unwrap sur un chemin atteignable peut encore paniquer en production.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "scenarioKey": "rust-projet-cli",
+  "nodeSlug": "projet-cli",
+  "title": "Assembler un outil en ligne de commande robuste",
+  "objective": "Finaliser un outil CLI en intégrant ownership, gestion d'erreurs et structuration, pour qu'il signale ses échecs par des codes de sortie justes sans paniquer sur une mauvaise entrée.",
+  "briefing": "Tu termines un petit outil en ligne de commande qui lit des fichiers et produit un rapport. Il panique sur un argument manquant, renvoie toujours un code de sortie 0 même en cas d'erreur, et mélange logique et affichage. Ta mission : l'assembler proprement pour qu'il se comporte comme un vrai outil Unix.",
+  "competencies": ["conception-cli", "propagation-erreurs", "integration-projet"],
+  "competencyWeights": { "conception-cli": 30, "propagation-erreurs": 40, "integration-projet": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "gerer-arguments",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "succes-malgre-echec",
+      "description": "L'outil a été livré en renvoyant un code de sortie de succès alors qu'il échouait, trompant les scripts et pipelines qui l'appellent.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "gerer-arguments",
+      "title": "Valider les arguments d'entrée",
+      "context": "L'outil lit args()[1] directement : lancé sans argument, il panique au lieu d'afficher un message d'usage.",
+      "event": "Comment traiter les arguments de la ligne de commande ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["conception-cli", "propagation-erreurs"],
+      "choices": [
+        {
+          "id": "parser-et-usage",
+          "label": "Analyser les arguments (parseur dédié ou get), et renvoyer un message d'usage clair et un code d'erreur si un argument manque",
+          "competencyScores": { "conception-cli": 30, "propagation-erreurs": 22 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "Un argument manquant est une erreur utilisateur attendue : on l'affiche proprement et on sort en erreur, sans paniquer."
+        },
+        {
+          "id": "valeur-defaut-silencieuse",
+          "label": "Fournir une valeur par défaut silencieuse quand l'argument manque",
+          "competencyScores": { "conception-cli": 10, "propagation-erreurs": 8 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Une valeur par défaut masquée fait agir l'outil sur une mauvaise cible sans prévenir : surprise pour l'utilisateur."
+        },
+        {
+          "id": "index-direct-panic",
+          "label": "Garder l'accès direct args()[1] et laisser paniquer si l'argument manque",
+          "competencyScores": { "conception-cli": 0, "propagation-erreurs": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "Un panic avec trace sur une simple erreur d'usage est inutilisable : ce n'est pas le comportement d'un outil en ligne de commande."
+        }
+      ],
+      "transitions": [ { "whenState": "default", "nextNodeId": "remonter-erreurs" } ],
+      "terminal": false
+    },
+    {
+      "id": "remonter-erreurs",
+      "title": "Remonter les erreurs et le code de sortie",
+      "context": "La lecture d'un fichier peut échouer. Le main fait le travail directement et renvoie toujours 0, logique et affichage étant entremêlés.",
+      "event": "Comment structurer main et la propagation des erreurs ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["propagation-erreurs", "integration-projet"],
+      "choices": [
+        {
+          "id": "run-result-exit-code",
+          "label": "Déléguer à une fonction run() -> Result, propager via ?, et traduire l'erreur en message sur stderr + code de sortie non nul dans main",
+          "competencyScores": { "propagation-erreurs": 32, "integration-projet": 20 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "La logique testable vit dans run(), main se contente de traduire l'échec en code de sortie : comportement Unix correct et code clair."
+        },
+        {
+          "id": "log-mais-exit-0",
+          "label": "Logguer l'erreur sur la sortie puis terminer normalement avec le code 0",
+          "competencyScores": { "propagation-erreurs": 10, "integration-projet": 8 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Afficher l'erreur mais sortir en succès trompe les scripts appelants : ils croient l'opération réussie alors qu'elle a échoué."
+        },
+        {
+          "id": "unwrap-dans-main",
+          "label": "Garder unwrap partout dans main et laisser le panic faire office de gestion d'erreur",
+          "competencyScores": { "propagation-erreurs": 0, "integration-projet": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "Le panic donne un code de sortie non standard et une trace illisible : ni message clair, ni contrat de sortie maîtrisé."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-exit-code" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-exit-code",
+      "title": "Incident : un pipeline qui ignore les échecs",
+      "context": "L'outil, intégré dans un script CI, renvoie 0 même quand le fichier est introuvable : le pipeline continue sur des données manquantes.",
+      "event": "Comment rendre le comportement de sortie fiable ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["propagation-erreurs", "integration-projet"],
+      "choices": [
+        {
+          "id": "codes-et-tests-cli",
+          "label": "Renvoyer un code de sortie non nul en cas d'échec, écrire les erreurs sur stderr et ajouter des tests d'intégration vérifiant les codes de sortie",
+          "competencyScores": { "propagation-erreurs": 30, "integration-projet": 10 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "rationale": "Le contrat de sortie devient fiable et testé : les scripts appelants détectent les échecs et s'arrêtent au bon moment."
+        },
+        {
+          "id": "garder-exit-0",
+          "label": "Garder le code 0 et documenter qu'il faut lire les logs pour savoir si ça a marché",
+          "competencyScores": { "propagation-erreurs": 0, "integration-projet": 0 },
+          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "rationale": "Un succès affiché en cas d'échec trompe tous les pipelines automatisés : les erreurs se propagent en silence (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "L'outil valide ses arguments, isole sa logique dans run(), propage les erreurs via Result et renvoie des codes de sortie justes.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "L'outil fonctionne dans le cas nominal mais peut encore signaler un succès alors qu'il a échoué, trompant les pipelines.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

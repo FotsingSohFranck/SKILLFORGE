@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "api-security-web-attacks",
+  "nodeSlug": "common-attacks",
+  "title": "Connaître l'ennemi : XSS, CSRF, SSRF",
+  "objective": "Reconnaître et contrer les attaques web courantes (XSS, CSRF, SSRF) sur une API et son interface, pour qu'aucune d'elles ne permette de voler une session ou d'atteindre un service interne.",
+  "briefing": "Tu audites une application et son API qui affiche du contenu utilisateur sans échappement, accepte des actions sensibles sur simple requête et récupère des URL fournies par l'utilisateur. Trois classes d'attaques guettent. Ton rôle : les reconnaître et les couper avant qu'un attaquant ne les enchaîne.",
+  "competencies": ["xss-prevention", "csrf-protection", "ssrf-mitigation"],
+  "competencyWeights": { "xss-prevention": 35, "csrf-protection": 30, "ssrf-mitigation": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "handle-user-content",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "ssrf-internal-breach",
+      "description": "Une URL fournie par l'utilisateur a atteint un service interne et exfiltré des secrets : le SSRF a ouvert le réseau privé.",
+      "whenState": "internalBreach < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "handle-user-content",
+      "title": "Afficher du contenu utilisateur et agir sur requête",
+      "context": "Les commentaires utilisateurs sont rendus tels quels dans le HTML, et un virement se déclenche sur une requête GET authentifiée par cookie.",
+      "event": "Comment couper XSS et CSRF ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["xss-prevention", "csrf-protection"],
+      "choices": [
+        {
+          "id": "escape-and-csrf-token",
+          "label": "Échapper/encoder le contenu selon le contexte de sortie, poser une CSP, et exiger un jeton anti-CSRF ou SameSite sur les actions mutantes",
+          "competencyScores": { "xss-prevention": 35, "csrf-protection": 30 },
+          "effects": [
+            { "variable": "webAttackRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "L'encodage contextuel neutralise le XSS ; le jeton anti-CSRF et SameSite empêchent qu'un site tiers déclenche une action au nom de l'utilisateur connecté."
+        },
+        {
+          "id": "strip-script-tags",
+          "label": "Retirer les balises <script> du contenu et garder les actions sensibles en GET",
+          "competencyScores": { "xss-prevention": 12, "csrf-protection": 8 },
+          "effects": [
+            { "variable": "webAttackRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Filtrer <script> rate les gestionnaires d'événements et les URL javascript: ; garder un virement en GET le rend déclenchable par une simple image distante (CSRF)."
+        },
+        {
+          "id": "trust-content",
+          "label": "Afficher le contenu brut et se fier au cookie de session pour autoriser les actions",
+          "competencyScores": { "xss-prevention": 0, "csrf-protection": 0 },
+          "effects": [
+            { "variable": "webAttackRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Du HTML brut injecte du script qui vole la session ; un cookie seul laisse un site tiers forger l'action. Les deux attaques passent."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "fetch-remote-url" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "fetch-remote-url",
+      "title": "Récupérer une URL fournie par l'utilisateur",
+      "context": "Une fonctionnalité d'aperçu de lien laisse l'API appeler l'URL donnée par l'utilisateur, sans restriction de destination.",
+      "event": "Comment éviter que cette fonction serve de rebond interne ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["ssrf-mitigation", "xss-prevention"],
+      "choices": [
+        {
+          "id": "allowlist-and-block-internal",
+          "label": "Restreindre à une liste blanche de domaines, résoudre et bloquer les adresses internes/métadonnées, interdire les redirections non contrôlées",
+          "competencyScores": { "ssrf-mitigation": 35, "xss-prevention": 10 },
+          "effects": [
+            { "variable": "webAttackRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Contraindre la destination et bloquer les plages internes empêche le SSRF d'atteindre les services privés et l'endpoint de métadonnées cloud."
+        },
+        {
+          "id": "block-localhost-string",
+          "label": "Refuser seulement les URL contenant localhost ou 127.0.0.1 dans le texte",
+          "competencyScores": { "ssrf-mitigation": 10, "xss-prevention": 5 },
+          "effects": [
+            { "variable": "webAttackRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un filtre textuel se contourne par IP décimale, DNS rebinding ou redirection : l'adresse interne est atteinte malgré le filtre."
+        },
+        {
+          "id": "fetch-any-url",
+          "label": "Appeler n'importe quelle URL fournie, l'utilisateur sait ce qu'il fait",
+          "competencyScores": { "ssrf-mitigation": 0, "xss-prevention": 0 },
+          "effects": [
+            { "variable": "webAttackRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Appeler une URL arbitraire depuis le serveur offre un rebond vers tout le réseau interne et les métadonnées cloud : SSRF ouvert."
+        }
+      ],
+      "transitions": [
+        { "whenState": "webAttackRisk >= 3", "nextNodeId": "ssrf-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "ssrf-incident",
+      "title": "Incident : l'aperçu de lien tape en interne",
+      "context": "Les journaux sortants montrent l'API appelant l'endpoint de métadonnées cloud puis un service interne, avec des URL fournies par un utilisateur.",
+      "event": "Comment réagir au SSRF en cours ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["ssrf-mitigation", "csrf-protection"],
+      "choices": [
+        {
+          "id": "restrict-egress-rotate",
+          "label": "Restreindre les destinations sortantes, bloquer les plages internes et les métadonnées, puis faire tourner les secrets potentiellement exposés",
+          "competencyScores": { "ssrf-mitigation": 30, "csrf-protection": 20 },
+          "effects": [
+            { "variable": "webAttackRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On coupe le rebond en sortie et on part du principe que les secrets accessibles ont fuité : les faire tourner neutralise l'exfiltration."
+        },
+        {
+          "id": "block-one-ip",
+          "label": "Bloquer l'adresse de métadonnées exacte et laisser le reste des appels sortants libre",
+          "competencyScores": { "ssrf-mitigation": 8, "csrf-protection": 5 },
+          "effects": [
+            { "variable": "webAttackRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Bloquer une adresse laisse tout le reste du réseau interne joignable : l'attaquant vise un autre service."
+        },
+        {
+          "id": "ignore-ssrf",
+          "label": "Supposer des appels sortants normaux et ne rien changer",
+          "competencyScores": { "ssrf-mitigation": 0, "csrf-protection": 0 },
+          "effects": [
+            { "variable": "internalBreach", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser le SSRF atteindre les métadonnées et exfiltrer des secrets ouvre tout le réseau interne : compromission directe (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "internalBreach < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le contenu est encodé, les actions protégées contre le CSRF et les appels sortants restreints : XSS, CSRF et SSRF sont coupés.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un SSRF a atteint un service interne et exfiltré des secrets sans réaction : le réseau privé est exposé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "scenarioKey": "rust-collections",
+  "nodeSlug": "collections",
+  "title": "Choisir la bonne collection sous la charge",
+  "objective": "Sélectionner et utiliser Vec, HashMap et String de façon idiomatique pour éviter les panics d'indexation et les recherches linéaires coûteuses.",
+  "briefing": "Tu optimises un service d'agrégation d'événements. Le code stocke tout dans un Vec parcouru en boucle pour chaque recherche, et un accès par index panique dès qu'un lot est vide. Sous charge, la latence s'envole. Ta mission : choisir les bonnes structures et les manipuler sans paniquer.",
+  "competencies": ["choix-de-collection", "acces-idiomatique", "gestion-capacite"],
+  "competencyWeights": { "choix-de-collection": 40, "acces-idiomatique": 35, "gestion-capacite": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choisir-collection",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "panic-index-prod",
+      "description": "Un accès par index hors bornes a été laissé sur un chemin atteignable, provoquant un panic en production.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choisir-collection",
+      "title": "Choisir la structure de stockage",
+      "context": "Les événements sont recherchés par identifiant des milliers de fois par seconde. Aujourd'hui ils sont dans un Vec parcouru linéairement à chaque recherche.",
+      "event": "Quelle collection choisir pour ces recherches par clé ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["choix-de-collection", "acces-idiomatique"],
+      "choices": [
+        {
+          "id": "hashmap-par-cle",
+          "label": "Indexer par identifiant dans une HashMap pour des recherches en temps quasi constant",
+          "competencyScores": { "choix-de-collection": 32, "acces-idiomatique": 22 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "La HashMap transforme la recherche linéaire en accès par clé : la latence cesse de dépendre du nombre d'événements."
+        },
+        {
+          "id": "vec-trie-binaire",
+          "label": "Garder un Vec mais le trier et faire une recherche dichotomique",
+          "competencyScores": { "choix-de-collection": 12, "acces-idiomatique": 10 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Mieux que le parcours linéaire, mais maintenir le tri à chaque insertion coûte cher : la HashMap répond mieux au besoin de recherche par clé."
+        },
+        {
+          "id": "vec-scan-lineaire",
+          "label": "Conserver le Vec et le parcourir entièrement à chaque recherche",
+          "competencyScores": { "choix-de-collection": 0, "acces-idiomatique": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "La recherche reste linéaire : sous charge la latence explose, exactement le problème à résoudre."
+        }
+      ],
+      "transitions": [ { "whenState": "default", "nextNodeId": "acceder-sans-paniquer" } ],
+      "terminal": false
+    },
+    {
+      "id": "acceder-sans-paniquer",
+      "title": "Accéder et agréger sans paniquer",
+      "context": "Une agrégation lit le premier élément d'un lot par indexation [0] et incrémente un compteur par clé dans une map.",
+      "event": "Comment accéder aux éléments et cumuler par clé de façon sûre ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["acces-idiomatique", "gestion-capacite"],
+      "choices": [
+        {
+          "id": "get-et-entry",
+          "label": "Lire avec get (qui renvoie Option) et cumuler avec l'API entry().or_insert",
+          "competencyScores": { "acces-idiomatique": 30, "gestion-capacite": 18 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "get évite tout panic sur lot vide et entry fait l'insertion-ou-mise-à-jour en une passe, sans double recherche."
+        },
+        {
+          "id": "contains-puis-get",
+          "label": "Vérifier contains_key puis accéder, et indexer [0] après avoir testé la longueur",
+          "competencyScores": { "acces-idiomatique": 12, "gestion-capacite": 8 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Fonctionne mais double les recherches dans la map et reste fragile : un oubli de test de longueur rouvre le risque de panic."
+        },
+        {
+          "id": "index-direct",
+          "label": "Indexer directement lot[0] et map[cle] en supposant la présence",
+          "competencyScores": { "acces-idiomatique": 0, "gestion-capacite": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "Indexer une collection vide ou une clé absente panique : c'est la cause des crashs sur lots vides."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-panic-index" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-panic-index",
+      "title": "Incident : crash sur un lot vide",
+      "context": "Un lot vide arrive en heure de pointe ; l'accès lot[0] panique et interrompt l'agrégation du flux.",
+      "event": "Comment fiabiliser l'accès aux collections ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["acces-idiomatique", "choix-de-collection"],
+      "choices": [
+        {
+          "id": "remplacer-par-get",
+          "label": "Remplacer les indexations par first/get, traiter le cas vide explicitement et couvrir le lot vide par un test",
+          "competencyScores": { "acces-idiomatique": 30, "choix-de-collection": 10 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "rationale": "Les accès renvoient des Option traités explicitement : un lot vide n'est plus un panic mais un cas géré."
+        },
+        {
+          "id": "ignorer-lots-vides",
+          "label": "Entourer l'agrégation d'un attrape-panic et poursuivre",
+          "competencyScores": { "acces-idiomatique": 0, "choix-de-collection": 0 },
+          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "rationale": "On masque des panics sur un chemin atteignable : des lots sont perdus en silence, intégrité des agrégats rompue (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Les recherches passent par une HashMap, les accès utilisent get et entry, et aucun lot vide ne peut plus faire paniquer le service.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le service tourne mais un accès par index sur un chemin atteignable peut encore paniquer et perdre des données.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

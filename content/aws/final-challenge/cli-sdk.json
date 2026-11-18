@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-acces-cli",
+  "nodeSlug": "cli-sdk",
+  "title": "Un accès propre pour piloter AWS",
+  "objective": "Donner à une développeuse un accès CLI exploitable et sûr, en choisissant le bon outil, des profils bien séparés et des identifiants qui n'exposent pas le compte en cas de fuite.",
+  "briefing": "Une nouvelle développeuse rejoint l'équipe et doit automatiser des tâches AWS depuis son poste et depuis la CI. On te demande de cadrer son accès. La tentation est d'aller vite : une seule clé d'accès admin partagée, collée dans le dépôt pour que « ça marche partout ». Tu dois mettre en place un accès CLI propre avant que cette clé ne se retrouve dans la nature.",
+  "competencies": ["automatisation-cli", "gestion-profils", "securite-identifiants"],
+  "competencyWeights": { "automatisation-cli": 30, "gestion-profils": 30, "securite-identifiants": 40 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choisir-outil",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "cle-commitee",
+      "description": "Une clé d'accès longue durée a été versionnée dans le dépôt : elle est lisible par quiconque clone le projet.",
+      "whenState": "fuite < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choisir-outil",
+      "title": "Le bon outil pour chaque besoin",
+      "context": "Console, CLI et SDK mènent tous aux mêmes API AWS, mais chacun sert un usage : explorer, automatiser, intégrer dans du code.",
+      "event": "Comment outiller la développeuse pour automatiser des tâches répétables ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["automatisation-cli"],
+      "choices": [
+        {
+          "id": "cli-pour-scripts",
+          "label": "Utiliser l'AWS CLI dans des scripts pour les tâches répétables, et réserver le SDK au code applicatif",
+          "competencyScores": { "automatisation-cli": 30 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "La CLI est faite pour scripter et automatiser ; le SDK s'intègre au code. On choisit l'outil selon le besoin."
+        },
+        {
+          "id": "console-manuelle",
+          "label": "Tout faire à la main dans la console web, puis noter les étapes dans un document",
+          "competencyScores": { "automatisation-cli": 10 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La console est parfaite pour explorer, mais des étapes manuelles ne sont ni répétables ni automatisables : erreurs et dérive garanties."
+        },
+        {
+          "id": "sdk-pour-tout",
+          "label": "Écrire un programme SDK complet même pour une tâche ponctuelle de maintenance",
+          "competencyScores": { "automatisation-cli": 5 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Surdimensionné : coder une application pour une commande ponctuelle fait perdre du temps là où une ligne de CLI suffit."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "configurer-acces" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "configurer-acces",
+      "title": "Configurer et sécuriser l'accès",
+      "context": "La CLI lit des identifiants via aws configure. Les profils nommés gardent plusieurs identités côte à côte (perso, dev, prod).",
+      "event": "Comment configurer et sécuriser l'accès de la développeuse ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["gestion-profils", "securite-identifiants"],
+      "choices": [
+        {
+          "id": "profils-et-roles",
+          "label": "Créer des profils nommés distincts (dev, prod) et les faire assumer des rôles IAM à identifiants temporaires plutôt que des clés en dur",
+          "competencyScores": { "gestion-profils": 30, "securite-identifiants": 40 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Profils séparés pour ne pas confondre les environnements, et rôles temporaires qui expirent seuls : l'accès est propre et sûr."
+        },
+        {
+          "id": "une-cle-par-env",
+          "label": "Créer une clé d'accès longue durée par environnement, rangée dans des profils nommés sur le poste",
+          "competencyScores": { "gestion-profils": 20, "securite-identifiants": 15 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Les profils sont corrects, mais des clés permanentes doivent être rotées et peuvent fuiter : les rôles temporaires restent supérieurs."
+        },
+        {
+          "id": "cle-admin-partagee",
+          "label": "Partager une seule clé admin pour tout le monde et la stocker dans le dépôt pour la CI",
+          "competencyScores": { "gestion-profils": 0, "securite-identifiants": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Clé partagée, permanente, admin et versionnée : le pire cumul. Une fuite donne le contrôle total du compte."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risque >= 3", "nextNodeId": "incident-cle" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-cle",
+      "title": "Incident : une clé dans l'historique Git",
+      "context": "Une clé d'accès a été repérée dans un commit du dépôt. Le projet est cloné par plusieurs prestataires externes.",
+      "event": "Comment réagir face à cette clé versionnée ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["securite-identifiants", "gestion-profils"],
+      "choices": [
+        {
+          "id": "revoquer-passer-role",
+          "label": "Révoquer la clé sans attendre, purger l'historique et basculer la CI sur un rôle à identifiants temporaires",
+          "competencyScores": { "securite-identifiants": 40, "gestion-profils": 10 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On coupe l'accès fuité et on supprime la cause : plus de clé permanente dans le code, la CI utilise un rôle temporaire."
+        },
+        {
+          "id": "laisser-la-cle",
+          "label": "Laisser la clé active en se disant que seuls des gens de confiance clonent le dépôt",
+          "competencyScores": { "securite-identifiants": 0, "gestion-profils": 0 },
+          "effects": [
+            { "variable": "fuite", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Une clé versionnée est accessible à tout détenteur d'une copie du dépôt : la fuite est déjà effective. Faute éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "fuite < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "La développeuse automatise avec la CLI, via des profils bien séparés et des identifiants temporaires. Rien de sensible ne traîne dans le dépôt.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Une clé longue durée est restée exposée dans le dépôt : l'accès au compte n'est plus sous contrôle.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "api-security-tls-transport",
+  "nodeSlug": "transport",
+  "title": "Chiffrer le transport de bout en bout",
+  "objective": "Garantir que tout échange avec l'API est chiffré et authentifié par TLS, du client jusqu'au service interne, sans point en clair ni certificat mal validé.",
+  "briefing": "Tu es responsable du transport sur une API qui passe en production. Un audit a relevé des connexions en clair entre la passerelle et les services internes, et une tolérance de certificats expirés. Ton rôle : fermer toute brèche de transport avant qu'un attaquant sur le réseau n'intercepte un jeton.",
+  "competencies": ["tls-configuration", "certificate-management", "transport-encryption"],
+  "competencyWeights": { "tls-configuration": 40, "certificate-management": 30, "transport-encryption": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-tls-posture",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "cleartext-interception",
+      "description": "Un jeton d'authentification a transité en clair et a pu être intercepté sur le réseau : les sessions sont compromises.",
+      "whenState": "credentialLeak < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-tls-posture",
+      "title": "Définir la posture TLS",
+      "context": "La passerelle termine TLS en entrée, mais parle en HTTP clair aux services internes « parce que c'est le réseau privé ».",
+      "event": "Comment sécuriser le transport de bout en bout ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["tls-configuration", "transport-encryption"],
+      "choices": [
+        {
+          "id": "tls-everywhere",
+          "label": "Imposer TLS 1.2+ sur tous les sauts, y compris passerelle vers services internes, avec des suites de chiffrement modernes et HSTS côté public",
+          "competencyScores": { "tls-configuration": 40, "transport-encryption": 30 },
+          "effects": [
+            { "variable": "interceptRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le réseau interne n'est pas un périmètre de confiance. Chiffrer chaque saut empêche l'écoute latérale et l'usurpation en cas de compromission d'un hôte."
+        },
+        {
+          "id": "tls-edge-only",
+          "label": "Garder TLS uniquement en bordure, le trafic interne reste en clair sur le VLAN",
+          "competencyScores": { "tls-configuration": 15, "transport-encryption": 10 },
+          "effects": [
+            { "variable": "interceptRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un attaquant qui pivote dans le réseau interne lit tout le trafic en clair, jetons compris. La bordure seule ne suffit plus."
+        },
+        {
+          "id": "downgrade-for-perf",
+          "label": "Autoriser le repli en HTTP pour les clients qui échouent le handshake, afin de réduire les erreurs",
+          "competencyScores": { "tls-configuration": 0, "transport-encryption": 0 },
+          "effects": [
+            { "variable": "interceptRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un repli en clair est exploitable par une attaque de rétrogradation : l'attaquant force le HTTP et capture les identifiants."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "manage-certificates" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "manage-certificates",
+      "title": "Gérer les certificats",
+      "context": "Les clients internes désactivent la vérification de certificat pour éviter les erreurs quand un cert expire.",
+      "event": "Comment traiter la validation des certificats ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["certificate-management", "tls-configuration"],
+      "choices": [
+        {
+          "id": "validate-and-rotate",
+          "label": "Valider pleinement la chaîne et le nom d'hôte, automatiser le renouvellement et l'alerte avant expiration",
+          "competencyScores": { "certificate-management": 30, "tls-configuration": 30 },
+          "effects": [
+            { "variable": "interceptRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Une validation stricte plus une rotation automatisée élimine à la fois l'homme du milieu et les pannes d'expiration : on n'a plus de raison de désactiver la vérification."
+        },
+        {
+          "id": "accept-self-signed",
+          "label": "Accepter les certificats auto-signés en interne sans vérifier le nom d'hôte",
+          "competencyScores": { "certificate-management": 10, "tls-configuration": 8 },
+          "effects": [
+            { "variable": "interceptRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Sans vérification du nom d'hôte, un service usurpé présente son propre certificat et le client l'accepte : le chiffrement n'authentifie plus le pair."
+        },
+        {
+          "id": "disable-verification",
+          "label": "Désactiver la vérification de certificat partout pour supprimer les erreurs TLS",
+          "competencyScores": { "certificate-management": 0, "tls-configuration": 0 },
+          "effects": [
+            { "variable": "interceptRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Chiffrer sans authentifier le pair, c'est ouvrir grand la porte à l'homme du milieu : l'attaquant déchiffre et réinjecte à volonté."
+        }
+      ],
+      "transitions": [
+        { "whenState": "interceptRisk >= 3", "nextNodeId": "mitm-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mitm-incident",
+      "title": "Incident : un saut en clair détecté",
+      "context": "La supervision repère un flux interne en clair contenant un en-tête Authorization. Un jeton a potentiellement été exposé sur le réseau.",
+      "event": "Comment réagir à l'exposition du transport ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["transport-encryption", "certificate-management"],
+      "choices": [
+        {
+          "id": "enforce-and-revoke",
+          "label": "Forcer TLS sur le saut fautif, révoquer et faire tourner les jetons ayant pu transiter, puis vérifier qu'aucun autre flux n'est en clair",
+          "competencyScores": { "transport-encryption": 30, "certificate-management": 25 },
+          "effects": [
+            { "variable": "interceptRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On ferme la brèche, on invalide ce qui a pu fuiter et on confirme l'absence d'autre flux clair : la confidentialité du transport est rétablie."
+        },
+        {
+          "id": "block-network-only",
+          "label": "Ajouter une règle réseau pour cacher le flux, sans chiffrer ni faire tourner les jetons",
+          "competencyScores": { "transport-encryption": 8, "certificate-management": 5 },
+          "effects": [
+            { "variable": "interceptRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Masquer le flux ne protège pas les jetons déjà exposés et n'empêche pas une autre route de rester en clair."
+        },
+        {
+          "id": "ignore-interception",
+          "label": "Considérer le réseau interne comme sûr et ne rien faire",
+          "competencyScores": { "transport-encryption": 0, "certificate-management": 0 },
+          "effects": [
+            { "variable": "credentialLeak", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser un jeton exposé en clair sans réaction, c'est accepter la compromission des sessions : atteinte directe aux identifiants (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "credentialLeak < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Tout le transport est chiffré et authentifié, de bout en bout, avec des certificats validés et renouvelés : plus aucun point en clair.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Un jeton a transité en clair et a pu être capturé : les sessions sont à la merci de quiconque écoute le réseau.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

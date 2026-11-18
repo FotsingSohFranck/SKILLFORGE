@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "api-security-rate-limiting",
+  "nodeSlug": "rate-limiting",
+  "title": "Limiter le débit et contrer l'abus",
+  "objective": "Mettre en place une limitation de débit et des quotas efficaces pour protéger une API du bourrage, du grattage et du déni de service, sans pénaliser le trafic légitime.",
+  "briefing": "Tu protèges une API publique qui n'a aucune limite de débit : un endpoint de connexion subit du bourrage d'identifiants, un endpoint de recherche coûteux est gratté en masse, et un pic récent a fait tomber le service. Ton rôle : poser des limites et quotas qui coupent l'abus tout en laissant respirer les clients légitimes.",
+  "competencies": ["throttling-strategy", "quota-management", "abuse-prevention"],
+  "competencyWeights": { "throttling-strategy": 40, "quota-management": 30, "abuse-prevention": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "design-throttling",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "service-down-abuse",
+      "description": "L'abus non maîtrisé a saturé le service et provoqué un déni de service prolongé : la disponibilité est rompue.",
+      "whenState": "availabilityBreach < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "design-throttling",
+      "title": "Concevoir la stratégie de limitation",
+      "context": "Aucune limite n'existe. Le login subit du bourrage et la recherche coûteuse est martelée par des bots.",
+      "event": "Comment structurer la limitation de débit ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["throttling-strategy", "abuse-prevention"],
+      "choices": [
+        {
+          "id": "tiered-key-based-limits",
+          "label": "Limiter par identité (clé/compte) et par IP, avec des seuils adaptés par endpoint, en algorithme de fenêtre glissante ou token bucket",
+          "competencyScores": { "throttling-strategy": 40, "abuse-prevention": 25 },
+          "effects": [
+            { "variable": "abuseRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Limiter par identité et par endpoint cible l'abus là où il fait mal (login, recherche) sans brider les clients normaux. Le token bucket absorbe les pics légitimes."
+        },
+        {
+          "id": "single-global-limit",
+          "label": "Poser une seule limite globale identique sur toute l'API",
+          "competencyScores": { "throttling-strategy": 15, "abuse-prevention": 10 },
+          "effects": [
+            { "variable": "abuseRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une limite unique est soit trop lâche pour le login, soit trop stricte pour les endpoints légers : elle protège mal et gêne les légitimes."
+        },
+        {
+          "id": "no-limit-scale-up",
+          "label": "Ne pas limiter et simplement ajouter des serveurs pour encaisser la charge",
+          "competencyScores": { "throttling-strategy": 0, "abuse-prevention": 0 },
+          "effects": [
+            { "variable": "abuseRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Mettre plus de capacité face à un abus revient à payer l'attaquant : le bourrage et le grattage continuent, à plus grande échelle et à plus grand coût."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "set-quotas" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "set-quotas",
+      "title": "Poser quotas et réponses",
+      "context": "Il faut décider comment répondre aux dépassements et comment plafonner l'usage sur la durée.",
+      "event": "Comment gérer les dépassements et les quotas ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["quota-management", "abuse-prevention"],
+      "choices": [
+        {
+          "id": "quota-and-429",
+          "label": "Fixer des quotas par fenêtre, répondre 429 avec Retry-After, journaliser les dépassements et durcir progressivement les abuseurs récidivistes",
+          "competencyScores": { "quota-management": 30, "abuse-prevention": 25 },
+          "effects": [
+            { "variable": "abuseRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Un 429 clair avec Retry-After guide les clients légitimes, tandis que le durcissement progressif isole les abuseurs sans bloquer tout le monde."
+        },
+        {
+          "id": "hard-block-ip",
+          "label": "Bannir définitivement toute IP qui dépasse une fois le seuil",
+          "competencyScores": { "quota-management": 10, "abuse-prevention": 8 },
+          "effects": [
+            { "variable": "abuseRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Bannir sur un seul dépassement punit les NAT d'entreprise et les proxys partagés, et les bots changent d'IP : beaucoup de dégâts collatéraux, peu d'effet."
+        },
+        {
+          "id": "silent-drop",
+          "label": "Ignorer silencieusement les requêtes en excès sans code ni en-tête",
+          "competencyScores": { "quota-management": 0, "abuse-prevention": 0 },
+          "effects": [
+            { "variable": "abuseRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un rejet silencieux fait réessayer les clients légitimes en boucle, aggravant la charge, et n'informe ni ne décourage les abuseurs."
+        }
+      ],
+      "transitions": [
+        { "whenState": "abuseRisk >= 3", "nextNodeId": "dos-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "dos-incident",
+      "title": "Incident : un pic d'abus sature le service",
+      "context": "Un botnet martèle l'endpoint de recherche coûteux. Les temps de réponse s'effondrent et les clients légitimes reçoivent des erreurs.",
+      "event": "Comment réagir à la saturation ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["abuse-prevention", "throttling-strategy"],
+      "choices": [
+        {
+          "id": "shed-and-tighten",
+          "label": "Appliquer un délestage et des limites plus strictes sur l'endpoint visé, mettre en file ou rejeter l'excès, et préserver la capacité pour les clients identifiés",
+          "competencyScores": { "abuse-prevention": 30, "throttling-strategy": 25 },
+          "effects": [
+            { "variable": "abuseRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le délestage sacrifie le trafic abusif pour garder le service debout ; prioriser les clients identifiés préserve la disponibilité là où elle compte."
+        },
+        {
+          "id": "raise-timeouts",
+          "label": "Augmenter les timeouts pour que les requêtes finissent par aboutir",
+          "competencyScores": { "abuse-prevention": 8, "throttling-strategy": 5 },
+          "effects": [
+            { "variable": "abuseRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Des timeouts plus longs font s'accumuler les requêtes et épuisent les ressources plus vite : on aggrave la saturation."
+        },
+        {
+          "id": "ignore-saturation",
+          "label": "Attendre que le pic retombe de lui-même sans intervenir",
+          "competencyScores": { "abuse-prevention": 0, "throttling-strategy": 0 },
+          "effects": [
+            { "variable": "availabilityBreach", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser l'abus saturer le service prolonge le déni de service : la disponibilité, pilier de la sécurité, est rompue (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "availabilityBreach < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Les limites par identité et par endpoint, les quotas et un délestage ciblé coupent l'abus tout en laissant passer le trafic légitime.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "L'abus non maîtrisé a saturé le service et provoqué un déni de service prolongé : l'API n'était plus disponible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

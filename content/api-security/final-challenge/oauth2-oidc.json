@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "api-security-oauth-flows",
+  "nodeSlug": "oauth2-oidc",
+  "title": "Déléguer l'accès sans se faire voler le jeton",
+  "objective": "Mettre en place une délégation d'accès OAuth2/OIDC correcte : bon flux, validation stricte des redirections et des jetons, sans laisser un attaquant intercepter un code ou un jeton d'accès.",
+  "briefing": "Tu intègres la connexion déléguée (OAuth2 / OpenID Connect) à une application cliente. L'implémentation actuelle utilise le flux implicite, accepte n'importe quelle URL de redirection et ne vérifie pas l'état. Ton rôle : choisir le bon flux et verrouiller les redirections avant qu'un attaquant ne détourne un jeton.",
+  "competencies": ["oauth-flows", "token-handling", "redirect-validation"],
+  "competencyWeights": { "oauth-flows": 40, "token-handling": 30, "redirect-validation": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-flow",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "token-hijack",
+      "description": "Un jeton d'accès a été détourné via une redirection ouverte ou un code intercepté : l'identité déléguée est compromise.",
+      "whenState": "tokenHijack < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-flow",
+      "title": "Choisir le flux OAuth2",
+      "context": "L'app est une SPA publique. L'implémentation actuelle utilise le flux implicite qui renvoie le jeton directement dans l'URL.",
+      "event": "Quel flux d'autorisation retenir ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["oauth-flows", "token-handling"],
+      "choices": [
+        {
+          "id": "auth-code-pkce",
+          "label": "Utiliser le flux Authorization Code avec PKCE, échange du code côté backend-for-frontend, jetons jamais exposés dans l'URL",
+          "competencyScores": { "oauth-flows": 40, "token-handling": 25 },
+          "effects": [
+            { "variable": "hijackRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Authorization Code + PKCE est le standard pour les clients publics : le code intercepté est inutile sans le vérifieur, et le jeton ne transite pas par l'URL."
+        },
+        {
+          "id": "implicit-flow",
+          "label": "Garder le flux implicite, il évite un aller-retour serveur et simplifie la SPA",
+          "competencyScores": { "oauth-flows": 12, "token-handling": 8 },
+          "effects": [
+            { "variable": "hijackRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le flux implicite est déprécié : le jeton apparaît dans l'URL, l'historique et les logs, exposé au vol. Il n'offre pas la protection de PKCE."
+        },
+        {
+          "id": "password-grant",
+          "label": "Collecter directement le mot de passe de l'utilisateur dans la SPA et appeler le flux Resource Owner Password",
+          "competencyScores": { "oauth-flows": 0, "token-handling": 0 },
+          "effects": [
+            { "variable": "hijackRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Le flux mot de passe casse tout l'intérêt de la délégation : la SPA voit le mot de passe, ce que OAuth est précisément censé éviter."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "validate-redirect" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "validate-redirect",
+      "title": "Verrouiller la redirection et l'état",
+      "context": "Le serveur d'autorisation accepte toute URL de redirection commençant par le bon domaine et ne vérifie pas le paramètre state.",
+      "event": "Comment sécuriser la redirection ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["redirect-validation", "token-handling"],
+      "choices": [
+        {
+          "id": "exact-redirect-and-state",
+          "label": "N'autoriser que des URL de redirection enregistrées à l'identique et vérifier le paramètre state/nonce à chaque retour",
+          "competencyScores": { "redirect-validation": 30, "token-handling": 25 },
+          "effects": [
+            { "variable": "hijackRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Une correspondance exacte empêche la redirection ouverte ; le state lié à la session bloque le CSRF sur le retour d'autorisation."
+        },
+        {
+          "id": "prefix-match-redirect",
+          "label": "Accepter toute URL commençant par le domaine autorisé, c'est plus souple pour les sous-chemins",
+          "competencyScores": { "redirect-validation": 10, "token-handling": 8 },
+          "effects": [
+            { "variable": "hijackRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un filtre par préfixe se contourne (sous-domaines, chemins ouverts, encodage) et conduit à une redirection ouverte qui exfiltre le code."
+        },
+        {
+          "id": "any-redirect-no-state",
+          "label": "Accepter n'importe quelle redirection et ignorer le state, le jeton est de toute façon signé",
+          "competencyScores": { "redirect-validation": 0, "token-handling": 0 },
+          "effects": [
+            { "variable": "hijackRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une redirection libre laisse l'attaquant recevoir le code ou le jeton ; l'absence de state ouvre le détournement d'autorisation."
+        }
+      ],
+      "transitions": [
+        { "whenState": "hijackRisk >= 3", "nextNodeId": "hijack-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "hijack-incident",
+      "title": "Incident : des codes partent ailleurs",
+      "context": "La supervision détecte des redirections d'autorisation vers un domaine tiers inconnu. Des codes d'autorisation sont exfiltrés.",
+      "event": "Comment réagir au détournement ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["redirect-validation", "oauth-flows"],
+      "choices": [
+        {
+          "id": "lock-redirects-revoke",
+          "label": "Restreindre les redirections aux URL enregistrées, révoquer les jetons émis sur la fenêtre suspecte et activer PKCE si absent",
+          "competencyScores": { "redirect-validation": 30, "oauth-flows": 25 },
+          "effects": [
+            { "variable": "hijackRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On ferme la redirection ouverte, on invalide les jetons potentiellement volés et on rend les codes exfiltrés inutilisables : le détournement est coupé."
+        },
+        {
+          "id": "block-domain-only",
+          "label": "Ajouter le domaine tiers observé à une liste de blocage et laisser le reste ouvert",
+          "competencyScores": { "redirect-validation": 8, "oauth-flows": 5 },
+          "effects": [
+            { "variable": "hijackRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Bloquer un domaine laisse tous les autres ouverts : l'attaquant change simplement de destination d'exfiltration."
+        },
+        {
+          "id": "ignore-redirect-leak",
+          "label": "Supposer que les jetons signés protègent et ne rien changer aux redirections",
+          "competencyScores": { "redirect-validation": 0, "oauth-flows": 0 },
+          "effects": [
+            { "variable": "tokenHijack", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser les codes et jetons partir vers un tiers compromet l'identité déléguée : l'attaquant se connecte à la place de l'utilisateur (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "tokenHijack < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "La délégation repose sur Authorization Code + PKCE, des redirections enregistrées à l'identique et un state vérifié : aucun jeton ne fuit.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des codes et jetons ont été détournés via une redirection ouverte sans réaction : l'identité déléguée est entre les mains de l'attaquant.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

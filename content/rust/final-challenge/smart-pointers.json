@@ -1,0 +1,138 @@
+{
+  "scenarioKey": "rust-smart-pointers",
+  "nodeSlug": "smart-pointers",
+  "title": "Partage et mutabilité intérieure sans fuite",
+  "objective": "Choisir entre Box, Rc et RefCell pour modéliser un graphe partagé, sans fuite mémoire par cycle de références ni panic d'emprunt à l'exécution.",
+  "briefing": "Tu implémentes un graphe de dépendances où des nœuds se partagent et se référencent mutuellement. Une première version fuit la mémoire à cause d'un cycle de Rc, et une autre panique à l'exécution sur un double emprunt de RefCell. Ta mission : choisir les bons pointeurs intelligents pour partager et muter sans fuite ni panic.",
+  "competencies": ["allocation-tas", "propriete-partagee", "mutabilite-interieure"],
+  "competencyWeights": { "allocation-tas": 25, "propriete-partagee": 40, "mutabilite-interieure": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "partager-noeuds",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "fuite-cycle-non-corrigee",
+      "description": "Un cycle de références fortes a été laissé en place, provoquant une fuite mémoire croissante en production.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "partager-noeuds",
+      "title": "Partager la propriété des nœuds",
+      "context": "Un même nœud doit être référencé par plusieurs parents. Un simple Box ne permet qu'un propriétaire.",
+      "event": "Comment permettre à plusieurs parents de partager un nœud ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["propriete-partagee", "allocation-tas"],
+      "choices": [
+        {
+          "id": "rc-partage",
+          "label": "Partager le nœud via Rc pour une propriété partagée comptée en mono-thread",
+          "competencyScores": { "propriete-partagee": 32, "allocation-tas": 15 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "Rc autorise plusieurs propriétaires d'une même valeur sur le tas, libérée quand le dernier disparaît : exactement le partage voulu."
+        },
+        {
+          "id": "box-et-clone",
+          "label": "Garder des Box et cloner le nœud complet pour chaque parent",
+          "competencyScores": { "propriete-partagee": 8, "allocation-tas": 6 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Cloner duplique les nœuds : les parents ne partagent plus la même donnée et les modifications divergent, en plus du surcoût mémoire."
+        },
+        {
+          "id": "references-brutes",
+          "label": "Stocker des références &Node vers des nœuds alloués ailleurs, sans gestion de durée de vie claire",
+          "competencyScores": { "propriete-partagee": 0, "allocation-tas": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "Des références sans propriétaire défini mènent à des durées de vie impossibles à satisfaire ou à des références pendantes."
+        }
+      ],
+      "transitions": [ { "whenState": "default", "nextNodeId": "muter-et-casser-cycle" } ],
+      "terminal": false
+    },
+    {
+      "id": "muter-et-casser-cycle",
+      "title": "Muter le contenu et éviter le cycle",
+      "context": "Les nœuds doivent être modifiables après partage, et chaque enfant garde un lien vers son parent, créant un cycle parent-enfant de Rc.",
+      "event": "Comment permettre la mutation et éviter la fuite par cycle ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["mutabilite-interieure", "propriete-partagee"],
+      "choices": [
+        {
+          "id": "refcell-et-weak",
+          "label": "Envelopper le contenu dans RefCell pour la mutabilité intérieure et faire du lien vers le parent un Weak pour briser le cycle",
+          "competencyScores": { "mutabilite-interieure": 30, "propriete-partagee": 20 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "RefCell autorise la mutation via un Rc partagé ; Weak rend le lien parent non comptant, donc le cycle ne retient plus la mémoire."
+        },
+        {
+          "id": "refcell-partout-fort",
+          "label": "Mettre des RefCell partout mais garder des Rc forts dans les deux sens parent-enfant",
+          "competencyScores": { "mutabilite-interieure": 12, "propriete-partagee": 6 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "La mutation marche mais les Rc forts réciproques forment un cycle : le compteur ne retombe jamais à zéro, la mémoire fuit."
+        },
+        {
+          "id": "emprunts-multiples-refcell",
+          "label": "Prendre plusieurs borrow_mut simultanés sur le même RefCell pour aller plus vite",
+          "competencyScores": { "mutabilite-interieure": 0, "propriete-partagee": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "RefCell vérifie l'emprunt à l'exécution : deux borrow_mut simultanés paniquent, déplaçant l'erreur du compilateur vers un crash."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-fuite" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-fuite",
+      "title": "Incident : la mémoire grimpe sans fin",
+      "context": "En production, la consommation mémoire croît indéfiniment : les nœuds ne sont jamais libérés à cause d'un cycle de Rc forts.",
+      "event": "Comment corriger la fuite durablement ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["propriete-partagee", "mutabilite-interieure"],
+      "choices": [
+        {
+          "id": "casser-avec-weak",
+          "label": "Transformer les liens retour en Weak, vérifier que les nœuds sont bien libérés et ajouter un test de non-régression sur la mémoire",
+          "competencyScores": { "propriete-partagee": 30, "mutabilite-interieure": 10 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "rationale": "Un seul sens de références fortes autorise la libération : le cycle est brisé et la non-régression est testée."
+        },
+        {
+          "id": "redemarrer-periodiquement",
+          "label": "Laisser le cycle et redémarrer le service régulièrement pour vider la mémoire",
+          "competencyScores": { "propriete-partagee": 0, "mutabilite-interieure": 0 },
+          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "rationale": "On laisse une fuite croissante en production et on masque le symptôme par des redémarrages : cause non corrigée (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Les nœuds sont partagés par Rc, mutés via RefCell, et les liens retour en Weak garantissent la libération : plus de fuite ni de panic.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le graphe fonctionne mais un cycle de références fortes fait toujours croître la mémoire en production.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

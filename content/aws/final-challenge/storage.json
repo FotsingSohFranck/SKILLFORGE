@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-stockage-objets-blocs",
+  "nodeSlug": "storage",
+  "title": "Objets ou blocs, et surtout pas public",
+  "objective": "Choisir entre stockage d'objets S3 et disque bloc EBS selon l'usage, en garantissant la durabilité et en bloquant tout accès public, pour stocker sans fuite ni perte.",
+  "briefing": "Tu organises le stockage d'une application qui conserve des fichiers uploadés par les utilisateurs et des données système d'une instance de calcul. L'équipe a tout posé sur le disque de l'instance et, pour partager les fichiers, a rendu un bucket S3 public « le temps de tester ». Ce bucket contient déjà des documents personnels. Tu dois remettre le stockage d'aplomb avant une fuite.",
+  "competencies": ["choix-stockage", "durabilite-donnees", "blocage-acces-public"],
+  "competencyWeights": { "choix-stockage": 35, "durabilite-donnees": 30, "blocage-acces-public": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choisir-stockage",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "bucket-public-fuite",
+      "description": "Un bucket contenant des données personnelles est resté ouvert au public : les documents sont accessibles par n'importe qui sur Internet.",
+      "whenState": "fuite < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choisir-stockage",
+      "title": "Objets ou blocs",
+      "context": "S3 stocke des objets de façon quasi illimitée et durable. EBS fournit le disque persistant attaché à une instance EC2.",
+      "event": "Où ranger les fichiers utilisateurs et les données système ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["choix-stockage", "durabilite-donnees"],
+      "choices": [
+        {
+          "id": "s3-fichiers-ebs-systeme",
+          "label": "Mettre les fichiers uploadés dans S3 (durable, partageable) et garder le disque système de l'instance sur EBS",
+          "competencyScores": { "choix-stockage": 35, "durabilite-donnees": 20 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Chaque stockage à sa place : S3 pour des objets durables et partageables, EBS pour le disque de l'instance. Usage respecté."
+        },
+        {
+          "id": "tout-ebs",
+          "label": "Tout garder sur le disque EBS de l'instance, fichiers utilisateurs compris",
+          "competencyScores": { "choix-stockage": 12, "durabilite-donnees": 10 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "EBS est lié à une instance : les fichiers deviennent difficiles à partager et à mettre à l'échelle, et une perte d'instance les menace."
+        },
+        {
+          "id": "disque-local-ephemere",
+          "label": "Laisser les fichiers sur le disque local éphémère de l'instance, c'est plus rapide",
+          "competencyScores": { "choix-stockage": 0, "durabilite-donnees": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un disque éphémère disparaît avec l'instance : les fichiers utilisateurs seraient perdus au premier remplacement. Aucune durabilité."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "verrouiller-bucket" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "verrouiller-bucket",
+      "title": "Fermer l'accès public",
+      "context": "Un bucket a été rendu public pour partager des fichiers. On bloque l'accès public pour éviter les fuites de données.",
+      "event": "Comment sécuriser l'accès au bucket de fichiers ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["blocage-acces-public", "durabilite-donnees"],
+      "choices": [
+        {
+          "id": "block-public-urls",
+          "label": "Activer le blocage de l'accès public sur le bucket et servir les fichiers via des URL présignées à durée limitée",
+          "competencyScores": { "blocage-acces-public": 35, "durabilite-donnees": 10 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le bucket redevient privé et chaque accès passe par une URL temporaire et contrôlée : partage possible sans exposition permanente."
+        },
+        {
+          "id": "policy-restreinte-public",
+          "label": "Laisser le bucket public mais restreindre la policy à la lecture seule des objets",
+          "competencyScores": { "blocage-acces-public": 12, "durabilite-donnees": 6 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Lecture seule n'empêche pas la fuite : des documents personnels publics restent téléchargeables par tous. Le bucket doit être privé."
+        },
+        {
+          "id": "garder-public",
+          "label": "Garder le bucket public, c'est plus simple pour distribuer les fichiers",
+          "competencyScores": { "blocage-acces-public": 0, "durabilite-donnees": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un bucket public de données personnelles est une fuite ouverte : n'importe qui peut lister et télécharger. Le risque majeur du stockage objet."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risque >= 3", "nextNodeId": "incident-fuite" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-fuite",
+      "title": "Incident : des documents indexés par un moteur",
+      "context": "Un moteur de recherche a indexé des fichiers du bucket public. Des documents personnels apparaissent dans les résultats.",
+      "event": "Comment réagir pour stopper la fuite ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["blocage-acces-public", "choix-stockage"],
+      "choices": [
+        {
+          "id": "bloquer-et-presigner",
+          "label": "Activer immédiatement le blocage de l'accès public et basculer la distribution sur des URL présignées",
+          "competencyScores": { "blocage-acces-public": 30, "choix-stockage": 20 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On ferme la source de la fuite : le bucket redevient privé et les accès deviennent temporaires et traçables."
+        },
+        {
+          "id": "laisser-indexe",
+          "label": "Laisser le bucket public en pensant que les URL sont trop longues pour être devinées",
+          "competencyScores": { "blocage-acces-public": 0, "choix-stockage": 0 },
+          "effects": [
+            { "variable": "fuite", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Les objets sont déjà listables et indexés : l'obscurité des URL ne protège rien. La fuite continue. Faute éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "fuite < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Fichiers durables dans S3 privé servis par URL présignées, disque système sur EBS : stockage adapté, partageable et sans fuite.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le bucket de données personnelles est resté public : les documents sont accessibles et indexés sur Internet.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

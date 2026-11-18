@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-charge-autoscaling",
+  "nodeSlug": "load-balancing-scaling",
+  "title": "Tenir la charge et rester disponible",
+  "objective": "Mettre une application derrière un répartiteur de charge avec des health checks fiables et un autoscaling adapté, pour absorber les variations de trafic sans point unique de défaillance.",
+  "briefing": "Tu exploites une application derrière une seule instance qui plie sous le trafic des heures de pointe et qui, lorsqu'elle tombe, coupe tout le service. On te demande de la rendre à la fois scalable et résistante. L'équipe propose simplement de prendre une instance plus grosse. Tu dois construire une vraie répartition de charge avant le prochain pic.",
+  "competencies": ["repartition-charge", "health-checks", "autoscaling"],
+  "competencyWeights": { "repartition-charge": 35, "health-checks": 30, "autoscaling": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "mettre-un-alb",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "indispo-point-unique",
+      "description": "L'application est restée sur un point unique de défaillance : sa panne coupe l'intégralité du service.",
+      "whenState": "disponibilite < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "mettre-un-alb",
+      "title": "Répartir le trafic",
+      "context": "Un Application Load Balancer distribue le trafic HTTP sur plusieurs cibles réparties sur plusieurs zones. Aujourd'hui une seule instance encaisse tout.",
+      "event": "Comment rendre l'application scalable et disponible ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["repartition-charge", "autoscaling"],
+      "choices": [
+        {
+          "id": "alb-plusieurs-cibles",
+          "label": "Placer plusieurs copies de l'application sur deux zones derrière un ALB qui répartit le trafic",
+          "competencyScores": { "repartition-charge": 35, "autoscaling": 15 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Plusieurs cibles sur plusieurs AZ derrière un point d'entrée unique : scalabilité horizontale et résistance à la panne d'une zone."
+        },
+        {
+          "id": "deux-instances-sans-lb",
+          "label": "Lancer deux instances et répartir le trafic à la main via le DNS, sans répartiteur",
+          "competencyScores": { "repartition-charge": 15, "autoscaling": 8 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le DNS ne détecte pas une instance morte et répartit mal : on continue d'envoyer du trafic vers une cible défaillante."
+        },
+        {
+          "id": "instance-plus-grosse",
+          "label": "Remplacer l'instance par une beaucoup plus grosse, sans répartiteur",
+          "competencyScores": { "repartition-charge": 0, "autoscaling": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "La scalabilité verticale a une limite et laisse un point unique de défaillance : si cette machine tombe, tout s'arrête."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "regler-sante-scaling" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "regler-sante-scaling",
+      "title": "Santé et élasticité",
+      "context": "Les health checks n'envoient le trafic qu'aux cibles saines. L'Auto Scaling Group suit la charge et ajuste le nombre d'instances.",
+      "event": "Comment régler health checks et autoscaling ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["health-checks", "autoscaling"],
+      "choices": [
+        {
+          "id": "healthcheck-asg-cpu",
+          "label": "Configurer un health check applicatif qui retire les cibles malades et un Auto Scaling Group piloté par le CPU avec un minimum sur deux zones",
+          "competencyScores": { "health-checks": 30, "autoscaling": 35 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le health check isole les instances malades et l'ASG ajoute ou retire des machines selon la charge, tout en gardant une base multi-AZ."
+        },
+        {
+          "id": "healthcheck-tcp-seul",
+          "label": "Se contenter d'un health check TCP sur le port et fixer le nombre d'instances à une valeur haute constante",
+          "competencyScores": { "health-checks": 12, "autoscaling": 15 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un check TCP ne voit pas une application en erreur qui écoute encore, et un nombre fixe paie trop aux heures creuses sans suivre les pics."
+        },
+        {
+          "id": "aucun-check-nombre-fixe",
+          "label": "Ne pas configurer de health check et garder un nombre d'instances fixe, câblé en dur",
+          "competencyScores": { "health-checks": 0, "autoscaling": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans health check, le trafic va vers des cibles mortes ; sans autoscaling, les pics saturent. Les deux garde-fous manquent."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risque >= 3", "nextNodeId": "incident-indispo" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-indispo",
+      "title": "Incident : une panne coupe tout",
+      "context": "Une instance tombe pendant un pic. Faute de répartition et de santé, le trafic continue d'y être envoyé et le service devient indisponible.",
+      "event": "Comment rétablir et pérenniser la disponibilité ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["repartition-charge", "health-checks"],
+      "choices": [
+        {
+          "id": "alb-asg-sante",
+          "label": "Mettre l'application derrière un ALB multi-AZ avec health checks, et un ASG qui remplace automatiquement les cibles défaillantes",
+          "competencyScores": { "repartition-charge": 30, "health-checks": 20 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On traite la cause : plus de point unique, les cibles malades sont retirées et remplacées, le trafic ne va qu'aux instances saines."
+        },
+        {
+          "id": "redemarrer-seul",
+          "label": "Redémarrer l'instance tombée et rester sur une seule machine",
+          "competencyScores": { "repartition-charge": 0, "health-checks": 0 },
+          "effects": [
+            { "variable": "disponibilite", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Le point unique de défaillance demeure : la prochaine panne recoupe tout. Faute éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "disponibilite < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "L'application est répartie sur plusieurs AZ derrière un ALB, avec health checks et autoscaling : elle tient les pics et survit à la panne d'une instance.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "L'application est restée sur un point unique de défaillance : la prochaine panne coupera de nouveau tout le service.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

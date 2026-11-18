@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-vpc-isolation",
+  "nodeSlug": "networking",
+  "title": "Isoler le réseau, n'exposer que l'essentiel",
+  "objective": "Concevoir un VPC qui isole correctement les ressources et des security groups qui n'ouvrent que les flux nécessaires, sans jamais exposer une base de données à Internet.",
+  "briefing": "Tu sécurises le réseau d'une application à trois tiers : un serveur web public, une API interne et une base de données. L'équipe, pressée, a tout mis dans un sous-réseau public et ouvert les security groups en grand « pour que ça communique ». La base est aujourd'hui joignable depuis Internet. Tu dois refermer le réseau avant qu'elle ne soit scannée.",
+  "competencies": ["segmentation-reseau", "security-groups", "exposition-minimale"],
+  "competencyWeights": { "segmentation-reseau": 35, "security-groups": 35, "exposition-minimale": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "segmenter-vpc",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "base-exposee",
+      "description": "La base de données est restée joignable depuis Internet : elle est exposée aux scans et aux intrusions.",
+      "whenState": "exposition < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "segmenter-vpc",
+      "title": "Découper le VPC",
+      "context": "Le VPC délimite un réseau privé isolé. On y distingue des sous-réseaux publics (joignables depuis Internet) et privés (internes).",
+      "event": "Comment répartir web, API et base dans le VPC ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["segmentation-reseau", "exposition-minimale"],
+      "choices": [
+        {
+          "id": "public-prive",
+          "label": "Mettre le serveur web en sous-réseau public, l'API et la base en sous-réseaux privés sans route directe vers Internet",
+          "competencyScores": { "segmentation-reseau": 35, "exposition-minimale": 20 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Seul ce qui doit être public l'est : la base et l'API restent dans le privé, invisibles depuis Internet."
+        },
+        {
+          "id": "tout-public-filtre",
+          "label": "Tout laisser en sous-réseau public mais compter sur les security groups pour filtrer la base",
+          "competencyScores": { "segmentation-reseau": 15, "exposition-minimale": 8 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Le filtrage aide, mais placer la base dans le public la rend routable : une erreur de règle suffit à l'exposer. La défense en profondeur manque."
+        },
+        {
+          "id": "tout-public-ouvert",
+          "label": "Tout mettre dans un seul sous-réseau public pour simplifier la communication",
+          "competencyScores": { "segmentation-reseau": 0, "exposition-minimale": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Aucune isolation : la base est directement accessible depuis Internet. C'est la cause du problème."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "regler-security-groups" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "regler-security-groups",
+      "title": "Régler les pare-feux",
+      "context": "Les security groups filtrent le trafic autorisé vers chaque ressource. Ils sont pour l'instant ouverts à 0.0.0.0/0 sur tous les ports.",
+      "event": "Comment régler les security groups entre les tiers ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["security-groups", "exposition-minimale"],
+      "choices": [
+        {
+          "id": "flux-minimaux",
+          "label": "N'ouvrir le web qu'en 443 depuis Internet, l'API que depuis le security group du web, et la base que depuis celui de l'API",
+          "competencyScores": { "security-groups": 35, "exposition-minimale": 10 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Chaque tier n'accepte que le flux strictement nécessaire, en chaînant les security groups : exposition minimale, base inatteignable de l'extérieur."
+        },
+        {
+          "id": "ouvrir-par-plage-ip",
+          "label": "Ouvrir la base à la plage d'adresses du bureau en plus de l'API, pour pouvoir y accéder directement en cas de besoin",
+          "competencyScores": { "security-groups": 15, "exposition-minimale": 6 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un accès direct à la base élargit la surface d'attaque et contourne l'API : commode mais contraire à l'exposition minimale."
+        },
+        {
+          "id": "ouvrir-tout",
+          "label": "Laisser les security groups ouverts à 0.0.0.0/0 pour ne pas avoir de blocage",
+          "competencyScores": { "security-groups": 0, "exposition-minimale": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Tout ouvert à tout le monde : la base reste joignable depuis Internet sur son port. Exposition maximale."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risque >= 3", "nextNodeId": "incident-scan" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-scan",
+      "title": "Incident : la base est scannée",
+      "context": "Les journaux montrent des tentatives de connexion répétées sur le port de la base depuis des adresses inconnues.",
+      "event": "Comment réagir pour fermer l'exposition ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["exposition-minimale", "segmentation-reseau"],
+      "choices": [
+        {
+          "id": "replier-et-fermer",
+          "label": "Déplacer la base en sous-réseau privé et restreindre son security group au seul flux venant de l'API",
+          "competencyScores": { "exposition-minimale": 30, "segmentation-reseau": 15 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On supprime la cause : la base n'est plus routable depuis Internet et n'accepte que l'API. Les scans n'ont plus de cible."
+        },
+        {
+          "id": "ignorer-scan",
+          "label": "Garder la base exposée en comptant sur un mot de passe fort pour la protéger",
+          "competencyScores": { "exposition-minimale": 0, "segmentation-reseau": 0 },
+          "effects": [
+            { "variable": "exposition", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Une base joignable depuis Internet sera attaquée en continu : le mot de passe seul est une défense fragile. Faute éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "exposition < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Web public, API et base privées, security groups chaînés au strict nécessaire : seul ce qui doit l'être est exposé.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "La base de données est restée joignable depuis Internet : elle est à la portée du premier scan venu.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

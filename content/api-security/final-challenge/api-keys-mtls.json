@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "api-security-service-auth",
+  "nodeSlug": "api-keys-mtls",
+  "title": "Authentifier les services entre eux",
+  "objective": "Mettre en place une authentification de service à service robuste (clés d'API et TLS mutuel) pour qu'aucun appelant non autorisé ne se fasse passer pour un service légitime.",
+  "briefing": "Tu sécurises les appels entre microservices internes. Aujourd'hui, une clé d'API unique et statique est partagée par tous les services, codée en dur dans les images. Ton rôle : passer à une authentification de service fiable avant qu'une clé fuitée n'ouvre tout le maillage interne.",
+  "competencies": ["service-authentication", "key-management", "mutual-tls"],
+  "competencyWeights": { "service-authentication": 35, "key-management": 35, "mutual-tls": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choose-service-auth",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "leaked-key-pivot",
+      "description": "Une clé de service fuitée a permis à un appelant non autorisé de se faire passer pour un service et de pivoter dans le maillage interne.",
+      "whenState": "serviceImpersonation < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose-service-auth",
+      "title": "Choisir le mécanisme d'authentification de service",
+      "context": "Une clé statique unique est partagée par tous les services et codée en dur dans les images Docker.",
+      "event": "Comment authentifier un service appelant ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["service-authentication", "key-management"],
+      "choices": [
+        {
+          "id": "per-service-identity",
+          "label": "Donner à chaque service une identité propre (clé ou certificat dédié), injectée au déploiement depuis un coffre, jamais codée en dur",
+          "competencyScores": { "service-authentication": 35, "key-management": 30 },
+          "effects": [
+            { "variable": "impersonationRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Une identité par service permet de tracer, restreindre et révoquer finement. Une fuite n'affecte qu'un service, pas tout le maillage."
+        },
+        {
+          "id": "rotate-shared-key",
+          "label": "Garder la clé partagée unique mais la faire tourner tous les mois",
+          "competencyScores": { "service-authentication": 15, "key-management": 10 },
+          "effects": [
+            { "variable": "impersonationRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une clé partagée reste un secret unique pour tout le maillage : impossible de savoir qui l'utilise, et une fuite entre deux rotations ouvre tout."
+        },
+        {
+          "id": "hardcode-key",
+          "label": "Laisser la clé unique codée en dur, c'est simple et ça marche",
+          "competencyScores": { "service-authentication": 0, "key-management": 0 },
+          "effects": [
+            { "variable": "impersonationRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une clé en dur dans les images fuit dès qu'une image fuit, et donne un accès permanent à tout le maillage. C'est la pire option."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "setup-mtls" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "setup-mtls",
+      "title": "Mettre en place le TLS mutuel",
+      "context": "Les appels internes sont en TLS simple : le client vérifie le serveur, mais le serveur ne vérifie pas le client.",
+      "event": "Comment prouver l'identité des deux pairs ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["mutual-tls", "service-authentication"],
+      "choices": [
+        {
+          "id": "mtls-with-ca",
+          "label": "Déployer le mTLS : chaque service présente un certificat client signé par une autorité interne, vérifié à la connexion, avec rotation courte",
+          "competencyScores": { "mutual-tls": 30, "service-authentication": 25 },
+          "effects": [
+            { "variable": "impersonationRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Le mTLS authentifie cryptographiquement les deux pairs : seul un service doté d'un certificat valide émis par l'autorité peut appeler."
+        },
+        {
+          "id": "ip-allowlist",
+          "label": "Autoriser par liste d'adresses IP internes plutôt que par certificat",
+          "competencyScores": { "mutual-tls": 10, "service-authentication": 8 },
+          "effects": [
+            { "variable": "impersonationRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Une liste d'IP est une faible identité : usurpation d'IP, hôte compromis ou réseau partagé contournent le contrôle sans preuve cryptographique."
+        },
+        {
+          "id": "no-client-auth",
+          "label": "Garder le TLS simple, le réseau interne est déjà isolé",
+          "competencyScores": { "mutual-tls": 0, "service-authentication": 0 },
+          "effects": [
+            { "variable": "impersonationRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans authentification du client, tout processus atteignant le réseau interne appelle n'importe quel service : aucune barrière après un pivot."
+        }
+      ],
+      "transitions": [
+        { "whenState": "impersonationRisk >= 3", "nextNodeId": "impersonation-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "impersonation-incident",
+      "title": "Incident : un appelant inconnu usurpe un service",
+      "context": "Un hôte compromis utilise la clé partagée fuitée pour appeler le service de facturation en se faisant passer pour le service de commandes.",
+      "event": "Comment réagir à l'usurpation ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["key-management", "service-authentication"],
+      "choices": [
+        {
+          "id": "revoke-and-isolate",
+          "label": "Révoquer la clé fuitée, émettre des identités par service, isoler l'hôte compromis et auditer les appels passés",
+          "competencyScores": { "key-management": 30, "service-authentication": 25 },
+          "effects": [
+            { "variable": "impersonationRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On invalide le secret volé, on rend chaque service identifiable et on mesure l'étendue de l'abus : l'usurpation est coupée à la racine."
+        },
+        {
+          "id": "firewall-the-host",
+          "label": "Bloquer l'IP de l'hôte compromis au pare-feu et conserver la clé partagée",
+          "competencyScores": { "key-management": 8, "service-authentication": 5 },
+          "effects": [
+            { "variable": "impersonationRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Bloquer une IP laisse la clé valide partout ailleurs : le prochain hôte qui la détient usurpe à nouveau un service."
+        },
+        {
+          "id": "ignore-impersonation",
+          "label": "Supposer un appel interne légitime et ne rien changer",
+          "competencyScores": { "key-management": 0, "service-authentication": 0 },
+          "effects": [
+            { "variable": "serviceImpersonation", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser un appelant usurper un service avec une clé volée ouvre le pivot latéral dans tout le maillage : compromission directe (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "serviceImpersonation < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Chaque service a une identité propre, les secrets viennent d'un coffre et le mTLS authentifie les deux pairs : plus d'usurpation possible.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une clé fuitée a permis d'usurper un service et de pivoter dans le maillage sans réaction : l'authentification interne est rompue.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

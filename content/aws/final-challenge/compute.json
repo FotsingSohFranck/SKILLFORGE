@@ -1,0 +1,156 @@
+{
+  "scenarioKey": "aws-choix-calcul",
+  "nodeSlug": "compute",
+  "title": "Choisir le bon moteur d'exécution",
+  "objective": "Sélectionner le service de calcul adapté à chaque charge (EC2, Lambda, conteneurs) et le dimensionner correctement, pour servir le besoin sans surpayer ni saturer.",
+  "briefing": "Tu es architecte sur un produit qui mélange une API web à trafic régulier et un traitement d'images déclenché par pics imprévisibles. L'équipe veut tout mettre sur une grosse instance EC2 unique « parce qu'on connaît ». Les pics saturent la machine et, le reste du temps, elle coûte cher à ne rien faire. Tu dois répartir les charges sur le bon moteur d'exécution.",
+  "competencies": ["choix-service-calcul", "dimensionnement", "modele-execution"],
+  "competencyWeights": { "choix-service-calcul": 40, "dimensionnement": 30, "modele-execution": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "choisir-moteur",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "service-sature",
+      "description": "La charge a été mal placée sur un moteur incapable de l'absorber : le service sature aux pics et devient indisponible.",
+      "whenState": "capacite < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choisir-moteur",
+      "title": "Un moteur par charge",
+      "context": "EC2 fournit des machines virtuelles, Lambda exécute du code à la demande et redescend à zéro, les conteneurs empaquettent l'application pour la faire tourner à l'identique.",
+      "event": "Comment répartir l'API régulière et le traitement d'images par pics ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["choix-service-calcul", "modele-execution"],
+      "choices": [
+        {
+          "id": "repartir-selon-charge",
+          "label": "Garder l'API sur un calcul toujours disponible et confier le traitement d'images par pics à Lambda, qui monte et redescend à la demande",
+          "competencyScores": { "choix-service-calcul": 40, "modele-execution": 25 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On place chaque charge sur son modèle : trafic régulier sur un calcul permanent, pics événementiels sur du serverless élastique."
+        },
+        {
+          "id": "tout-lambda",
+          "label": "Tout basculer sur Lambda, y compris l'API à trafic constant et aux longues requêtes",
+          "competencyScores": { "choix-service-calcul": 15, "modele-execution": 12 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Lambda brille sur l'événementiel, mais une API constante aux traitements longs y devient coûteuse et contrainte par les limites d'exécution."
+        },
+        {
+          "id": "une-grosse-ec2",
+          "label": "Tout empiler sur une seule grosse instance EC2 dimensionnée pour le pic maximal",
+          "competencyScores": { "choix-service-calcul": 0, "modele-execution": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "On paie en permanence une machine calibrée pour un pic rare, et un incident sur cette instance coupe tout. Mauvais sur le coût et la robustesse."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "dimensionner" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "dimensionner",
+      "title": "Dimensionner l'API",
+      "context": "L'API a un trafic régulier avec des variations de journée. Il faut tenir la charge sans surpayer les heures creuses.",
+      "event": "Comment dimensionner le calcul de l'API ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["dimensionnement", "choix-service-calcul"],
+      "choices": [
+        {
+          "id": "taille-juste-elastique",
+          "label": "Partir d'instances de taille modeste et ajouter de l'élasticité horizontale pour suivre la charge de la journée",
+          "competencyScores": { "dimensionnement": 30, "choix-service-calcul": 15 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "On dimensionne au besoin courant et on ajoute des machines quand la charge monte : coût maîtrisé, capacité suffisante."
+        },
+        {
+          "id": "surdimensionner",
+          "label": "Prendre d'emblée des instances très grandes pour ne jamais manquer de capacité",
+          "competencyScores": { "dimensionnement": 12, "choix-service-calcul": 8 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "La capacité est là, mais on paie en continu une marge jamais utilisée aux heures creuses : gaspillage."
+        },
+        {
+          "id": "sous-dimensionner",
+          "label": "Prendre la plus petite instance possible et ne rien prévoir pour la montée en charge",
+          "competencyScores": { "dimensionnement": 0, "choix-service-calcul": 0 },
+          "effects": [
+            { "variable": "risque", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Sans marge ni élasticité, le premier afflux sature l'API : indisponibilité assurée."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risque >= 3", "nextNodeId": "incident-saturation" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-saturation",
+      "title": "Incident : saturation au pic",
+      "context": "Un afflux inattendu sature le calcul : l'API répond en erreur et les traitements d'images s'accumulent.",
+      "event": "Comment rétablir le service et éviter la récidive ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["dimensionnement", "modele-execution"],
+      "choices": [
+        {
+          "id": "elasticite-et-serverless",
+          "label": "Déplacer les pics vers un moteur élastique et ajouter de l'autoscaling à l'API pour absorber les afflux sans intervention",
+          "competencyScores": { "dimensionnement": 30, "modele-execution": 20 },
+          "effects": [
+            { "variable": "risque", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On traite la cause : la capacité suit désormais la charge automatiquement, pics compris."
+        },
+        {
+          "id": "redemarrer-sans-changer",
+          "label": "Redémarrer la machine saturée et garder le même dimensionnement fixe",
+          "competencyScores": { "dimensionnement": 0, "modele-execution": 0 },
+          "effects": [
+            { "variable": "capacite", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Le prochain pic resaturera à l'identique : rien n'a changé côté capacité. Faute éliminatoire."
+        }
+      ],
+      "transitions": [
+        { "whenState": "capacite < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "L'API tourne sur un calcul élastique bien dimensionné et les pics d'images partent sur du serverless : le service tient la charge au juste coût.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "La charge est restée sur un moteur incapable de l'absorber : le service sature et devient indisponible aux pics.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

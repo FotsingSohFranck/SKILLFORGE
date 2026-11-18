@@ -1,0 +1,138 @@
+{
+  "scenarioKey": "rust-references-emprunts",
+  "nodeSlug": "references-emprunts",
+  "title": "Conflit au cœur du borrow checker",
+  "objective": "Résoudre un conflit d'emprunts partagés et mutables en respectant la règle d'aliasing, sans dupliquer les données ni introduire d'invalidation d'itérateur.",
+  "briefing": "Tu maintiens une structure de cache. Une fonction veut itérer sur les entrées tout en les modifiant, et le borrow checker refuse catégoriquement. Les autres développeurs contournent avec des index fragiles. On te demande une solution idiomatique qui respecte les règles d'emprunt plutôt que de lutter contre elles.",
+  "competencies": ["regles-emprunt", "aliasing", "portee-des-references"],
+  "competencyWeights": { "regles-emprunt": 40, "aliasing": 35, "portee-des-references": 25 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "resoudre-conflit",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "reference-pendante-utilisee",
+      "description": "Une référence pendante (vers une donnée déplacée ou libérée) a été utilisée via un contournement non sûr laissé en place.",
+      "whenState": "integrity < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "resoudre-conflit",
+      "title": "Itérer et modifier sans violer l'aliasing",
+      "context": "Le code prend un emprunt partagé pour lire une entrée, puis tente un emprunt mutable sur la même collection pendant que le premier est encore vivant.",
+      "event": "Comment permettre lecture puis modification sans conflit d'emprunts ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["regles-emprunt", "aliasing"],
+      "choices": [
+        {
+          "id": "scoper-les-emprunts",
+          "label": "Restreindre la portée de l'emprunt de lecture (NLL), le libérer, puis prendre l'emprunt mutable ; ou itérer directement avec iter_mut",
+          "competencyScores": { "regles-emprunt": 32, "aliasing": 30 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "En bornant la portée des emprunts, un seul accès exclusif existe à la fois ; iter_mut donne un &mut par élément sans aliasing."
+        },
+        {
+          "id": "cloner-pour-contourner",
+          "label": "Cloner la collection pour lire sur la copie et muter l'original",
+          "competencyScores": { "regles-emprunt": 8, "aliasing": 6 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Contourne le conflit mais duplique toute la structure : coûteux et la copie peut diverger de l'original."
+        },
+        {
+          "id": "index-bruts",
+          "label": "Garder des index numériques et accéder par indexation pendant qu'on détient déjà un &mut ailleurs",
+          "competencyScores": { "regles-emprunt": 0, "aliasing": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "Les index fragiles ouvrent la voie aux accès concurrents incohérents et à l'invalidation d'itérateur : la sécurité d'aliasing est perdue."
+        }
+      ],
+      "transitions": [ { "whenState": "default", "nextNodeId": "modifier-pendant-iteration" } ],
+      "terminal": false
+    },
+    {
+      "id": "modifier-pendant-iteration",
+      "title": "Modifier la collection pendant le parcours",
+      "context": "La fonction doit supprimer certaines entrées en fonction d'un critère évalué pendant le parcours.",
+      "event": "Comment retirer des éléments sans invalider le parcours ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["regles-emprunt", "portee-des-references"],
+      "choices": [
+        {
+          "id": "retain",
+          "label": "Utiliser retain (ou collecter les clés à retirer puis supprimer après l'itération)",
+          "competencyScores": { "regles-emprunt": 30, "portee-des-references": 20 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "rationale": "retain exprime la suppression conditionnelle sans emprunt simultané conflictuel : parcours et modification restent cohérents."
+        },
+        {
+          "id": "supprimer-en-boucle",
+          "label": "Supprimer des éléments directement dans la boucle for qui emprunte la collection",
+          "competencyScores": { "regles-emprunt": 8, "portee-des-references": 6 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "rationale": "Muter la collection en cours d'itération est refusé ou invalide le parcours : comportement fragile selon le type de collection."
+        },
+        {
+          "id": "ref-stockee",
+          "label": "Stocker une référence vers une entrée dans une variable externe et l'utiliser après avoir vidé la collection",
+          "competencyScores": { "regles-emprunt": 0, "portee-des-references": 0 },
+          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "rationale": "La référence survit à la donnée pointée : c'est précisément une référence pendante que Rust interdit, contournée au prix de la sûreté."
+        }
+      ],
+      "transitions": [
+        { "whenState": "risk >= 3", "nextNodeId": "incident-ref-pendante" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "incident-ref-pendante",
+      "title": "Incident : une référence pendante en production",
+      "context": "Un contournement conserve une référence vers une entrée supprimée. Sous certaines charges, le programme lit une zone libérée.",
+      "event": "Comment rétablir la sûreté des références ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["portee-des-references", "aliasing"],
+      "choices": [
+        {
+          "id": "aligner-portees",
+          "label": "Supprimer le contournement, aligner la durée de vie des références sur celle des données et laisser le borrow checker valider",
+          "competencyScores": { "portee-des-references": 30, "aliasing": 10 },
+          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "rationale": "En rendant les références strictement moins vivantes que leur cible, on supprime la référence pendante : la sûreté est garantie à la compilation."
+        },
+        {
+          "id": "transmuter-duree",
+          "label": "Prolonger artificiellement la durée de vie avec un transmute pour que ça compile",
+          "competencyScores": { "portee-des-references": 0, "aliasing": 0 },
+          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "rationale": "Falsifier une durée de vie laisse une référence pendante exploitable : comportement indéfini maintenu en production (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
+        { "whenState": "default", "nextNodeId": "mission-reussie" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-reussie",
+      "title": "Mission réussie",
+      "context": "Les emprunts sont bornés, iter_mut et retain remplacent les contournements, et aucune référence ne survit à sa donnée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-compromise",
+      "title": "Mission compromise",
+      "context": "Le code compile grâce à un contournement, mais une référence pendante peut faire lire une mémoire libérée.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

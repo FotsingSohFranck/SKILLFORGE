@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "api-security-injection",
+  "nodeSlug": "injection",
+  "title": "Couper les injections à la racine",
+  "objective": "Éliminer les injections SQL, NoSQL et de commandes sur une API en séparant systématiquement le code de la donnée, pour qu'aucune entrée ne puisse détourner une requête ou une commande système.",
+  "briefing": "Tu durcis un service qui mélange trois dangers : des requêtes SQL concaténées, des filtres NoSQL construits depuis le corps JSON, et un appel système qui passe un nom de fichier fourni par l'utilisateur au shell. Ton rôle : couper chaque voie d'injection à la source avant qu'un attaquant ne les exploite.",
+  "competencies": ["sql-injection-defense", "nosql-injection-defense", "command-injection-defense"],
+  "competencyWeights": { "sql-injection-defense": 35, "nosql-injection-defense": 30, "command-injection-defense": 35 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "fix-sql",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "rce-via-command-injection",
+      "description": "Une injection de commande a permis d'exécuter du code arbitraire sur le serveur : le système est compromis.",
+      "whenState": "systemCompromise < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fix-sql",
+      "title": "Neutraliser l'injection SQL",
+      "context": "Une recherche construit sa requête SQL en concaténant le terme reçu : SELECT ... WHERE name = '\" + q + \"'.",
+      "event": "Comment empêcher l'entrée de modifier la requête ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["sql-injection-defense", "nosql-injection-defense"],
+      "choices": [
+        {
+          "id": "prepared-statements",
+          "label": "Utiliser des requêtes préparées paramétrées, où la valeur reçue ne peut jamais être interprétée comme de la syntaxe SQL",
+          "competencyScores": { "sql-injection-defense": 35, "nosql-injection-defense": 15 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Le paramétrage sépare code et donnée : la base traite l'entrée comme une valeur. C'est la défense structurelle contre l'injection SQL."
+        },
+        {
+          "id": "escape-quotes",
+          "label": "Garder la concaténation et doubler les apostrophes dans l'entrée",
+          "competencyScores": { "sql-injection-defense": 12, "nosql-injection-defense": 8 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Échapper les apostrophes rate les contextes numériques, les encodages et les identifiants : une variante contourne le filtre."
+        },
+        {
+          "id": "blocklist-sql",
+          "label": "Rejeter les entrées contenant des mots SQL comme UNION ou SELECT",
+          "competencyScores": { "sql-injection-defense": 0, "nosql-injection-defense": 0 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Une liste noire se contourne (casse, commentaires, encodage) et casse des entrées légitimes : fausse protection qui laisse l'injection passer."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "fix-command" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "fix-command",
+      "title": "Neutraliser l'injection de commande et NoSQL",
+      "context": "Un export appelle le shell avec un nom de fichier fourni par l'utilisateur, et un filtre NoSQL est construit directement depuis le JSON du corps (ex. {\"$gt\":\"\"}).",
+      "event": "Comment couper ces deux voies ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["command-injection-defense", "nosql-injection-defense"],
+      "choices": [
+        {
+          "id": "no-shell-typed-filter",
+          "label": "Éviter le shell (API d'exécution avec arguments séparés), valider le nom de fichier, et typer/contrôler les clés du filtre NoSQL pour interdire les opérateurs",
+          "competencyScores": { "command-injection-defense": 35, "nosql-injection-defense": 20 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Passer des arguments sans shell supprime l'interprétation des métacaractères ; contrôler les clés empêche d'injecter des opérateurs NoSQL comme $gt ou $where."
+        },
+        {
+          "id": "escape-shell-metachars",
+          "label": "Garder l'appel shell mais échapper les caractères spéciaux du nom de fichier",
+          "competencyScores": { "command-injection-defense": 12, "nosql-injection-defense": 8 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "L'échappement de métacaractères shell est truffé de pièges (variables, substitutions, encodages) : une entrée bien forgée s'évade de l'échappement."
+        },
+        {
+          "id": "pass-raw-to-shell",
+          "label": "Passer le nom de fichier brut au shell et le JSON brut au moteur NoSQL",
+          "competencyScores": { "command-injection-defense": 0, "nosql-injection-defense": 0 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Un nom brut au shell permet l'exécution de commandes (; rm -rf) ; un JSON brut injecte des opérateurs NoSQL qui contournent l'authentification."
+        }
+      ],
+      "transitions": [
+        { "whenState": "injectionRisk >= 3", "nextNodeId": "rce-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "rce-incident",
+      "title": "Incident : exécution de commande sur le serveur",
+      "context": "Les journaux système montrent une commande inattendue lancée depuis l'export, avec un nom de fichier contenant un point-virgule et une commande shell.",
+      "event": "Comment réagir à l'exécution de code ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["command-injection-defense", "sql-injection-defense"],
+      "choices": [
+        {
+          "id": "remove-shell-isolate",
+          "label": "Supprimer l'appel shell au profit d'arguments séparés, isoler et réimager l'hôte touché, puis faire tourner les secrets qui y résidaient",
+          "competencyScores": { "command-injection-defense": 30, "sql-injection-defense": 20 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On supprime la voie d'exécution, on considère l'hôte compromis comme perdu et on invalide les secrets exposés : l'injection de commande est traitée en profondeur."
+        },
+        {
+          "id": "sanitize-filename-only",
+          "label": "Ajouter un filtre sur le point-virgule dans le nom de fichier et garder l'appel shell",
+          "competencyScores": { "command-injection-defense": 8, "sql-injection-defense": 5 },
+          "effects": [
+            { "variable": "injectionRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Filtrer un caractère laisse les autres métacaractères shell (|, &, backticks, $()) : l'exécution de commande reste possible."
+        },
+        {
+          "id": "ignore-rce",
+          "label": "Supposer une commande d'administration légitime et ne rien changer",
+          "competencyScores": { "command-injection-defense": 0, "sql-injection-defense": 0 },
+          "effects": [
+            { "variable": "systemCompromise", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser une exécution de code arbitraire sur le serveur, c'est la compromission totale du système : échec direct (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "systemCompromise < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "SQL paramétré, filtres NoSQL typés et exécution sans shell : code et donnée sont séparés partout, aucune injection ne passe.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Une injection de commande a permis d'exécuter du code arbitraire sans réaction : le serveur est aux mains de l'attaquant.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}

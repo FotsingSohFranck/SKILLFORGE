@@ -1,0 +1,165 @@
+{
+  "scenarioKey": "api-security-cia-basics",
+  "nodeSlug": "security-basics",
+  "title": "Penser en attaquant avant de livrer",
+  "objective": "Protéger la confidentialité, l'intégrité et la disponibilité d'un service nouvellement exposé en raisonnant comme un attaquant, sans se réfugier derrière une seule couche de défense.",
+  "briefing": "Tu rejoins l'équipe plateforme la veille d'une mise en production. Un petit service interne va être exposé sur Internet pour la première fois. Personne n'a encore regardé la sécurité avec les yeux d'un attaquant. Ton rôle : identifier ce qu'on protège, contre qui, et poser des défenses en profondeur avant l'ouverture des vannes.",
+  "competencies": ["cia-triad", "attacker-mindset", "defense-in-depth"],
+  "competencyWeights": { "cia-triad": 35, "attacker-mindset": 35, "defense-in-depth": 30 },
+  "passThreshold": 80,
+  "renforceThreshold": 55,
+  "initialNodeId": "classify-assets",
+  "mode": "FORMATIF",
+  "criticalConditions": [
+    {
+      "id": "unprotected-leak",
+      "description": "Des données sensibles ont été exposées sans aucun contrôle : la confidentialité est rompue dès l'ouverture du service.",
+      "whenState": "dataExposure < 0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "classify-assets",
+      "title": "Décider ce qu'on protège en priorité",
+      "context": "Le service manipule des profils clients, des jetons de session et des journaux techniques. On te demande où concentrer l'effort de sécurité le premier jour.",
+      "event": "Comment hiérarchiser ce qu'il faut protéger ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["cia-triad", "attacker-mindset"],
+      "choices": [
+        {
+          "id": "classify-by-impact",
+          "label": "Classer les données par sensibilité et par impact en cas de fuite, d'altération ou d'indisponibilité, puis protéger d'abord les profils et les jetons",
+          "competencyScores": { "cia-triad": 35, "attacker-mindset": 30 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "Appliquer la triade confidentialité/intégrité/disponibilité à chaque actif oriente l'effort là où l'impact est réel. Un attaquant vise les jetons et les profils en premier."
+        },
+        {
+          "id": "protect-everything-equally",
+          "label": "Mettre le même niveau de protection partout, y compris sur les journaux techniques publics",
+          "competencyScores": { "cia-triad": 15, "attacker-mindset": 8 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Diluer l'effort uniformément gaspille le temps sur des actifs sans valeur et laisse les actifs critiques sous-protégés faute de priorisation."
+        },
+        {
+          "id": "ship-first-secure-later",
+          "label": "Livrer d'abord, on regardera la sécurité après les premiers retours utilisateurs",
+          "competencyScores": { "cia-triad": 0, "attacker-mindset": 0 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Exposer un service sans aucune analyse, c'est offrir la surface à l'attaquant avant de l'avoir cartographiée. C'est exactement ce qu'on veut éviter."
+        }
+      ],
+      "transitions": [
+        { "whenState": "default", "nextNodeId": "layer-defenses" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "layer-defenses",
+      "title": "Poser les défenses",
+      "context": "L'authentification sera gérée par la passerelle. On te demande comment protéger le service derrière elle.",
+      "event": "Quelle posture de défense adopter ?",
+      "interactionType": "SINGLE_CHOICE",
+      "competencies": ["defense-in-depth", "attacker-mindset"],
+      "choices": [
+        {
+          "id": "defense-in-depth",
+          "label": "Superposer des contrôles indépendants : la passerelle authentifie, mais le service revérifie les droits, valide ses entrées et chiffre au repos",
+          "competencyScores": { "defense-in-depth": 30, "attacker-mindset": 30 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 2 }
+          ],
+          "rationale": "Aucune couche n'est supposée parfaite. Si la passerelle est contournée, le service tient toujours : c'est la défense en profondeur."
+        },
+        {
+          "id": "trust-the-gateway",
+          "label": "Faire confiance à la passerelle : si la requête arrive, c'est qu'elle est légitime",
+          "competencyScores": { "defense-in-depth": 10, "attacker-mindset": 6 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Un unique point de contrôle devient un point unique de défaillance. Un SSRF ou un accès interne contourne la passerelle et atteint un service sans défense."
+        },
+        {
+          "id": "disable-internal-checks",
+          "label": "Retirer les contrôles internes pour gagner en performance, la passerelle suffit",
+          "competencyScores": { "defense-in-depth": 0, "attacker-mindset": 0 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+          ],
+          "rationale": "Supprimer les contrôles rend la moindre erreur de la passerelle catastrophique : plus rien ne protège les données en aval."
+        }
+      ],
+      "transitions": [
+        { "whenState": "exposureRisk >= 3", "nextNodeId": "leak-incident" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "leak-incident",
+      "title": "Incident : un endpoint renvoie trop",
+      "context": "Juste après l'ouverture, un endpoint de profil renvoie aussi les jetons de session et des champs internes non filtrés. Des données sensibles circulent.",
+      "event": "Comment réagir pour contenir la fuite ?",
+      "interactionType": "DIAGNOSIS",
+      "competencies": ["cia-triad", "defense-in-depth"],
+      "choices": [
+        {
+          "id": "filter-and-audit",
+          "label": "Restreindre la réponse aux champs strictement nécessaires, révoquer les jetons exposés et auditer les accès déjà servis",
+          "competencyScores": { "cia-triad": 30, "defense-in-depth": 25 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+          ],
+          "rationale": "On coupe la fuite à la source, on invalide ce qui a pu être volé et on mesure l'exposition réelle : la confidentialité est restaurée proprement."
+        },
+        {
+          "id": "patch-ui-only",
+          "label": "Masquer les champs sensibles côté interface, l'API continue de les renvoyer",
+          "competencyScores": { "cia-triad": 8, "defense-in-depth": 5 },
+          "effects": [
+            { "variable": "exposureRisk", "op": "INCREASE", "value": 1 }
+          ],
+          "rationale": "Masquer dans l'UI ne change rien : l'API expose toujours les données, lisibles par quiconque appelle directement l'endpoint."
+        },
+        {
+          "id": "ignore-leak",
+          "label": "Laisser courir : peu d'utilisateurs sont connectés à cette heure",
+          "competencyScores": { "cia-triad": 0, "defense-in-depth": 0 },
+          "effects": [
+            { "variable": "dataExposure", "op": "DECREASE", "value": 1 }
+          ],
+          "rationale": "Laisser fuiter des jetons et des champs internes, c'est une atteinte directe et non traitée à la confidentialité (éliminatoire)."
+        }
+      ],
+      "transitions": [
+        { "whenState": "dataExposure < 0", "nextNodeId": "mission-failed" },
+        { "whenState": "default", "nextNodeId": "mission-success" }
+      ],
+      "terminal": false
+    },
+    {
+      "id": "mission-success",
+      "title": "Mission réussie",
+      "context": "Le service est exposé avec des actifs correctement hiérarchisés, des défenses superposées et une réponse filtrée : confidentialité, intégrité et disponibilité sont tenues.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    },
+    {
+      "id": "mission-failed",
+      "title": "Mission compromise",
+      "context": "Des données sensibles ont fuité sans contrôle ni réaction : la confiance dans le service est rompue dès le premier jour.",
+      "competencies": [],
+      "choices": [],
+      "transitions": [],
+      "terminal": true
+    }
+  ]
+}
