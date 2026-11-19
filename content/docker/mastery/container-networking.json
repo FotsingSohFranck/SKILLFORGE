@@ -1,0 +1,3178 @@
+{
+  "ref": "mastery-container-networking",
+  "node": "container-networking",
+  "title": "Épreuve de maîtrise — Réseau des conteneurs",
+  "objective": "Démontrer la maîtrise du réseau des conteneurs Docker : drivers et network namespaces, résolution DNS par nom, publication et segmentation des ports, et fonctionnement bas niveau (bridge, iptables NAT, piège UFW).",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    {
+      "key": "reseaux-et-drivers",
+      "label": "Réseaux Docker & drivers",
+      "weight": 25
+    },
+    {
+      "key": "dns-et-resolution",
+      "label": "DNS interne & résolution par nom",
+      "weight": 25
+    },
+    {
+      "key": "ports-isolation-segmentation",
+      "label": "Ports, isolation & segmentation",
+      "weight": 25
+    },
+    {
+      "key": "sous-le-capot-ufw",
+      "label": "Sous le capot & piège UFW",
+      "weight": 25
+    }
+  ],
+  "questions": [
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 1,
+      "subtheme": "Network namespace",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un network namespace Linux fournit à chaque conteneur ?",
+      "justification": "Le network namespace est une cloison qui donne au conteneur sa propre pile réseau isolée : ses interfaces, son adresse IP et ses ports. Les autres réponses décrivent du stockage, le noyau ou un équipement matériel, qui ne sont pas l'objet d'un network namespace.",
+      "remediation": "Retiens : network namespace = pile réseau privée et isolée (interfaces, IP, ports) par conteneur.",
+      "options": [
+        {
+          "label": "Sa propre pile réseau isolée (interfaces, adresse IP, ports)",
+          "correct": true
+        },
+        {
+          "label": "Un dossier partagé avec l'hôte",
+          "correct": false
+        },
+        {
+          "label": "Une copie complète du noyau Linux",
+          "correct": false
+        },
+        {
+          "label": "Une carte réseau physique dédiée",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 1,
+      "subtheme": "Driver par défaut",
+      "type": "MCQ",
+      "prompt": "Sur une seule machine, quel driver réseau Docker utilise-t-il par défaut ?",
+      "justification": "Par défaut, Docker relie les conteneurs à un réseau de type bridge, un pont virtuel posé sur l'hôte. host, overlay et macvlan existent mais ne sont pas le défaut : host partage la pile de l'hôte, overlay s'étend sur plusieurs machines, macvlan donne une IP sur le réseau physique.",
+      "remediation": "Retiens : bridge = driver par défaut, adapté au travail sur une seule machine.",
+      "options": [
+        {
+          "label": "host",
+          "correct": false
+        },
+        {
+          "label": "bridge",
+          "correct": true
+        },
+        {
+          "label": "overlay",
+          "correct": false
+        },
+        {
+          "label": "macvlan",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 1,
+      "subtheme": "Pile réseau",
+      "type": "MCQ",
+      "prompt": "Que regroupe la « pile réseau » d'un conteneur ?",
+      "justification": "La pile réseau est l'ensemble du matériel réseau virtuel : interfaces, adresse IP et ports. Le disque, les variables d'environnement et les processus relèvent d'autres aspects de l'isolation (stockage, environnement, PID namespace), pas de la pile réseau.",
+      "remediation": "Retiens : pile réseau = interfaces + adresse IP + ports du conteneur.",
+      "options": [
+        {
+          "label": "Uniquement son disque et ses fichiers",
+          "correct": false
+        },
+        {
+          "label": "Ses variables d'environnement",
+          "correct": false
+        },
+        {
+          "label": "Ses interfaces, son adresse IP et ses ports",
+          "correct": true
+        },
+        {
+          "label": "Ses processus en cours d'exécution",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 1,
+      "subtheme": "Driver none",
+      "type": "MCQ",
+      "prompt": "Que fournit le driver réseau `none` à un conteneur ?",
+      "justification": "Le driver none ne donne aucun réseau au conteneur : isolation totale, utile pour un traitement purement local. Les autres réponses décrivent host (partage de l'hôte), bridge (réseau privé) ou macvlan (IP sur le réseau physique).",
+      "remediation": "Retiens : none = aucun réseau, isolation réseau totale.",
+      "options": [
+        {
+          "label": "Le partage direct de la pile réseau de l'hôte",
+          "correct": false
+        },
+        {
+          "label": "Un réseau bridge privé standard",
+          "correct": false
+        },
+        {
+          "label": "Une adresse IP sur le réseau physique",
+          "correct": false
+        },
+        {
+          "label": "Aucun réseau du tout, isolation totale",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 1,
+      "subtheme": "Communication bridge",
+      "type": "MCQ",
+      "prompt": "Deux conteneurs `api` et `db` placés sur le même réseau bridge peuvent-ils communiquer ?",
+      "justification": "Sur un même bridge, les conteneurs sont branchés au même pont virtuel et peuvent donc se parler directement. Ils n'ont pas besoin de passer par Internet ni du driver host ; un conteneur sur un autre réseau, lui, serait isolé.",
+      "remediation": "Retiens : même réseau bridge = communication directe possible entre conteneurs.",
+      "options": [
+        {
+          "label": "Oui, ils communiquent directement via le pont",
+          "correct": true
+        },
+        {
+          "label": "Non, deux conteneurs ne se parlent jamais",
+          "correct": false
+        },
+        {
+          "label": "Seulement en passant par Internet",
+          "correct": false
+        },
+        {
+          "label": "Uniquement avec le driver host",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 1,
+      "subtheme": "Driver host",
+      "type": "MCQ",
+      "prompt": "Quel driver fait partager directement la pile réseau de l'hôte au conteneur ?",
+      "justification": "Avec le driver host, le conteneur partage la pile réseau de l'hôte sans cloison : pas d'isolation ni de traduction de ports, mais des performances maximales. bridge isole via un pont, none retire tout réseau, overlay s'étend sur plusieurs hôtes.",
+      "remediation": "Retiens : host = pas de cloison, le conteneur utilise directement le réseau de l'hôte.",
+      "options": [
+        {
+          "label": "bridge",
+          "correct": false
+        },
+        {
+          "label": "host",
+          "correct": true
+        },
+        {
+          "label": "none",
+          "correct": false
+        },
+        {
+          "label": "overlay",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 1,
+      "subtheme": "Isolation par namespace",
+      "type": "TRUE_FALSE",
+      "prompt": "Par défaut, un conteneur reçoit sa propre pile réseau isolée grâce à un network namespace.",
+      "justification": "Vrai : le network namespace est le mécanisme Linux qui donne à chaque conteneur sa cloison et sa pile réseau propre (interfaces, IP, ports).",
+      "remediation": "Retiens : isolation réseau par défaut = network namespace dédié.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 1,
+      "subtheme": "Host et isolation",
+      "type": "TRUE_FALSE",
+      "prompt": "Le driver `host` fournit une forte isolation réseau entre le conteneur et l'hôte.",
+      "justification": "Faux : avec host, le conteneur partage directement la pile réseau de l'hôte, il n'y a donc aucune cloison ni isolation réseau. L'intérêt de host est la performance, pas l'isolation.",
+      "remediation": "Retiens : host = aucune isolation réseau ; pour isoler, utilise bridge ou none.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 1,
+      "subtheme": "Composants pile réseau",
+      "type": "MULTI",
+      "prompt": "Quels éléments composent la pile réseau d'un conteneur ? (plusieurs réponses)",
+      "justification": "La pile réseau regroupe les interfaces virtuelles, l'adresse IP et les ports. Le planificateur CPU et les variables d'environnement ne font pas partie de la pile réseau.",
+      "remediation": "Retiens : pile réseau = interfaces + IP + ports.",
+      "options": [
+        {
+          "label": "Les interfaces réseau virtuelles",
+          "correct": true
+        },
+        {
+          "label": "L'adresse IP",
+          "correct": true
+        },
+        {
+          "label": "Les ports",
+          "correct": true
+        },
+        {
+          "label": "Le planificateur CPU",
+          "correct": false
+        },
+        {
+          "label": "Les variables d'environnement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 1,
+      "subtheme": "Liste des drivers",
+      "type": "MULTI",
+      "prompt": "Lesquels sont de vrais drivers réseau Docker ? (plusieurs réponses)",
+      "justification": "bridge, host et none sont des drivers réseau Docker réels. « tunnel » et « proxy » ne sont pas des drivers réseau Docker.",
+      "remediation": "Retiens : drivers principaux = bridge, host, none, overlay, macvlan.",
+      "options": [
+        {
+          "label": "bridge",
+          "correct": true
+        },
+        {
+          "label": "host",
+          "correct": true
+        },
+        {
+          "label": "none",
+          "correct": true
+        },
+        {
+          "label": "tunnel",
+          "correct": false
+        },
+        {
+          "label": "proxy",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 2,
+      "subtheme": "Choix overlay",
+      "type": "MCQ",
+      "prompt": "Dans quel cas choisit-on le driver `overlay` ?",
+      "justification": "overlay sert quand des conteneurs tournent sur plusieurs machines (Swarm ou Kubernetes) et doivent communiquer comme s'ils étaient côte à côte. Sur une seule machine bridge suffit ; overlay n'est pas un choix d'isolation totale ni de performance pure.",
+      "remediation": "Retiens : overlay = communication entre conteneurs répartis sur plusieurs hôtes.",
+      "options": [
+        {
+          "label": "Quand tous les conteneurs sont sur une seule machine",
+          "correct": false
+        },
+        {
+          "label": "Quand on veut une isolation réseau totale",
+          "correct": false
+        },
+        {
+          "label": "Quand des conteneurs répartis sur plusieurs machines doivent communiquer",
+          "correct": true
+        },
+        {
+          "label": "Quand on cherche la performance maximale sur un hôte",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 2,
+      "subtheme": "macvlan",
+      "type": "MCQ",
+      "prompt": "Que donne le driver `macvlan` à un conteneur ?",
+      "justification": "macvlan attribue au conteneur sa propre adresse MAC et une IP sur le réseau physique, comme une vraie machine branchée au réseau. Il ne retire pas le réseau (none), ne partage pas l'hôte (host) et ne se limite pas à un pont interne (bridge).",
+      "remediation": "Retiens : macvlan = MAC propre + IP sur le réseau physique, le conteneur paraît être une machine à part entière.",
+      "options": [
+        {
+          "label": "Aucun réseau du tout",
+          "correct": false
+        },
+        {
+          "label": "Le partage de la pile réseau de l'hôte",
+          "correct": false
+        },
+        {
+          "label": "Un simple pont interne sans IP",
+          "correct": false
+        },
+        {
+          "label": "Sa propre adresse MAC et une IP sur le réseau physique",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 2,
+      "subtheme": "Critères de choix",
+      "type": "MCQ",
+      "prompt": "Sur quels trois critères choisit-on un driver réseau ?",
+      "justification": "On choisit selon le besoin d'isolation, de performance et de portée (une seule machine ou plusieurs). La couleur, la taille de l'image ou le langage de l'application n'entrent pas en jeu.",
+      "remediation": "Retiens : choisir un driver = arbitrer isolation, performance et portée.",
+      "options": [
+        {
+          "label": "Isolation, performance et portée",
+          "correct": true
+        },
+        {
+          "label": "Couleur, taille et nom du réseau",
+          "correct": false
+        },
+        {
+          "label": "Taille de l'image et langage de l'application",
+          "correct": false
+        },
+        {
+          "label": "Nombre de variables d'environnement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 2,
+      "subtheme": "Performance host",
+      "type": "MCQ",
+      "prompt": "Pourquoi le driver `host` offre-t-il des performances réseau maximales ?",
+      "justification": "host supprime la cloison réseau et la traduction de ports : le trafic n'est ni isolé ni réécrit, d'où la performance. Ce n'est pas lié à une compression, à un cache ni à un chiffrement matériel.",
+      "remediation": "Retiens : host = pas de cloison ni de NAT, donc moins d'overhead réseau.",
+      "options": [
+        {
+          "label": "Il compresse automatiquement le trafic",
+          "correct": false
+        },
+        {
+          "label": "Il n'y a ni cloison réseau ni traduction de ports",
+          "correct": true
+        },
+        {
+          "label": "Il met le trafic en cache",
+          "correct": false
+        },
+        {
+          "label": "Il utilise un chiffrement matériel accéléré",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 2,
+      "subtheme": "Bridge personnalisé",
+      "type": "MCQ",
+      "prompt": "Quel avantage un réseau bridge personnalisé a-t-il sur le bridge par défaut (non nommé) ?",
+      "justification": "Sur un bridge personnalisé, la résolution DNS par nom de conteneur est activée ; elle ne l'est pas sur le bridge par défaut. Un bridge personnalisé n'augmente pas la bande passante, ne chiffre pas et ne donne pas d'IP publique.",
+      "remediation": "Retiens : bridge personnalisé = DNS par nom activé (contrairement au bridge par défaut).",
+      "options": [
+        {
+          "label": "Il double la bande passante",
+          "correct": false
+        },
+        {
+          "label": "Il chiffre automatiquement le trafic",
+          "correct": false
+        },
+        {
+          "label": "La résolution DNS par nom de conteneur est activée",
+          "correct": true
+        },
+        {
+          "label": "Il attribue une IP publique à chaque conteneur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 2,
+      "subtheme": "Inspecter un réseau",
+      "type": "MCQ",
+      "prompt": "Quelle commande montre les conteneurs connectés à un réseau et leurs IP ?",
+      "justification": "docker network inspect <reseau> affiche les conteneurs connectés et leurs adresses. docker ps liste les conteneurs sans détail réseau, docker network ls liste seulement les réseaux, et `docker inspect network` n'est pas la bonne syntaxe.",
+      "remediation": "Retiens : docker network inspect = détail d'un réseau (membres, IP, options).",
+      "options": [
+        {
+          "label": "docker ps",
+          "correct": false
+        },
+        {
+          "label": "docker network ls",
+          "correct": false
+        },
+        {
+          "label": "docker inspect network",
+          "correct": false
+        },
+        {
+          "label": "docker network inspect <reseau>",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 2,
+      "subtheme": "macvlan IP physique",
+      "type": "TRUE_FALSE",
+      "prompt": "Le driver `macvlan` attribue au conteneur une IP sur le réseau physique, comme une vraie machine.",
+      "justification": "Vrai : macvlan donne au conteneur sa propre MAC et une IP sur le réseau physique, le faisant apparaître comme une machine distincte du réseau de l'entreprise.",
+      "remediation": "Retiens : macvlan = le conteneur devient une machine visible sur le LAN physique.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 2,
+      "subtheme": "overlay sur un seul hôte",
+      "type": "TRUE_FALSE",
+      "prompt": "Le driver `overlay` sert quand tous les conteneurs tournent sur une seule et même machine.",
+      "justification": "Faux : overlay sert précisément quand les conteneurs sont répartis sur plusieurs machines. Sur un seul hôte, le driver bridge suffit largement.",
+      "remediation": "Retiens : un seul hôte → bridge ; plusieurs hôtes → overlay.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 2,
+      "subtheme": "Propriétés de host",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le driver `host` sont vraies ? (plusieurs réponses)",
+      "justification": "host n'offre pas d'isolation réseau, ne fait pas de traduction de ports et procure des performances maximales. En revanche il ne donne pas à chaque conteneur une IP privée distincte (c'est le cas de bridge) et ne fournit pas de DNS par nom dédié.",
+      "remediation": "Retiens : host = pas d'isolation, pas de NAT, perf maximale.",
+      "options": [
+        {
+          "label": "Il n'y a pas d'isolation réseau",
+          "correct": true
+        },
+        {
+          "label": "Il n'y a pas de traduction de ports",
+          "correct": true
+        },
+        {
+          "label": "Les performances réseau sont maximales",
+          "correct": true
+        },
+        {
+          "label": "Chaque conteneur reçoit une IP privée distincte",
+          "correct": false
+        },
+        {
+          "label": "Il fournit un DNS par nom dédié",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 2,
+      "subtheme": "Bridge par défaut",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le réseau bridge par défaut (non nommé) sont vraies ? (plusieurs réponses)",
+      "justification": "Le bridge par défaut n'active pas le DNS par nom, mais les conteneurs y reçoivent une IP privée et c'est bien le driver par défaut. Il n'étend pas le réseau sur plusieurs hôtes (c'est overlay) et ne donne pas de MAC sur le réseau physique (c'est macvlan).",
+      "remediation": "Retiens : bridge par défaut = IP privée + driver par défaut, mais SANS DNS par nom.",
+      "options": [
+        {
+          "label": "Il n'active pas la résolution DNS par nom",
+          "correct": true
+        },
+        {
+          "label": "Les conteneurs y reçoivent une IP privée",
+          "correct": true
+        },
+        {
+          "label": "C'est le driver utilisé par défaut",
+          "correct": true
+        },
+        {
+          "label": "Il étend le réseau sur plusieurs hôtes",
+          "correct": false
+        },
+        {
+          "label": "Il donne une MAC sur le réseau physique",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 3,
+      "subtheme": "Encapsulation overlay",
+      "type": "MCQ",
+      "prompt": "Quelle technique un réseau `overlay` utilise-t-il le plus souvent pour faire voyager les paquets d'un hôte à l'autre ?",
+      "justification": "L'overlay encapsule les paquets d'un conteneur dans d'autres paquets, et la technique la plus courante est VXLAN. NAT, PPP et IPsec seul ne sont pas le mécanisme d'encapsulation standard des réseaux overlay Docker.",
+      "remediation": "Retiens : overlay = encapsulation, typiquement via VXLAN.",
+      "options": [
+        {
+          "label": "VXLAN",
+          "correct": true
+        },
+        {
+          "label": "NAT",
+          "correct": false
+        },
+        {
+          "label": "PPP",
+          "correct": false
+        },
+        {
+          "label": "IPsec uniquement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 3,
+      "subtheme": "IP de Pod Kubernetes",
+      "type": "MCQ",
+      "prompt": "Dans Kubernetes, que reçoit chaque Pod ?",
+      "justification": "Chaque Pod reçoit une IP routable, gérée par un plugin CNI (Calico, Cilium...). Il ne partage pas simplement l'IP du nœud et n'est pas privé de réseau ; une MAC physique propre n'est pas la règle (c'est le modèle macvlan).",
+      "remediation": "Retiens : un Pod = une IP routable fournie par le plugin CNI.",
+      "options": [
+        {
+          "label": "L'IP partagée du nœud hôte",
+          "correct": false
+        },
+        {
+          "label": "Une IP routable gérée par un plugin CNI",
+          "correct": true
+        },
+        {
+          "label": "Aucune adresse IP",
+          "correct": false
+        },
+        {
+          "label": "Une adresse MAC physique dédiée obligatoire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 3,
+      "subtheme": "Rôle du CNI",
+      "type": "MCQ",
+      "prompt": "À quoi sert un plugin CNI comme Calico ou Cilium ?",
+      "justification": "Le CNI (Container Network Interface) est l'interface standard qui branche le réseau des conteneurs/Pods. Il ne construit pas les images, ne stocke pas les volumes et ne gère pas l'authentification.",
+      "remediation": "Retiens : CNI = branchement standard du réseau des conteneurs (interface commune).",
+      "options": [
+        {
+          "label": "Construire les images de conteneurs",
+          "correct": false
+        },
+        {
+          "label": "Gérer le stockage persistant des volumes",
+          "correct": false
+        },
+        {
+          "label": "Brancher le réseau des conteneurs via une interface standard",
+          "correct": true
+        },
+        {
+          "label": "Authentifier les utilisateurs du cluster",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 3,
+      "subtheme": "macvlan et hôte",
+      "type": "MCQ",
+      "prompt": "Quelle particularité du driver `macvlan` surprend souvent ?",
+      "justification": "Par défaut, un hôte et son conteneur en macvlan ne peuvent pas communiquer directement entre eux, car le trafic sort sur le réseau physique. Ce n'est pas qu'il chiffre tout, ni qu'il désactive le DNS Internet, ni qu'il double les ports.",
+      "remediation": "Retiens : macvlan = l'hôte et son propre conteneur ne se joignent pas directement par défaut.",
+      "options": [
+        {
+          "label": "Il chiffre automatiquement tout le trafic",
+          "correct": false
+        },
+        {
+          "label": "Il désactive l'accès au DNS Internet",
+          "correct": false
+        },
+        {
+          "label": "Il double tous les ports exposés",
+          "correct": false
+        },
+        {
+          "label": "Par défaut, l'hôte et son conteneur macvlan ne se joignent pas directement",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 3,
+      "subtheme": "NetworkPolicies",
+      "type": "MCQ",
+      "prompt": "À quoi servent les NetworkPolicies dans Kubernetes ?",
+      "justification": "Les NetworkPolicies sont des règles qui autorisent ou bloquent le trafic entre Pods, pour segmenter finement. Elles ne construisent pas d'images, n'allouent pas le CPU et ne gèrent pas le stockage.",
+      "remediation": "Retiens : NetworkPolicy = règle d'autorisation/blocage du trafic entre Pods (segmentation fine).",
+      "options": [
+        {
+          "label": "Autoriser ou bloquer le trafic entre Pods",
+          "correct": true
+        },
+        {
+          "label": "Construire et pousser des images",
+          "correct": false
+        },
+        {
+          "label": "Allouer le CPU aux Pods",
+          "correct": false
+        },
+        {
+          "label": "Provisionner le stockage persistant",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 3,
+      "subtheme": "Principe à toutes échelles",
+      "type": "MCQ",
+      "prompt": "Quel principe réseau reste identique du local (Docker) au cluster (Kubernetes) ?",
+      "justification": "Partout : connectivité par nom, isolation par réseau, exposition explicite ; seule l'échelle change. Ce n'est pas « tout exposer par défaut », ni « coder les IP en dur », ni « supprimer l'isolation ».",
+      "remediation": "Retiens : même grammaire partout — nom, réseau, exposition explicite.",
+      "options": [
+        {
+          "label": "Tout exposer par défaut",
+          "correct": false
+        },
+        {
+          "label": "Connectivité par nom, isolation par réseau, exposition explicite",
+          "correct": true
+        },
+        {
+          "label": "Coder les adresses IP en dur",
+          "correct": false
+        },
+        {
+          "label": "Supprimer toute isolation au profit de la performance",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 3,
+      "subtheme": "VXLAN encapsulation",
+      "type": "TRUE_FALSE",
+      "prompt": "VXLAN encapsule les paquets d'un conteneur dans d'autres paquets pour traverser le réseau physique entre hôtes.",
+      "justification": "Vrai : VXLAN emballe (encapsule) les paquets à l'émission et les déballe à l'arrivée, donnant au conteneur l'illusion que ses voisins sont sur le même réseau local.",
+      "remediation": "Retiens : VXLAN = encapsulation des paquets pour relier des hôtes distants.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 3,
+      "subtheme": "IP de Pod",
+      "type": "TRUE_FALSE",
+      "prompt": "Dans Kubernetes, un Pod n'a jamais sa propre IP et utilise toujours celle du nœud.",
+      "justification": "Faux : chaque Pod reçoit sa propre IP routable, gérée par le plugin CNI. C'est un principe de base du modèle réseau Kubernetes.",
+      "remediation": "Retiens : chaque Pod a sa propre IP routable (via le CNI).",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 3,
+      "subtheme": "Propriétés overlay",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le réseau `overlay` sont vraies ? (plusieurs réponses)",
+      "justification": "overlay encapsule les paquets, utilise souvent VXLAN et s'étend sur plusieurs hôtes. Il ne se limite pas à un seul hôte et ne supprime pas le besoin d'isolation.",
+      "remediation": "Retiens : overlay = multi-hôtes + encapsulation (VXLAN).",
+      "options": [
+        {
+          "label": "Il encapsule les paquets des conteneurs",
+          "correct": true
+        },
+        {
+          "label": "Il utilise souvent VXLAN",
+          "correct": true
+        },
+        {
+          "label": "Il s'étend sur plusieurs hôtes",
+          "correct": true
+        },
+        {
+          "label": "Il ne fonctionne que sur un seul hôte",
+          "correct": false
+        },
+        {
+          "label": "Il supprime tout besoin d'isolation",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseaux-et-drivers",
+      "difficulty": 3,
+      "subtheme": "Réseau Kubernetes",
+      "type": "MULTI",
+      "prompt": "Quels éléments font partie du modèle réseau Kubernetes ? (plusieurs réponses)",
+      "justification": "Le modèle K8s repose sur un Pod doté d'une IP routable, un plugin CNI (Calico/Cilium) et des NetworkPolicies pour segmenter. docker0 et UFW ne sont pas des composants du modèle réseau Kubernetes.",
+      "remediation": "Retiens : K8s réseau = IP de Pod + CNI + NetworkPolicies.",
+      "options": [
+        {
+          "label": "Un Pod doté d'une IP routable",
+          "correct": true
+        },
+        {
+          "label": "Un plugin CNI (Calico, Cilium)",
+          "correct": true
+        },
+        {
+          "label": "Des NetworkPolicies pour segmenter",
+          "correct": true
+        },
+        {
+          "label": "Le pont docker0 obligatoire",
+          "correct": false
+        },
+        {
+          "label": "UFW comme pare-feu requis",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 1,
+      "subtheme": "Rôle du DNS",
+      "type": "MCQ",
+      "prompt": "Que fait un service DNS de manière générale ?",
+      "justification": "Le DNS est l'annuaire qui traduit un nom lisible en adresse IP (par exemple google.com vers une IP). Il ne chiffre pas le trafic, n'attribue pas les ports et ne construit pas d'images.",
+      "remediation": "Retiens : DNS = traduction nom lisible → adresse IP.",
+      "options": [
+        {
+          "label": "Il chiffre le trafic réseau",
+          "correct": false
+        },
+        {
+          "label": "Il attribue les numéros de ports",
+          "correct": false
+        },
+        {
+          "label": "Il traduit un nom lisible en adresse IP",
+          "correct": true
+        },
+        {
+          "label": "Il construit les images de conteneurs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 1,
+      "subtheme": "Joindre la base",
+      "type": "MCQ",
+      "prompt": "Dans un stack Compose, comment l'API joint-elle la base de données ?",
+      "justification": "L'API joint la base par le nom de service `db`, que Docker résout vers l'IP courante du conteneur. On n'utilise pas une IP en dur, ni localhost (chaque conteneur a sa propre pile), ni l'adresse MAC.",
+      "remediation": "Retiens : dans Compose, on joint par le nom de service, pas par IP.",
+      "options": [
+        {
+          "label": "Par l'adresse IP du conteneur, codée en dur",
+          "correct": false
+        },
+        {
+          "label": "Par localhost",
+          "correct": false
+        },
+        {
+          "label": "Par l'adresse MAC du conteneur",
+          "correct": false
+        },
+        {
+          "label": "Par le nom de service `db`",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 1,
+      "subtheme": "IP dynamique",
+      "type": "MCQ",
+      "prompt": "Pourquoi évite-t-on de coder en dur l'adresse IP d'un conteneur ?",
+      "justification": "L'IP d'un conteneur est attribuée dynamiquement et change à chaque recréation (un redémarrage peut lui en donner une autre). Elle n'est ni secrète, ni trop longue à écrire, ni interdite par Docker : le vrai problème est son instabilité.",
+      "remediation": "Retiens : IP de conteneur = dynamique et instable → ne jamais la coder en dur.",
+      "options": [
+        {
+          "label": "Elle est attribuée dynamiquement et change à chaque recréation",
+          "correct": true
+        },
+        {
+          "label": "Elle est confidentielle et interdite d'affichage",
+          "correct": false
+        },
+        {
+          "label": "Elle est trop longue à saisir",
+          "correct": false
+        },
+        {
+          "label": "Docker interdit d'utiliser une IP",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 1,
+      "subtheme": "Stabilité du nom",
+      "type": "MCQ",
+      "prompt": "Comparé à l'IP, le nom d'un service Docker est...",
+      "justification": "Le nom de service reste stable même quand l'IP change à la recréation : c'est pour cela qu'on l'utilise. Il n'est pas plus instable, ni réservé à l'administrateur, ni limité au réseau host.",
+      "remediation": "Retiens : le nom est stable, l'IP change — on s'appuie sur le nom.",
+      "options": [
+        {
+          "label": "Plus instable que l'IP",
+          "correct": false
+        },
+        {
+          "label": "Stable, contrairement à l'IP qui change",
+          "correct": true
+        },
+        {
+          "label": "Réservé à l'administrateur",
+          "correct": false
+        },
+        {
+          "label": "Utilisable seulement avec le driver host",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 1,
+      "subtheme": "Analogie DNS",
+      "type": "MCQ",
+      "prompt": "Quelle analogie illustre le mieux le DNS interne de Docker ?",
+      "justification": "Enregistrer un contact « Maman » plutôt que d'apprendre son numéro par cœur : si le numéro change, on continue d'appeler « Maman ». Le nom `db` joue ce rôle. Les autres analogies (clé, cadenas, photocopie) ne rendent pas l'idée de nom stable → adresse variable.",
+      "remediation": "Retiens : DNS = carnet de contacts (nom stable → numéro/IP du moment).",
+      "options": [
+        {
+          "label": "Une clé qui ouvre une seule serrure",
+          "correct": false
+        },
+        {
+          "label": "Un cadenas qui bloque l'accès",
+          "correct": false
+        },
+        {
+          "label": "Un contact « Maman » enregistré : le nom reste même si le numéro change",
+          "correct": true
+        },
+        {
+          "label": "Une photocopie d'un document",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 1,
+      "subtheme": "Atteindre par nom",
+      "type": "MCQ",
+      "prompt": "Sur un réseau Docker personnalisé, par quoi les conteneurs s'atteignent-ils ?",
+      "justification": "Sur un réseau personnalisé, les conteneurs s'atteignent par leur nom de service ou de conteneur, jamais par une IP codée en dur. Ni le numéro de port seul, ni l'adresse MAC, ni le PID ne servent à les joindre.",
+      "remediation": "Retiens : réseau personnalisé = on joint par nom de service/conteneur.",
+      "options": [
+        {
+          "label": "Par leur adresse MAC",
+          "correct": false
+        },
+        {
+          "label": "Par leur numéro de PID",
+          "correct": false
+        },
+        {
+          "label": "Par leur numéro de port uniquement",
+          "correct": false
+        },
+        {
+          "label": "Par leur nom de service ou de conteneur",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 1,
+      "subtheme": "DNS = nom vers IP",
+      "type": "TRUE_FALSE",
+      "prompt": "Le DNS traduit un nom lisible en adresse IP.",
+      "justification": "Vrai : c'est exactement le rôle du DNS, l'annuaire du réseau, et Docker fournit ce même service à l'intérieur de ses réseaux personnalisés.",
+      "remediation": "Retiens : DNS = nom → IP.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 1,
+      "subtheme": "IP en dur",
+      "type": "TRUE_FALSE",
+      "prompt": "On recommande de coder en dur l'adresse IP d'un conteneur dans la configuration.",
+      "justification": "Faux : l'IP d'un conteneur change à chaque recréation ; on utilise toujours le nom de service, stable, que Docker résout vers l'IP du moment.",
+      "remediation": "Retiens : jamais d'IP de conteneur en dur — toujours le nom.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 1,
+      "subtheme": "Résolution par nom",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur la résolution par nom sont vraies ? (plusieurs réponses)",
+      "justification": "Le nom est stable, l'IP change à la recréation, et Compose crée automatiquement un réseau personnalisé qui active ce DNS. En revanche la résolution par nom ne marche PAS sur le bridge par défaut et n'exige aucune IP publique.",
+      "remediation": "Retiens : nom stable + IP volatile + réseau personnalisé (fourni par Compose).",
+      "options": [
+        {
+          "label": "Le nom de service est stable",
+          "correct": true
+        },
+        {
+          "label": "L'IP change à chaque recréation",
+          "correct": true
+        },
+        {
+          "label": "Compose crée automatiquement un réseau personnalisé",
+          "correct": true
+        },
+        {
+          "label": "Le DNS par nom marche sur le bridge par défaut",
+          "correct": false
+        },
+        {
+          "label": "Il faut une adresse IP publique",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 1,
+      "subtheme": "Avantages du nom",
+      "type": "MULTI",
+      "prompt": "Quels sont les avantages d'utiliser `db` plutôt qu'une IP ? (plusieurs réponses)",
+      "justification": "Utiliser le nom est robuste aux recréations, plus lisible et évite de connaître l'IP courante. Cela ne rend pas la connexion matériellement plus rapide et ne contourne aucun pare-feu.",
+      "remediation": "Retiens : le nom = robuste, lisible, indépendant de l'IP du moment.",
+      "options": [
+        {
+          "label": "C'est robuste face aux recréations du conteneur",
+          "correct": true
+        },
+        {
+          "label": "C'est plus lisible qu'une suite de chiffres",
+          "correct": true
+        },
+        {
+          "label": "On n'a pas besoin de connaître l'IP courante",
+          "correct": true
+        },
+        {
+          "label": "La connexion devient matériellement plus rapide",
+          "correct": false
+        },
+        {
+          "label": "Cela contourne le pare-feu",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 2,
+      "subtheme": "Bridge par défaut sans DNS",
+      "type": "MCQ",
+      "prompt": "La résolution DNS par nom fonctionne-t-elle sur le réseau bridge par défaut (non nommé) ?",
+      "justification": "Non : le DNS par nom ne fonctionne pas sur le bridge par défaut ; il faut un réseau personnalisé (que Compose crée automatiquement). Ce n'est pas lié à l'installation d'un paquet, ni réservé à overlay, ni toujours actif.",
+      "remediation": "Retiens : DNS par nom = réseau personnalisé requis, pas le bridge par défaut.",
+      "options": [
+        {
+          "label": "Non, il faut un réseau personnalisé",
+          "correct": true
+        },
+        {
+          "label": "Oui, toujours, quel que soit le réseau",
+          "correct": false
+        },
+        {
+          "label": "Oui, mais seulement avec overlay",
+          "correct": false
+        },
+        {
+          "label": "Oui, après avoir installé un paquet DNS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 2,
+      "subtheme": "Compose crée le réseau",
+      "type": "MCQ",
+      "prompt": "Qui crée automatiquement le réseau personnalisé d'un stack, activant le DNS par nom ?",
+      "justification": "Docker Compose crée automatiquement un réseau personnalisé pour le stack, ce qui active la résolution par nom entre services. Ce n'est pas fait par le noyau Linux seul, ni par UFW, ni par le registre d'images.",
+      "remediation": "Retiens : Compose provisionne le réseau personnalisé du stack automatiquement.",
+      "options": [
+        {
+          "label": "Le noyau Linux tout seul",
+          "correct": false
+        },
+        {
+          "label": "Docker Compose",
+          "correct": true
+        },
+        {
+          "label": "Le pare-feu UFW",
+          "correct": false
+        },
+        {
+          "label": "Le registre d'images",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 2,
+      "subtheme": "Signification de db",
+      "type": "MCQ",
+      "prompt": "Dans `DATABASE_URL=postgres://db:5432/app`, que représente `db` ?",
+      "justification": "`db` est le nom du service, que Docker résout vers l'IP courante du conteneur de base. Ce n'est pas un identifiant d'utilisateur, ni un nom de base figé en IP, ni un mot de passe.",
+      "remediation": "Retiens : dans une URL de connexion, le nom d'hôte = le nom du service Docker.",
+      "options": [
+        {
+          "label": "Le nom d'utilisateur de connexion",
+          "correct": false
+        },
+        {
+          "label": "Une adresse IP figée",
+          "correct": false
+        },
+        {
+          "label": "Le nom du service, résolu vers l'IP courante du conteneur",
+          "correct": true
+        },
+        {
+          "label": "Le mot de passe de la base",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 2,
+      "subtheme": "Recréation et nom",
+      "type": "MCQ",
+      "prompt": "Quand un conteneur est recréé, que se passe-t-il pour son adresse et son nom ?",
+      "justification": "Son IP peut changer, mais le nom reste utilisable : Docker le résout vers la nouvelle IP. Le nom ne disparaît pas, l'IP n'est pas garantie identique, et il n'est pas nécessaire de reconfigurer manuellement les clients.",
+      "remediation": "Retiens : après recréation, l'IP peut changer mais le nom reste valable.",
+      "options": [
+        {
+          "label": "L'IP reste toujours identique",
+          "correct": false
+        },
+        {
+          "label": "Le nom est perdu définitivement",
+          "correct": false
+        },
+        {
+          "label": "Il faut reconfigurer manuellement chaque client",
+          "correct": false
+        },
+        {
+          "label": "L'IP peut changer, le nom reste utilisable",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 2,
+      "subtheme": "Fiabilité Compose",
+      "type": "MCQ",
+      "prompt": "Pourquoi la résolution par nom rend-elle un stack Compose fiable ?",
+      "justification": "Parce qu'elle rend le stack indépendant des IP dynamiques : les services se retrouvent par nom quelles que soient les IP attribuées. Ce n'est pas lié à la vitesse du CPU, au chiffrement ou à la taille des images.",
+      "remediation": "Retiens : nom → indépendance vis-à-vis des IP volatiles = stack fiable.",
+      "options": [
+        {
+          "label": "Le stack devient indépendant des IP dynamiques",
+          "correct": true
+        },
+        {
+          "label": "Le CPU des conteneurs est accéléré",
+          "correct": false
+        },
+        {
+          "label": "Le trafic est automatiquement chiffré",
+          "correct": false
+        },
+        {
+          "label": "Les images deviennent plus petites",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 2,
+      "subtheme": "Résolution de db",
+      "type": "MCQ",
+      "prompt": "Quand l'API appelle l'hôte `db`, que résout Docker ?",
+      "justification": "Docker résout `db` vers l'IP du moment du conteneur de base. Il ne résout pas vers une IP publique, ni vers l'hôte, ni vers une adresse fixe gravée dans l'image.",
+      "remediation": "Retiens : Docker traduit le nom vers l'IP courante du conteneur cible.",
+      "options": [
+        {
+          "label": "Une adresse IP publique sur Internet",
+          "correct": false
+        },
+        {
+          "label": "L'IP courante du conteneur `db`",
+          "correct": true
+        },
+        {
+          "label": "L'adresse IP de l'hôte",
+          "correct": false
+        },
+        {
+          "label": "Une adresse fixe gravée dans l'image",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 2,
+      "subtheme": "Bridge par défaut DNS",
+      "type": "TRUE_FALSE",
+      "prompt": "Le DNS par nom de Docker fonctionne sur le réseau bridge par défaut (non nommé).",
+      "justification": "Faux : la résolution par nom nécessite un réseau personnalisé ; elle ne fonctionne pas sur le bridge par défaut. Compose crée justement un réseau personnalisé pour l'activer.",
+      "remediation": "Retiens : DNS par nom = réseau personnalisé, jamais le bridge par défaut.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 2,
+      "subtheme": "Compose réseau auto",
+      "type": "TRUE_FALSE",
+      "prompt": "Docker Compose crée automatiquement un réseau personnalisé pour le stack.",
+      "justification": "Vrai : Compose provisionne un réseau personnalisé par défaut, ce qui active le DNS par nom entre les services du stack.",
+      "remediation": "Retiens : Compose = réseau personnalisé automatique + DNS par nom.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 2,
+      "subtheme": "Pourquoi le nom",
+      "type": "MULTI",
+      "prompt": "Pourquoi préférer le nom à l'IP dans un stack ? (plusieurs réponses)",
+      "justification": "L'IP est dynamique, le nom est stable, et la résolution interne est automatique sur un réseau personnalisé. Utiliser le nom n'évite pas tout trafic réseau et n'est pas requis pour publier un port.",
+      "remediation": "Retiens : nom = stable + résolu automatiquement, face à une IP volatile.",
+      "options": [
+        {
+          "label": "L'IP est attribuée dynamiquement",
+          "correct": true
+        },
+        {
+          "label": "Le nom reste stable",
+          "correct": true
+        },
+        {
+          "label": "La résolution interne est automatique",
+          "correct": true
+        },
+        {
+          "label": "Cela évite tout trafic réseau",
+          "correct": false
+        },
+        {
+          "label": "C'est nécessaire pour publier un port",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 2,
+      "subtheme": "Conditions de résolution",
+      "type": "MULTI",
+      "prompt": "Quelles conditions permettent à la résolution par nom de fonctionner ? (plusieurs réponses)",
+      "justification": "Il faut un réseau personnalisé, que les conteneurs soient sur ce même réseau, et Compose le fournit automatiquement. Le bridge par défaut ne suffit pas et aucune publication de port n'est requise.",
+      "remediation": "Retiens : même réseau personnalisé = résolution par nom opérationnelle.",
+      "options": [
+        {
+          "label": "Un réseau personnalisé",
+          "correct": true
+        },
+        {
+          "label": "Des conteneurs sur le même réseau",
+          "correct": true
+        },
+        {
+          "label": "Compose le fournit automatiquement",
+          "correct": true
+        },
+        {
+          "label": "Le bridge par défaut suffit",
+          "correct": false
+        },
+        {
+          "label": "Une publication de port est requise",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 3,
+      "subtheme": "Adresse du résolveur",
+      "type": "MCQ",
+      "prompt": "À quelle adresse écoute le résolveur DNS embarqué de Docker à l'intérieur d'un conteneur ?",
+      "justification": "Le résolveur embarqué écoute à 127.0.0.11, une adresse de loopback dédiée dans le conteneur. 127.0.0.1 est le loopback standard, 8.8.8.8 est un DNS public, 172.17.0.1 est typiquement la passerelle du bridge.",
+      "remediation": "Retiens : résolveur DNS embarqué de Docker = 127.0.0.11.",
+      "options": [
+        {
+          "label": "127.0.0.1",
+          "correct": false
+        },
+        {
+          "label": "8.8.8.8",
+          "correct": false
+        },
+        {
+          "label": "127.0.0.11",
+          "correct": true
+        },
+        {
+          "label": "172.17.0.1",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 3,
+      "subtheme": "Où voir le résolveur",
+      "type": "MCQ",
+      "prompt": "Dans quel fichier d'un conteneur voit-on le serveur DNS 127.0.0.11 listé ?",
+      "justification": "Il apparaît dans /etc/resolv.conf, qui liste les serveurs DNS à interroger. Ce n'est ni /etc/hosts (correspondances statiques), ni /etc/hostname (nom de la machine), ni /etc/passwd (comptes).",
+      "remediation": "Retiens : /etc/resolv.conf = serveurs DNS du conteneur (dont 127.0.0.11).",
+      "options": [
+        {
+          "label": "/etc/hosts",
+          "correct": false
+        },
+        {
+          "label": "/etc/hostname",
+          "correct": false
+        },
+        {
+          "label": "/etc/passwd",
+          "correct": false
+        },
+        {
+          "label": "/etc/resolv.conf",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 3,
+      "subtheme": "Forward des domaines externes",
+      "type": "MCQ",
+      "prompt": "Que fait le résolveur embarqué des requêtes qui ne sont pas des noms de services ?",
+      "justification": "Il transmet le reste (les vrais domaines Internet) au DNS de l'hôte. Il ne les bloque pas, ne renvoie pas d'erreur systématique et ne les résout pas lui-même vers une IP privée.",
+      "remediation": "Retiens : le résolveur embarqué forwarde les domaines externes vers le DNS de l'hôte.",
+      "options": [
+        {
+          "label": "Il les transmet au DNS de l'hôte",
+          "correct": true
+        },
+        {
+          "label": "Il les bloque toutes",
+          "correct": false
+        },
+        {
+          "label": "Il renvoie toujours une erreur",
+          "correct": false
+        },
+        {
+          "label": "Il les résout vers une IP privée arbitraire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 3,
+      "subtheme": "Ce que traduit le résolveur",
+      "type": "MCQ",
+      "prompt": "Vers quoi le résolveur 127.0.0.11 traduit-il les noms de services ?",
+      "justification": "Il traduit les noms de services vers les IP courantes des conteneurs correspondants. Il ne les traduit pas vers l'IP de l'hôte, ni vers une IP publique, ni vers une adresse figée.",
+      "remediation": "Retiens : résolveur embarqué = nom de service → IP courante du conteneur.",
+      "options": [
+        {
+          "label": "Vers l'IP de l'hôte",
+          "correct": false
+        },
+        {
+          "label": "Vers les IP courantes des conteneurs",
+          "correct": true
+        },
+        {
+          "label": "Vers une IP publique Internet",
+          "correct": false
+        },
+        {
+          "label": "Vers une adresse IP figée dans l'image",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 3,
+      "subtheme": "Pourquoi 127.0.0.11",
+      "type": "MCQ",
+      "prompt": "Pourquoi Docker utilise-t-il 127.0.0.11 plutôt que 127.0.0.1 pour son résolveur ?",
+      "justification": "127.0.0.11 est une adresse de loopback dédiée au résolveur embarqué dans le network namespace du conteneur, distincte de 127.0.0.1 souvent déjà utilisée par des services locaux. Ce n'est pas une adresse publique, ni la passerelle, ni une contrainte matérielle.",
+      "remediation": "Retiens : 127.0.0.11 = loopback dédié au résolveur Docker, pour ne pas entrer en conflit.",
+      "options": [
+        {
+          "label": "C'est une adresse publique routable",
+          "correct": false
+        },
+        {
+          "label": "C'est la passerelle du réseau bridge",
+          "correct": false
+        },
+        {
+          "label": "C'est une adresse loopback dédiée au résolveur, isolée dans le namespace du conteneur",
+          "correct": true
+        },
+        {
+          "label": "C'est imposé par la carte réseau physique",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 3,
+      "subtheme": "Diagnostic de résolution",
+      "type": "MCQ",
+      "prompt": "Si la résolution d'un nom échoue, quelle commande montre qui est connecté à un réseau et avec quelle IP ?",
+      "justification": "docker network inspect <reseau> montre les conteneurs connectés et leurs IP, utile pour diagnostiquer un problème de résolution (mauvais réseau, conteneur absent). docker logs lit les journaux, docker build construit une image, docker pull télécharge une image.",
+      "remediation": "Retiens : diagnostic réseau → docker network inspect (membres + IP).",
+      "options": [
+        {
+          "label": "docker logs <conteneur>",
+          "correct": false
+        },
+        {
+          "label": "docker build .",
+          "correct": false
+        },
+        {
+          "label": "docker pull <image>",
+          "correct": false
+        },
+        {
+          "label": "docker network inspect <reseau>",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 3,
+      "subtheme": "Résolveur à 127.0.0.11",
+      "type": "TRUE_FALSE",
+      "prompt": "Le résolveur DNS embarqué de Docker écoute à 127.0.0.11 dans chaque conteneur d'un réseau personnalisé.",
+      "justification": "Vrai : Docker fait écouter son résolveur embarqué à 127.0.0.11 à l'intérieur du conteneur, adresse visible dans /etc/resolv.conf.",
+      "remediation": "Retiens : 127.0.0.11 = résolveur DNS embarqué du conteneur.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 3,
+      "subtheme": "Domaines externes abandonnés",
+      "type": "TRUE_FALSE",
+      "prompt": "Le résolveur embarqué ne résout que les noms de services et abandonne les domaines Internet sans les traiter.",
+      "justification": "Faux : il résout les noms de services vers les IP courantes ET transmet les autres requêtes (domaines Internet) au DNS de l'hôte. Il ne les abandonne pas.",
+      "remediation": "Retiens : le résolveur traite les noms internes ET forwarde l'externe au DNS hôte.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 3,
+      "subtheme": "Résolveur embarqué",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le résolveur DNS embarqué sont vraies ? (plusieurs réponses)",
+      "justification": "Il écoute à 127.0.0.11, est listé dans /etc/resolv.conf et transmet les domaines externes au DNS de l'hôte. Il ne modifie pas les règles iptables et ne remplace pas le DNS public d'Internet.",
+      "remediation": "Retiens : 127.0.0.11 + /etc/resolv.conf + forward externe vers le DNS hôte.",
+      "options": [
+        {
+          "label": "Il écoute à 127.0.0.11",
+          "correct": true
+        },
+        {
+          "label": "Il est listé dans /etc/resolv.conf",
+          "correct": true
+        },
+        {
+          "label": "Il transmet les domaines externes au DNS de l'hôte",
+          "correct": true
+        },
+        {
+          "label": "Il modifie les règles iptables",
+          "correct": false
+        },
+        {
+          "label": "Il remplace le DNS public d'Internet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "dns-et-resolution",
+      "difficulty": 3,
+      "subtheme": "Diagnostic DNS",
+      "type": "MULTI",
+      "prompt": "Pour diagnostiquer un problème de résolution de nom, que faire ? (plusieurs réponses)",
+      "justification": "On inspecte le réseau (docker network inspect), on vérifie que les conteneurs sont sur le même réseau personnalisé et on lit /etc/resolv.conf du conteneur. Publier le port de la base ou passer en driver host ne résout pas un problème de DNS interne.",
+      "remediation": "Retiens : diagnostiquer le DNS = inspect réseau + même réseau perso + /etc/resolv.conf.",
+      "options": [
+        {
+          "label": "Utiliser docker network inspect",
+          "correct": true
+        },
+        {
+          "label": "Vérifier que les conteneurs sont sur le même réseau personnalisé",
+          "correct": true
+        },
+        {
+          "label": "Lire /etc/resolv.conf du conteneur",
+          "correct": true
+        },
+        {
+          "label": "Publier le port de la base",
+          "correct": false
+        },
+        {
+          "label": "Passer en driver host",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 1,
+      "subtheme": "EXPOSE documentaire",
+      "type": "MCQ",
+      "prompt": "Que fait l'instruction `EXPOSE` dans un Dockerfile ?",
+      "justification": "EXPOSE est purement documentaire : elle indique quel port le programme écoute, mais n'ouvre rien. Elle ne publie pas le port, ne configure pas le pare-feu et ne démarre pas le service.",
+      "remediation": "Retiens : EXPOSE = étiquette informative, elle n'ouvre aucun port.",
+      "options": [
+        {
+          "label": "Elle documente le port écouté, sans rien ouvrir",
+          "correct": true
+        },
+        {
+          "label": "Elle publie le port vers l'extérieur",
+          "correct": false
+        },
+        {
+          "label": "Elle configure le pare-feu de l'hôte",
+          "correct": false
+        },
+        {
+          "label": "Elle démarre automatiquement le service",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 1,
+      "subtheme": "Publier un port",
+      "type": "MCQ",
+      "prompt": "Que fait l'option `-p 8080:80` au `docker run` ?",
+      "justification": "Elle publie le port : crée un pont entre le port 8080 de l'hôte et le port 80 du conteneur, rendant le service joignable depuis l'extérieur. Elle ne se contente pas de documenter, ne supprime pas le réseau et ne chiffre pas le trafic.",
+      "remediation": "Retiens : -p hôte:conteneur = vrai pont rendant le service joignable de l'extérieur.",
+      "options": [
+        {
+          "label": "Elle documente seulement le port, sans effet",
+          "correct": false
+        },
+        {
+          "label": "Elle crée un pont entre le port 8080 de l'hôte et le port 80 du conteneur",
+          "correct": true
+        },
+        {
+          "label": "Elle supprime le réseau du conteneur",
+          "correct": false
+        },
+        {
+          "label": "Elle chiffre le trafic du conteneur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 1,
+      "subtheme": "Port hôte",
+      "type": "MCQ",
+      "prompt": "Dans `-p 8080:80`, quel nombre est le port côté hôte ?",
+      "justification": "Dans -p hôte:conteneur, le premier nombre (8080) est le port côté hôte, celui qu'on tape dans le navigateur (localhost:8080). 80 est le port côté conteneur ; ce ne sont pas des numéros aléatoires ni des protocoles.",
+      "remediation": "Retiens : -p PORT_HÔTE:PORT_CONTENEUR — le premier est l'hôte.",
+      "options": [
+        {
+          "label": "80",
+          "correct": false
+        },
+        {
+          "label": "Les deux à la fois",
+          "correct": false
+        },
+        {
+          "label": "8080",
+          "correct": true
+        },
+        {
+          "label": "Aucun des deux, c'est aléatoire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 1,
+      "subtheme": "Communication interne",
+      "type": "MCQ",
+      "prompt": "Deux conteneurs sur le même réseau peuvent-ils se parler sans publier de port ?",
+      "justification": "Oui : sur le même réseau, la communication est interne et ne nécessite aucune publication de port. On ne publie que ce qui doit être accessible depuis l'hôte ou l'extérieur. Ce n'est ni impossible, ni réservé à host, ni dépendant d'une IP publique.",
+      "remediation": "Retiens : communication interne = aucun -p nécessaire sur un réseau commun.",
+      "options": [
+        {
+          "label": "Non, il faut toujours publier un port",
+          "correct": false
+        },
+        {
+          "label": "Seulement avec le driver host",
+          "correct": false
+        },
+        {
+          "label": "Seulement si l'un a une IP publique",
+          "correct": false
+        },
+        {
+          "label": "Oui, la communication interne ne nécessite aucune publication",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 1,
+      "subtheme": "Quoi publier",
+      "type": "MCQ",
+      "prompt": "Quel service doit-on typiquement publier dans un stack API + base ?",
+      "justification": "On publie le point d'entrée (l'API), pas la base de données qui doit rester interne. Publier la base, ou les deux, ou rien n'est le bon modèle : seul le point d'entrée est exposé.",
+      "remediation": "Retiens : on ne publie que le point d'entrée (l'API) ; la base reste privée.",
+      "options": [
+        {
+          "label": "Le point d'entrée (l'API)",
+          "correct": true
+        },
+        {
+          "label": "La base de données",
+          "correct": false
+        },
+        {
+          "label": "Les deux systématiquement",
+          "correct": false
+        },
+        {
+          "label": "Aucun des deux, jamais",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 1,
+      "subtheme": "Port conteneur",
+      "type": "MCQ",
+      "prompt": "Dans `-p 8080:80`, quel nombre est le port côté conteneur (celui qu'écoute le programme) ?",
+      "justification": "Le second nombre (80) est le port côté conteneur, celui qu'écoute le programme. 8080 est le port côté hôte. Ce ne sont pas deux ports hôte ni des valeurs interchangeables.",
+      "remediation": "Retiens : dans -p hôte:conteneur, le second nombre est le port du conteneur.",
+      "options": [
+        {
+          "label": "8080",
+          "correct": false
+        },
+        {
+          "label": "80",
+          "correct": true
+        },
+        {
+          "label": "Les deux sont des ports de l'hôte",
+          "correct": false
+        },
+        {
+          "label": "L'ordre n'a aucune importance",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 1,
+      "subtheme": "EXPOSE ouvre",
+      "type": "TRUE_FALSE",
+      "prompt": "L'instruction `EXPOSE` dans un Dockerfile ouvre réellement le port vers l'extérieur.",
+      "justification": "Faux : EXPOSE est purement documentaire. Pour rendre un service joignable de l'extérieur, il faut publier le port avec -p (ou ports: en Compose).",
+      "remediation": "Retiens : EXPOSE documente ; -p publie.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 1,
+      "subtheme": "Communication sans -p",
+      "type": "TRUE_FALSE",
+      "prompt": "Deux conteneurs sur le même réseau peuvent communiquer sans publier de port.",
+      "justification": "Vrai : la communication entre conteneurs d'un même réseau est interne ; la publication (-p) ne sert qu'à exposer un service vers l'hôte ou l'extérieur.",
+      "remediation": "Retiens : -p sert à l'accès externe, pas à la communication interne.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 1,
+      "subtheme": "EXPOSE vs -p",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur `EXPOSE` et `-p` sont vraies ? (plusieurs réponses)",
+      "justification": "EXPOSE est documentaire, -p crée un vrai pont et rend le service joignable depuis l'extérieur. EXPOSE n'ouvre pas le pare-feu et -p n'est pas inutile pour l'accès externe (c'est au contraire ce qui l'autorise).",
+      "remediation": "Retiens : EXPOSE = doc ; -p = pont réel + accès externe.",
+      "options": [
+        {
+          "label": "EXPOSE est purement documentaire",
+          "correct": true
+        },
+        {
+          "label": "-p crée un vrai pont de ports",
+          "correct": true
+        },
+        {
+          "label": "-p rend le service joignable depuis l'extérieur",
+          "correct": true
+        },
+        {
+          "label": "EXPOSE ouvre le pare-feu de l'hôte",
+          "correct": false
+        },
+        {
+          "label": "-p est inutile pour l'accès externe",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 1,
+      "subtheme": "Bonnes pratiques publication",
+      "type": "MULTI",
+      "prompt": "Quelles sont de bonnes pratiques de publication de ports ? (plusieurs réponses)",
+      "justification": "Publier seulement le point d'entrée, ne pas publier la base et laisser la communication interne passer par le réseau sont de bonnes pratiques. Publier toutes les bases ou coder l'IP en dur sont de mauvaises pratiques.",
+      "remediation": "Retiens : publier le strict minimum (le point d'entrée), garder le reste interne.",
+      "options": [
+        {
+          "label": "Publier seulement le point d'entrée",
+          "correct": true
+        },
+        {
+          "label": "Ne pas publier la base de données",
+          "correct": true
+        },
+        {
+          "label": "Laisser la communication interne via le réseau",
+          "correct": true
+        },
+        {
+          "label": "Publier toutes les bases de données",
+          "correct": false
+        },
+        {
+          "label": "Coder l'adresse IP en dur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 2,
+      "subtheme": "Risque DB publiée",
+      "type": "MCQ",
+      "prompt": "Quel est le risque de publier la base avec `-p 5432:5432` alors que seule l'API l'utilise ?",
+      "justification": "La base devient joignable depuis le réseau de l'hôte, et selon la config/pare-feu, potentiellement depuis Internet : c'est une surface d'attaque directe. Cela n'accélère pas la base, ne la chiffre pas et ne la sauvegarde pas.",
+      "remediation": "Retiens : publier la base = l'exposer inutilement ; c'est un risque de sécurité.",
+      "options": [
+        {
+          "label": "La base devient plus rapide",
+          "correct": false
+        },
+        {
+          "label": "La base est automatiquement chiffrée",
+          "correct": false
+        },
+        {
+          "label": "La base devient joignable depuis l'hôte, voire Internet",
+          "correct": true
+        },
+        {
+          "label": "La base est sauvegardée automatiquement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 2,
+      "subtheme": "Bonne config DB",
+      "type": "MCQ",
+      "prompt": "Quelle est la bonne configuration pour une base utilisée seulement par l'API ?",
+      "justification": "Ne pas publier son port et la placer sur le même réseau interne que l'API : la base reste joignable seulement en interne, via le nom. La publier sur loopback n'est pas nécessaire si l'hôte n'a pas besoin d'y accéder, et la mettre sur un réseau public la réexposerait.",
+      "remediation": "Retiens : base privée = pas de publication + même réseau interne que l'API.",
+      "options": [
+        {
+          "label": "Publier la base sur toutes les interfaces",
+          "correct": false
+        },
+        {
+          "label": "La placer sur un réseau public",
+          "correct": false
+        },
+        {
+          "label": "Lui donner une IP publique dédiée",
+          "correct": false
+        },
+        {
+          "label": "Ne pas publier son port et la mettre sur le réseau interne de l'API",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 2,
+      "subtheme": "Segmentation",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que la segmentation réseau ?",
+      "justification": "La segmentation découpe en plusieurs réseaux selon le niveau de confiance (par exemple public et privé) pour limiter ce qu'un intrus peut atteindre. Ce n'est ni fusionner tous les conteneurs, ni chiffrer, ni supprimer les réseaux.",
+      "remediation": "Retiens : segmentation = plusieurs réseaux par niveau de confiance (public/privé).",
+      "options": [
+        {
+          "label": "Découper en plusieurs réseaux selon le niveau de confiance",
+          "correct": true
+        },
+        {
+          "label": "Fusionner tous les conteneurs dans un réseau unique",
+          "correct": false
+        },
+        {
+          "label": "Chiffrer tout le trafic entre conteneurs",
+          "correct": false
+        },
+        {
+          "label": "Supprimer tous les réseaux Docker",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 2,
+      "subtheme": "Base en privé",
+      "type": "MCQ",
+      "prompt": "Dans le modèle public/privé, sur quel réseau place-t-on la base de données ?",
+      "justification": "La base n'est connectée qu'au réseau privé, où elle dialogue avec l'API à l'abri. La mettre sur le réseau public, ou sur les deux, ou sur aucun romprait l'isolation ou la connectivité voulue.",
+      "remediation": "Retiens : la base reste sur le réseau privé uniquement.",
+      "options": [
+        {
+          "label": "Sur le réseau public uniquement",
+          "correct": false
+        },
+        {
+          "label": "Sur le réseau privé uniquement",
+          "correct": true
+        },
+        {
+          "label": "Sur le réseau public et le réseau privé",
+          "correct": false
+        },
+        {
+          "label": "Sur aucun réseau",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 2,
+      "subtheme": "API segmentée",
+      "type": "MCQ",
+      "prompt": "Dans un modèle segmenté, à quels réseaux l'API est-elle connectée ?",
+      "justification": "L'API est connectée au réseau public (pour recevoir le trafic externe) ET au réseau privé (pour parler à la base). Elle n'est pas limitée au seul privé, ni au seul public, ni déconnectée.",
+      "remediation": "Retiens : l'API relie les deux réseaux (public pour l'entrée, privé pour la base).",
+      "options": [
+        {
+          "label": "Au réseau privé uniquement",
+          "correct": false
+        },
+        {
+          "label": "Au réseau public uniquement",
+          "correct": false
+        },
+        {
+          "label": "Au réseau public ET au réseau privé",
+          "correct": true
+        },
+        {
+          "label": "À aucun réseau",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 2,
+      "subtheme": "Créer un réseau",
+      "type": "MCQ",
+      "prompt": "Quelle commande crée un réseau personnalisé (avec DNS par nom) nommé backend-net ?",
+      "justification": "docker network create backend-net crée le réseau personnalisé, ce qui active la résolution par nom. docker network ls liste, docker network inspect détaille, et `docker run --network` attache un conteneur à un réseau existant mais ne le crée pas.",
+      "remediation": "Retiens : docker network create <nom> = créer un réseau personnalisé.",
+      "options": [
+        {
+          "label": "docker network ls backend-net",
+          "correct": false
+        },
+        {
+          "label": "docker network inspect backend-net",
+          "correct": false
+        },
+        {
+          "label": "docker run --network backend-net",
+          "correct": false
+        },
+        {
+          "label": "docker network create backend-net",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 2,
+      "subtheme": "Publier la base = erreur",
+      "type": "TRUE_FALSE",
+      "prompt": "Publier le port de la base (`-p 5432:5432`) alors que seule l'API l'utilise est une erreur de sécurité fréquente.",
+      "justification": "Vrai : cela expose la base au réseau de l'hôte voire à Internet sans nécessité, puisque l'API l'atteint par le réseau interne. C'est une surface d'attaque directe.",
+      "remediation": "Retiens : ne publie jamais une base que seule l'API consomme.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 2,
+      "subtheme": "Base sur réseau public",
+      "type": "TRUE_FALSE",
+      "prompt": "Dans un modèle segmenté, la base de données doit être connectée au réseau public pour être accessible.",
+      "justification": "Faux : la base reste sur le réseau privé uniquement ; seule l'API touche au réseau public. La mettre en public anéantirait l'intérêt de la segmentation.",
+      "remediation": "Retiens : base = réseau privé seulement ; public réservé à l'API.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 2,
+      "subtheme": "Segmentation vraie",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur la segmentation réseau sont vraies ? (plusieurs réponses)",
+      "justification": "La segmentation place l'API sur un réseau public, api↔db sur un réseau privé, et limite ce qu'un intrus peut atteindre. Elle n'expose pas la base à Internet et ne supprime pas le besoin de publier l'API.",
+      "remediation": "Retiens : public pour l'API, privé pour api↔db ; on limite la portée d'un intrus.",
+      "options": [
+        {
+          "label": "Un réseau public pour recevoir le trafic de l'API",
+          "correct": true
+        },
+        {
+          "label": "Un réseau privé pour le dialogue api↔db",
+          "correct": true
+        },
+        {
+          "label": "Elle limite ce qu'un intrus peut atteindre",
+          "correct": true
+        },
+        {
+          "label": "Elle expose la base à Internet",
+          "correct": false
+        },
+        {
+          "label": "Elle supprime le besoin de publier l'API",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 2,
+      "subtheme": "Config api/db correcte",
+      "type": "MULTI",
+      "prompt": "Quelle configuration api/db est correcte ? (plusieurs réponses)",
+      "justification": "db uniquement sur private-net, seul api publie un port, et api connecté à la fois à public-net et private-net : voilà le bon modèle. Publier le 5432 de db ou laisser api sans réseau est incorrect.",
+      "remediation": "Retiens : db privée, api sur public+privé, seul api publie.",
+      "options": [
+        {
+          "label": "db uniquement sur private-net",
+          "correct": true
+        },
+        {
+          "label": "Seul api publie un port",
+          "correct": true
+        },
+        {
+          "label": "api connecté à public-net et private-net",
+          "correct": true
+        },
+        {
+          "label": "db publie le port 5432",
+          "correct": false
+        },
+        {
+          "label": "api n'est connecté à aucun réseau",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 3,
+      "subtheme": "Besoin overlay",
+      "type": "MCQ",
+      "prompt": "Quand faut-il un réseau `overlay` plutôt que `bridge` ?",
+      "justification": "overlay devient nécessaire quand les conteneurs sont répartis sur plusieurs machines (Swarm/Kubernetes). Sur un seul hôte, bridge suffit largement ; overlay n'est pas lié à l'isolation totale ni au besoin de performance pure.",
+      "remediation": "Retiens : plusieurs hôtes → overlay ; un seul hôte → bridge.",
+      "options": [
+        {
+          "label": "Quand les conteneurs sont répartis sur plusieurs machines",
+          "correct": true
+        },
+        {
+          "label": "Quand tout tourne sur un seul hôte",
+          "correct": false
+        },
+        {
+          "label": "Quand on veut une isolation totale",
+          "correct": false
+        },
+        {
+          "label": "Quand on cherche la performance maximale locale",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 3,
+      "subtheme": "Rôle de VXLAN",
+      "type": "MCQ",
+      "prompt": "À quoi sert VXLAN dans un réseau overlay ?",
+      "justification": "VXLAN encapsule les paquets d'un conteneur dans d'autres paquets pour les faire voyager d'une machine à l'autre, puis les déballe à l'arrivée. Ce n'est pas un mécanisme d'authentification, de compression d'image ni de chiffrement garanti.",
+      "remediation": "Retiens : VXLAN = encapsulation des paquets pour relier des hôtes.",
+      "options": [
+        {
+          "label": "Authentifier les conteneurs",
+          "correct": false
+        },
+        {
+          "label": "Encapsuler les paquets pour voyager d'une machine à l'autre",
+          "correct": true
+        },
+        {
+          "label": "Compresser les images",
+          "correct": false
+        },
+        {
+          "label": "Chiffrer systématiquement le trafic",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 3,
+      "subtheme": "IP de Pod",
+      "type": "MCQ",
+      "prompt": "Dans Kubernetes, que reçoit chaque Pod pour le réseau ?",
+      "justification": "Chaque Pod reçoit une IP routable, gérée par un plugin CNI. Il ne partage pas l'IP du nœud, n'est pas sans réseau et n'a pas besoin d'une MAC physique dédiée (modèle macvlan, hors sujet ici).",
+      "remediation": "Retiens : un Pod = une IP routable fournie par le CNI.",
+      "options": [
+        {
+          "label": "L'IP partagée du nœud",
+          "correct": false
+        },
+        {
+          "label": "Aucune IP",
+          "correct": false
+        },
+        {
+          "label": "Une IP routable gérée par un plugin CNI",
+          "correct": true
+        },
+        {
+          "label": "Une MAC physique dédiée obligatoire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 3,
+      "subtheme": "NetworkPolicies finement",
+      "type": "MCQ",
+      "prompt": "Que permettent les NetworkPolicies dans Kubernetes ?",
+      "justification": "Elles autorisent ou bloquent finement le trafic entre Pods : c'est la segmentation à l'échelle du cluster. Elles ne publient pas de ports vers Internet, ne construisent pas d'images et ne gèrent pas le stockage.",
+      "remediation": "Retiens : NetworkPolicy = règle d'autorisation/blocage entre Pods (segmentation fine).",
+      "options": [
+        {
+          "label": "Publier des ports vers Internet",
+          "correct": false
+        },
+        {
+          "label": "Construire des images",
+          "correct": false
+        },
+        {
+          "label": "Gérer le stockage persistant",
+          "correct": false
+        },
+        {
+          "label": "Autoriser ou bloquer finement le trafic entre Pods",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 3,
+      "subtheme": "Principe invariant",
+      "type": "MCQ",
+      "prompt": "Quel principe reste identique du local au cluster, à plus grande échelle ?",
+      "justification": "Partout : connectivité par nom, isolation par réseau, exposition explicite. Ce n'est pas « tout publier par défaut », ni « coder les IP en dur », ni « abandonner l'isolation ».",
+      "remediation": "Retiens : nom + réseau + exposition explicite, du local au cluster.",
+      "options": [
+        {
+          "label": "Connectivité par nom, isolation par réseau, exposition explicite",
+          "correct": true
+        },
+        {
+          "label": "Tout publier par défaut",
+          "correct": false
+        },
+        {
+          "label": "Coder les IP en dur",
+          "correct": false
+        },
+        {
+          "label": "Abandonner l'isolation à grande échelle",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 3,
+      "subtheme": "Exemple de CNI",
+      "type": "MCQ",
+      "prompt": "Quel est un exemple de plugin CNI utilisé dans Kubernetes ?",
+      "justification": "Calico (ou Cilium) est un plugin CNI courant. Flyway est un outil de migration de base, iptables est un pare-feu/routeur, et Compose orchestre des conteneurs en local : aucun n'est un plugin CNI.",
+      "remediation": "Retiens : Calico et Cilium sont des plugins CNI répandus.",
+      "options": [
+        {
+          "label": "Flyway",
+          "correct": false
+        },
+        {
+          "label": "Calico",
+          "correct": true
+        },
+        {
+          "label": "iptables",
+          "correct": false
+        },
+        {
+          "label": "Docker Compose",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 3,
+      "subtheme": "overlay encapsule",
+      "type": "TRUE_FALSE",
+      "prompt": "Un réseau `overlay` encapsule les paquets (souvent via VXLAN) pour relier des conteneurs sur plusieurs hôtes.",
+      "justification": "Vrai : overlay crée un réseau virtuel au-dessus du réseau physique en encapsulant les paquets, typiquement avec VXLAN, pour franchir les frontières entre hôtes.",
+      "remediation": "Retiens : overlay = encapsulation (VXLAN) pour multi-hôtes.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 3,
+      "subtheme": "NetworkPolicies et Internet",
+      "type": "TRUE_FALSE",
+      "prompt": "Les NetworkPolicies Kubernetes servent à publier des ports vers Internet.",
+      "justification": "Faux : les NetworkPolicies autorisent ou bloquent le trafic entre Pods (segmentation). Elles ne publient rien vers Internet.",
+      "remediation": "Retiens : NetworkPolicy = filtrage inter-Pods, pas publication externe.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 3,
+      "subtheme": "Grande échelle",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le réseau à grande échelle (overlay/Kubernetes) sont vraies ? (plusieurs réponses)",
+      "justification": "Un Pod a une IP routable, le CNI branche le réseau, et les NetworkPolicies segmentent. L'overlay n'est pas inutile en multi-hôtes (il est requis) et le bridge ne s'étend pas seul sur plusieurs machines.",
+      "remediation": "Retiens : Pod = IP routable, CNI = branchement, NetworkPolicies = segmentation.",
+      "options": [
+        {
+          "label": "Un Pod reçoit une IP routable",
+          "correct": true
+        },
+        {
+          "label": "Le plugin CNI branche le réseau",
+          "correct": true
+        },
+        {
+          "label": "Les NetworkPolicies segmentent le trafic",
+          "correct": true
+        },
+        {
+          "label": "L'overlay est inutile en multi-hôtes",
+          "correct": false
+        },
+        {
+          "label": "Le bridge s'étend seul sur plusieurs machines",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "ports-isolation-segmentation",
+      "difficulty": 3,
+      "subtheme": "Principes communs",
+      "type": "MULTI",
+      "prompt": "Quels principes réseau sont communs du local au cluster ? (plusieurs réponses)",
+      "justification": "Connectivité par nom, isolation par réseau et exposition explicite sont les constantes. « Publier tout par défaut » et « coder les IP en dur » sont au contraire des anti-pratiques.",
+      "remediation": "Retiens : nom + réseau + exposition explicite = la grammaire commune.",
+      "options": [
+        {
+          "label": "La connectivité par nom",
+          "correct": true
+        },
+        {
+          "label": "L'isolation par réseau",
+          "correct": true
+        },
+        {
+          "label": "L'exposition explicite des services",
+          "correct": true
+        },
+        {
+          "label": "Publier tout par défaut",
+          "correct": false
+        },
+        {
+          "label": "Coder les adresses IP en dur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 1,
+      "subtheme": "docker0",
+      "type": "MCQ",
+      "prompt": "Quel pont virtuel Docker crée-t-il par défaut sur l'hôte ?",
+      "justification": "Docker crée un pont virtuel nommé docker0, qui joue le rôle de commutateur. eth0 est l'interface côté conteneur, lo est le loopback, et vethXXX désigne un bout de veth pair, pas le pont.",
+      "remediation": "Retiens : docker0 = pont/switch virtuel créé par défaut sur l'hôte.",
+      "options": [
+        {
+          "label": "eth0",
+          "correct": false
+        },
+        {
+          "label": "lo",
+          "correct": false
+        },
+        {
+          "label": "docker0",
+          "correct": true
+        },
+        {
+          "label": "veth0",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 1,
+      "subtheme": "veth pair",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'une veth pair (virtual ethernet pair) ?",
+      "justification": "C'est une paire d'interfaces virtuelles, comme un câble à deux bouts : un bout dans le conteneur (eth0), l'autre branché sur docker0. Ce n'est pas un pare-feu, ni un disque, ni un serveur DNS.",
+      "remediation": "Retiens : veth pair = câble virtuel reliant le conteneur (eth0) à docker0.",
+      "options": [
+        {
+          "label": "Un pare-feu logiciel",
+          "correct": false
+        },
+        {
+          "label": "Un disque virtuel",
+          "correct": false
+        },
+        {
+          "label": "Un serveur DNS interne",
+          "correct": false
+        },
+        {
+          "label": "Une paire d'interfaces virtuelles reliant le conteneur à docker0",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 1,
+      "subtheme": "eth0 conteneur",
+      "type": "MCQ",
+      "prompt": "Comment l'interface réseau apparaît-elle à l'intérieur du conteneur ?",
+      "justification": "À l'intérieur du conteneur, le bout du veth apparaît comme eth0, sa carte réseau. docker0 est côté hôte, lo est le loopback, et vethXXX est le nom côté hôte de l'autre bout.",
+      "remediation": "Retiens : dans le conteneur, l'interface réseau = eth0.",
+      "options": [
+        {
+          "label": "Comme eth0",
+          "correct": true
+        },
+        {
+          "label": "Comme docker0",
+          "correct": false
+        },
+        {
+          "label": "Comme lo",
+          "correct": false
+        },
+        {
+          "label": "Comme vethXXX",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 1,
+      "subtheme": "ip link",
+      "type": "MCQ",
+      "prompt": "Quelle commande liste les interfaces réseau (docker0, veth...) sur l'hôte ?",
+      "justification": "ip link liste les interfaces réseau, dont docker0 et les interfaces veth. docker ps liste les conteneurs, docker images les images, et df l'espace disque.",
+      "remediation": "Retiens : ip link = lister les interfaces réseau de l'hôte.",
+      "options": [
+        {
+          "label": "docker ps",
+          "correct": false
+        },
+        {
+          "label": "ip link",
+          "correct": true
+        },
+        {
+          "label": "docker images",
+          "correct": false
+        },
+        {
+          "label": "df -h",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 1,
+      "subtheme": "Rôle de docker0",
+      "type": "MCQ",
+      "prompt": "Quel rôle joue docker0 pour les conteneurs d'un même pont ?",
+      "justification": "docker0 joue le rôle de commutateur (switch) virtuel : il relie les conteneurs du même pont et aiguille les paquets. Ce n'est pas un disque, ni un serveur web, ni un routeur Internet.",
+      "remediation": "Retiens : docker0 = switch virtuel reliant les conteneurs du pont.",
+      "options": [
+        {
+          "label": "Un disque de stockage",
+          "correct": false
+        },
+        {
+          "label": "Un serveur web",
+          "correct": false
+        },
+        {
+          "label": "Un commutateur (switch) virtuel",
+          "correct": true
+        },
+        {
+          "label": "Un routeur vers Internet uniquement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 1,
+      "subtheme": "Sans -p pas joignable",
+      "type": "MCQ",
+      "prompt": "Un conteneur sans `-p` est-il joignable depuis l'extérieur ?",
+      "justification": "Non : sans règle de publication, aucun trafic externe n'est routé vers son réseau privé. Il n'est joignable ni toujours, ni via son nom depuis l'extérieur, ni automatiquement.",
+      "remediation": "Retiens : pas de -p = pas d'accès externe au conteneur.",
+      "options": [
+        {
+          "label": "Oui, toujours",
+          "correct": false
+        },
+        {
+          "label": "Oui, par son nom depuis Internet",
+          "correct": false
+        },
+        {
+          "label": "Oui, automatiquement sur le port 80",
+          "correct": false
+        },
+        {
+          "label": "Non, aucune règle ne route le trafic externe vers lui",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 1,
+      "subtheme": "docker0 existe",
+      "type": "TRUE_FALSE",
+      "prompt": "Docker crée un pont virtuel nommé docker0 sur l'hôte.",
+      "justification": "Vrai : docker0 est le pont virtuel par défaut, une interface logique qui agit comme un commutateur reliant les conteneurs du bridge.",
+      "remediation": "Retiens : docker0 = pont virtuel par défaut de Docker.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 1,
+      "subtheme": "Joignable sans -p",
+      "type": "TRUE_FALSE",
+      "prompt": "Un conteneur est joignable depuis l'extérieur même sans publier de port avec `-p`.",
+      "justification": "Faux : sans publication, aucune règle ne route le trafic externe vers le réseau privé du conteneur ; il reste injoignable de l'extérieur.",
+      "remediation": "Retiens : accès externe = publication (-p) obligatoire.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 1,
+      "subtheme": "Bridge sous le capot",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le bridge sous le capot sont vraies ? (plusieurs réponses)",
+      "justification": "docker0 est un switch virtuel, la veth pair relie le conteneur à docker0, et eth0 est l'interface côté conteneur. docker0 n'est pas un disque et des interfaces sont bien créées pour chaque conteneur.",
+      "remediation": "Retiens : docker0 (switch) + veth pair + eth0 côté conteneur.",
+      "options": [
+        {
+          "label": "docker0 est un commutateur virtuel",
+          "correct": true
+        },
+        {
+          "label": "La veth pair relie conteneur et docker0",
+          "correct": true
+        },
+        {
+          "label": "eth0 est l'interface côté conteneur",
+          "correct": true
+        },
+        {
+          "label": "docker0 est un disque de stockage",
+          "correct": false
+        },
+        {
+          "label": "Aucune interface n'est créée pour les conteneurs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 1,
+      "subtheme": "Publication de ports",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur la publication de ports sont vraies ? (plusieurs réponses)",
+      "justification": "-p relie un port de l'hôte à un port du conteneur, sans -p il n'y a pas d'accès externe, et -p configure iptables. EXPOSE ne suffit pas à l'accès externe et -p ne supprime pas docker0.",
+      "remediation": "Retiens : -p = pont hôte↔conteneur via iptables ; sans lui, pas d'accès externe.",
+      "options": [
+        {
+          "label": "-p relie un port hôte à un port conteneur",
+          "correct": true
+        },
+        {
+          "label": "Sans -p, pas d'accès externe",
+          "correct": true
+        },
+        {
+          "label": "-p configure iptables",
+          "correct": true
+        },
+        {
+          "label": "EXPOSE suffit à l'accès externe",
+          "correct": false
+        },
+        {
+          "label": "-p supprime docker0",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 2,
+      "subtheme": "Publication = NAT",
+      "type": "MCQ",
+      "prompt": "Que configure concrètement `-p 8080:80` sur l'hôte ?",
+      "justification": "Il configure des règles iptables dans les chaînes de NAT (notamment DNAT). Il ne modifie pas le fichier hosts, ne crée pas de volume et ne lance pas de serveur DNS.",
+      "remediation": "Retiens : -p = règles iptables NAT (DNAT) générées automatiquement.",
+      "options": [
+        {
+          "label": "Des règles iptables dans les chaînes de NAT",
+          "correct": true
+        },
+        {
+          "label": "Une entrée dans /etc/hosts",
+          "correct": false
+        },
+        {
+          "label": "Un volume de stockage",
+          "correct": false
+        },
+        {
+          "label": "Un nouveau serveur DNS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 2,
+      "subtheme": "Rôle de DNAT",
+      "type": "MCQ",
+      "prompt": "Que fait une règle DNAT insérée par Docker pour `-p 8080:80` ?",
+      "justification": "La règle DNAT réécrit la destination des paquets arrivant sur le port 8080 de l'hôte pour les rediriger vers l'IP:80 du conteneur. Elle ne réécrit pas la source (c'est le SNAT/masquerade), ne chiffre rien et ne journalise pas.",
+      "remediation": "Retiens : DNAT = réécrit la destination vers l'IP:port du conteneur.",
+      "options": [
+        {
+          "label": "Elle réécrit la source des paquets",
+          "correct": false
+        },
+        {
+          "label": "Elle réécrit la destination vers l'IP:80 du conteneur",
+          "correct": true
+        },
+        {
+          "label": "Elle chiffre les paquets entrants",
+          "correct": false
+        },
+        {
+          "label": "Elle journalise chaque connexion",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 2,
+      "subtheme": "Masquerade",
+      "type": "MCQ",
+      "prompt": "Que fait le masquerade (une forme de SNAT) chez Docker ?",
+      "justification": "Le masquerade réécrit la source du trafic sortant des conteneurs pour qu'il paraisse venir de l'hôte. Il ne réécrit pas la destination entrante (DNAT), ne bloque pas le trafic et ne chiffre rien.",
+      "remediation": "Retiens : masquerade/SNAT = réécrit la source du trafic sortant (il paraît venir de l'hôte).",
+      "options": [
+        {
+          "label": "Il réécrit la destination du trafic entrant",
+          "correct": false
+        },
+        {
+          "label": "Il bloque tout le trafic sortant",
+          "correct": false
+        },
+        {
+          "label": "Il réécrit la source du trafic sortant pour qu'il paraisse venir de l'hôte",
+          "correct": true
+        },
+        {
+          "label": "Il chiffre le trafic sortant",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 2,
+      "subtheme": "Inspecter le NAT",
+      "type": "MCQ",
+      "prompt": "Quelle commande inspecte les règles de publication NAT de Docker ?",
+      "justification": "iptables -t nat -L DOCKER liste les règles NAT de la chaîne DOCKER. docker network ls liste les réseaux, docker ps les conteneurs, et ip route les routes — aucune ne montre les règles NAT.",
+      "remediation": "Retiens : iptables -t nat -L DOCKER = voir les règles de publication NAT.",
+      "options": [
+        {
+          "label": "docker network ls",
+          "correct": false
+        },
+        {
+          "label": "docker ps",
+          "correct": false
+        },
+        {
+          "label": "ip route",
+          "correct": false
+        },
+        {
+          "label": "iptables -t nat -L DOCKER",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 2,
+      "subtheme": "Analogie NAT",
+      "type": "MCQ",
+      "prompt": "Quelle analogie illustre le NAT de Docker ?",
+      "justification": "Un standardiste reçoit l'appel sur le numéro public (le port de l'hôte) et le transfère au bon poste interne (l'IP:port du conteneur) : l'appelant ignore le numéro interne. Les autres analogies (clé, coffre, photocopie) ne rendent pas cette idée de traduction/transfert.",
+      "remediation": "Retiens : NAT = standardiste qui transfère vers le bon poste interne.",
+      "options": [
+        {
+          "label": "Un standardiste qui transfère l'appel vers le bon poste interne",
+          "correct": true
+        },
+        {
+          "label": "Une clé ouvrant une seule porte",
+          "correct": false
+        },
+        {
+          "label": "Un coffre-fort fermé",
+          "correct": false
+        },
+        {
+          "label": "Une photocopieuse qui duplique",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 2,
+      "subtheme": "Injoignable sans -p",
+      "type": "MCQ",
+      "prompt": "Pourquoi un conteneur est-il injoignable depuis l'extérieur sans `-p` ?",
+      "justification": "Parce qu'aucune règle NAT ne route le trafic externe vers son réseau privé. Ce n'est pas qu'il est éteint, ni sans IP, ni que son pare-feu bloque tout par défaut.",
+      "remediation": "Retiens : sans -p, aucune règle NAT ne guide le trafic externe vers le conteneur.",
+      "options": [
+        {
+          "label": "Le conteneur est éteint",
+          "correct": false
+        },
+        {
+          "label": "Aucune règle NAT ne route le trafic externe vers son réseau privé",
+          "correct": true
+        },
+        {
+          "label": "Le conteneur n'a pas d'adresse IP",
+          "correct": false
+        },
+        {
+          "label": "Son pare-feu interne bloque tout",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 2,
+      "subtheme": "Publication via NAT",
+      "type": "TRUE_FALSE",
+      "prompt": "La publication d'un port repose sur des règles iptables NAT (DNAT) insérées par Docker.",
+      "justification": "Vrai : -p génère des règles DNAT dans la chaîne NAT pour rediriger le trafic du port de l'hôte vers l'IP:port du conteneur.",
+      "remediation": "Retiens : publication = DNAT dans la chaîne NAT.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 2,
+      "subtheme": "Masquerade destination",
+      "type": "TRUE_FALSE",
+      "prompt": "Le masquerade (SNAT) réécrit la destination des paquets entrants vers le conteneur.",
+      "justification": "Faux : le masquerade réécrit la source du trafic SORTANT pour qu'il paraisse venir de l'hôte. C'est le DNAT qui réécrit la destination des paquets entrants.",
+      "remediation": "Retiens : DNAT = destination entrante ; SNAT/masquerade = source sortante.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 2,
+      "subtheme": "iptables et Docker",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur iptables et Docker sont vraies ? (plusieurs réponses)",
+      "justification": "DNAT redirige vers le conteneur, le masquerade (SNAT) gère le trafic sortant, et ces règles sont dans la chaîne NAT. -p n'écrit pas seulement dans INPUT, et le NAT n'est pas inutile pour publier (il est au cœur du mécanisme).",
+      "remediation": "Retiens : DNAT (entrée) + SNAT (sortie) dans la chaîne NAT.",
+      "options": [
+        {
+          "label": "DNAT redirige le trafic entrant vers le conteneur",
+          "correct": true
+        },
+        {
+          "label": "Le masquerade (SNAT) gère le trafic sortant",
+          "correct": true
+        },
+        {
+          "label": "Ces règles sont dans la chaîne NAT",
+          "correct": true
+        },
+        {
+          "label": "-p écrit uniquement dans la chaîne INPUT",
+          "correct": false
+        },
+        {
+          "label": "Le NAT est inutile pour publier un port",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 2,
+      "subtheme": "Rôles du NAT",
+      "type": "MULTI",
+      "prompt": "Quels sont les rôles du NAT mis en place par Docker ? (plusieurs réponses)",
+      "justification": "DNAT pour l'entrée, masquerade pour la sortie, et ces règles NAT sont traitées avant la chaîne INPUT. Le NAT ne chiffre pas le trafic et ne remplace pas le DNS.",
+      "remediation": "Retiens : NAT Docker = DNAT (entrée) + masquerade (sortie), traité avant INPUT.",
+      "options": [
+        {
+          "label": "DNAT pour le trafic entrant",
+          "correct": true
+        },
+        {
+          "label": "Masquerade pour le trafic sortant",
+          "correct": true
+        },
+        {
+          "label": "Traité avant la chaîne INPUT",
+          "correct": true
+        },
+        {
+          "label": "Chiffrer le trafic",
+          "correct": false
+        },
+        {
+          "label": "Remplacer le DNS interne",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 3,
+      "subtheme": "Pourquoi UFW contourné",
+      "type": "MCQ",
+      "prompt": "Pourquoi UFW ne bloque-t-il pas un port publié par `-p` ?",
+      "justification": "Parce que Docker insère ses règles dans la chaîne NAT, traitée avant et indépendamment de la chaîne INPUT que gère UFW : le trafic est aiguillé sans passer par les filtres UFW. Ce n'est pas qu'UFW est désactivé, ni trop lent, ni incompatible avec Linux.",
+      "remediation": "Retiens : -p écrit dans NAT (traité avant INPUT) → UFW (chaîne INPUT) est contourné.",
+      "options": [
+        {
+          "label": "UFW est automatiquement désactivé par Docker",
+          "correct": false
+        },
+        {
+          "label": "UFW est trop lent pour filtrer à temps",
+          "correct": false
+        },
+        {
+          "label": "Docker met ses règles dans la chaîne NAT, traitée avant la chaîne INPUT d'UFW",
+          "correct": true
+        },
+        {
+          "label": "UFW est incompatible avec Linux moderne",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 3,
+      "subtheme": "DOCKER-USER",
+      "type": "MCQ",
+      "prompt": "Dans quelle chaîne placer ses filtres pour qu'ils soient respectés face à Docker ?",
+      "justification": "DOCKER-USER est la seule chaîne que Docker traite avant ses propres règles : les filtres qu'on y place sont donc respectés. INPUT est contournée par le NAT, OUTPUT concerne le trafic sortant de l'hôte, et FORWARD est gérée par Docker lui-même.",
+      "remediation": "Retiens : filtrer Docker = chaîne DOCKER-USER (respectée avant les règles Docker).",
+      "options": [
+        {
+          "label": "INPUT",
+          "correct": false
+        },
+        {
+          "label": "OUTPUT",
+          "correct": false
+        },
+        {
+          "label": "FORWARD",
+          "correct": false
+        },
+        {
+          "label": "DOCKER-USER",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 3,
+      "subtheme": "Parade loopback",
+      "type": "MCQ",
+      "prompt": "Comment publier un service pour qu'il ne soit joignable que depuis l'hôte ?",
+      "justification": "Publier sur loopback avec -p 127.0.0.1:5432:5432 : le service n'est joignable que depuis l'hôte, pas de l'extérieur. -p 0.0.0.0:... l'exposerait sur toutes les interfaces, EXPOSE ne publie pas, et --network host retirerait l'isolation.",
+      "remediation": "Retiens : -p 127.0.0.1:PORT:PORT = accessible seulement depuis l'hôte.",
+      "options": [
+        {
+          "label": "Publier sur loopback : -p 127.0.0.1:5432:5432",
+          "correct": true
+        },
+        {
+          "label": "Publier sur toutes les interfaces : -p 0.0.0.0:5432:5432",
+          "correct": false
+        },
+        {
+          "label": "Ajouter EXPOSE 5432 au Dockerfile",
+          "correct": false
+        },
+        {
+          "label": "Lancer le conteneur avec --network host",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 3,
+      "subtheme": "nsenter netns",
+      "type": "MCQ",
+      "prompt": "Quel outil permet d'entrer dans le network namespace d'un conteneur minimal pour y lancer des outils réseau ?",
+      "justification": "nsenter -t <pid> -n entre dans le netns du conteneur et permet d'y lancer ip, ss ou tcpdump, même si l'image est minimale. docker build construit une image, docker commit fige un conteneur, et chmod change des permissions.",
+      "remediation": "Retiens : nsenter -t <pid> -n = entrer dans le netns pour diagnostiquer, même image minimale.",
+      "options": [
+        {
+          "label": "docker build",
+          "correct": false
+        },
+        {
+          "label": "nsenter -t <pid> -n",
+          "correct": true
+        },
+        {
+          "label": "docker commit",
+          "correct": false
+        },
+        {
+          "label": "chmod",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 3,
+      "subtheme": "ss ports",
+      "type": "MCQ",
+      "prompt": "Quel outil montre les ports en écoute et les connexions (successeur de netstat) ?",
+      "justification": "ss montre les sockets en écoute et les connexions ; c'est le successeur de netstat. ip gère interfaces et routes, tcpdump capture les paquets, et nsenter entre dans un namespace — aucun n'est le remplaçant direct de netstat.",
+      "remediation": "Retiens : ss = voir les ports en écoute et les connexions (remplace netstat).",
+      "options": [
+        {
+          "label": "ip",
+          "correct": false
+        },
+        {
+          "label": "tcpdump",
+          "correct": false
+        },
+        {
+          "label": "ss",
+          "correct": true
+        },
+        {
+          "label": "nsenter",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 3,
+      "subtheme": "MTU overlay",
+      "type": "MCQ",
+      "prompt": "Sur un overlay, un `curl` entre conteneurs se fige sans erreur claire : quelle piste vérifier ?",
+      "justification": "Une MTU mal réglée sur l'overlay casse les gros paquets et fait « pendre » les connexions sans erreur claire : c'est la première piste. Ce n'est pas d'abord le DNS, ni le CPU, ni l'espace disque.",
+      "remediation": "Retiens : overlay + connexions figées sans erreur = suspecter la MTU.",
+      "options": [
+        {
+          "label": "La charge CPU de l'hôte",
+          "correct": false
+        },
+        {
+          "label": "L'espace disque restant",
+          "correct": false
+        },
+        {
+          "label": "La version de l'image de base",
+          "correct": false
+        },
+        {
+          "label": "La MTU de l'overlay",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 3,
+      "subtheme": "UFW contourné",
+      "type": "TRUE_FALSE",
+      "prompt": "Docker contourne UFW parce que ses règles sont dans la chaîne NAT, traitée avant la chaîne INPUT gérée par UFW.",
+      "justification": "Vrai : le trafic vers un conteneur publié est aiguillé par le NAT avant d'atteindre les règles INPUT d'UFW, qui est donc contourné à l'insu de l'administrateur.",
+      "remediation": "Retiens : NAT (avant INPUT) = UFW contourné pour les ports publiés.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 3,
+      "subtheme": "INPUT filtre les conteneurs",
+      "type": "TRUE_FALSE",
+      "prompt": "La chaîne INPUT d'UFW filtre correctement le trafic destiné aux conteneurs publiés.",
+      "justification": "Faux : le trafic vers les conteneurs passe par le NAT (et FORWARD), pas par INPUT ; les règles INPUT d'UFW ne le filtrent donc pas. Il faut DOCKER-USER ou ufw-docker.",
+      "remediation": "Retiens : INPUT ne voit pas le trafic conteneur ; utilise DOCKER-USER.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 3,
+      "subtheme": "Parades UFW",
+      "type": "MULTI",
+      "prompt": "Quelles sont de bonnes parades au piège UFW ? (plusieurs réponses)",
+      "justification": "Ne pas publier le service interne, publier sur 127.0.0.1, et filtrer dans DOCKER-USER (ou via ufw-docker) sont les bonnes parades. Compter sur la chaîne INPUT d'UFW est inefficace, et supprimer docker0 casserait le réseau.",
+      "remediation": "Retiens : parades = ne pas publier / loopback / DOCKER-USER (ufw-docker).",
+      "options": [
+        {
+          "label": "Ne pas publier le service interne",
+          "correct": true
+        },
+        {
+          "label": "Publier seulement sur 127.0.0.1",
+          "correct": true
+        },
+        {
+          "label": "Filtrer dans DOCKER-USER (ou via ufw-docker)",
+          "correct": true
+        },
+        {
+          "label": "Compter sur la chaîne INPUT d'UFW",
+          "correct": false
+        },
+        {
+          "label": "Supprimer docker0",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "sous-le-capot-ufw",
+      "difficulty": 3,
+      "subtheme": "Outils de dépannage",
+      "type": "MULTI",
+      "prompt": "Quels outils aident à dépanner le réseau dans un conteneur minimal (via nsenter) ? (plusieurs réponses)",
+      "justification": "ip (interfaces et routes), ss (ports en écoute) et tcpdump (capture de paquets) sont les bons outils, lancés dans le netns via nsenter. docker build et EXPOSE ne sont pas des outils de diagnostic réseau.",
+      "remediation": "Retiens : boîte à outils netns = ip + ss + tcpdump (via nsenter).",
+      "options": [
+        {
+          "label": "ip (interfaces et routes)",
+          "correct": true
+        },
+        {
+          "label": "ss (ports en écoute et connexions)",
+          "correct": true
+        },
+        {
+          "label": "tcpdump (capture de paquets)",
+          "correct": true
+        },
+        {
+          "label": "docker build",
+          "correct": false
+        },
+        {
+          "label": "EXPOSE",
+          "correct": false
+        }
+      ]
+    }
+  ]
+}

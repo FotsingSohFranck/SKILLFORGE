@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (9/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (17/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -12,14 +12,14 @@
 - [x] docker/docker-basics
 - [x] docker/third-party-images
 - [x] docker/building-images
-- [ ] docker/container-registries
-- [ ] docker/running-containers
-- [ ] docker/data-persistence
-- [ ] docker/container-networking
-- [ ] docker/docker-cli
-- [ ] docker/container-security
-- [ ] docker/developer-experience
-- [ ] docker/deploying-containers
+- [x] docker/container-registries
+- [x] docker/running-containers
+- [x] docker/data-persistence
+- [x] docker/container-networking
+- [x] docker/docker-cli
+- [x] docker/container-security
+- [x] docker/developer-experience
+- [x] docker/deploying-containers
 
 ## api-security (18)
 - [ ] api-security/security-basics
