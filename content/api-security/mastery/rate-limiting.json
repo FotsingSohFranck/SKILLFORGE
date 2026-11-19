@@ -1,0 +1,3178 @@
+{
+  "ref": "mastery-rate-limiting",
+  "node": "rate-limiting",
+  "title": "Épreuve de maîtrise — Limitation de débit & anti-abus",
+  "objective": "Valider la maîtrise de la limitation de débit et de la protection anti-abus d'une API : pourquoi plafonner le trafic, les algorithmes de comptage (fenêtre fixe, fenêtre glissante, seau à jetons), le choix de la clé de limitation et la réponse HTTP 429, ainsi que les quotas et les défenses des endpoints sensibles (backoff, CAPTCHA).",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    {
+      "key": "fondamentaux-limitation",
+      "label": "Fondamentaux de la limitation de débit",
+      "weight": 25
+    },
+    {
+      "key": "algorithmes-comptage",
+      "label": "Algorithmes de comptage du débit",
+      "weight": 25
+    },
+    {
+      "key": "cles-et-reponse-429",
+      "label": "Clés de limitation & réponse 429",
+      "weight": 25
+    },
+    {
+      "key": "quotas-et-anti-abus",
+      "label": "Quotas & protection anti-abus",
+      "weight": 25
+    }
+  ],
+  "questions": [
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 1,
+      "subtheme": "Définition",
+      "type": "MCQ",
+      "prompt": "Que signifie « limiter le débit » d'une API ?",
+      "justification": "Limiter le débit, c'est plafonner le nombre de requêtes par appelant et par fenêtre de temps (par exemple 100 par minute). Le chiffrement, la compression et l'authentification sont d'autres mécanismes sans rapport direct.",
+      "remediation": "Retenez : limiter le débit = un plafond de requêtes par appelant et par fenêtre de temps.",
+      "options": [
+        {
+          "label": "Plafonner le nombre de requêtes qu'un même appelant peut envoyer pendant une durée donnée",
+          "correct": true
+        },
+        {
+          "label": "Chiffrer chaque requête envoyée au serveur",
+          "correct": false
+        },
+        {
+          "label": "Compresser les réponses pour gagner de la bande passante",
+          "correct": false
+        },
+        {
+          "label": "Authentifier chaque requête avec un mot de passe",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 1,
+      "subtheme": "Ordre de grandeur",
+      "type": "MCQ",
+      "prompt": "Lequel de ces énoncés est un exemple typique de limite de débit ?",
+      "justification": "Une limite de débit s'exprime en nombre de requêtes par unité de temps, comme « 100 requêtes par minute ». Les autres énoncés mélangent taille, nombre d'utilisateurs ou rétention, qui ne sont pas des débits.",
+      "remediation": "Une limite de débit est toujours un nombre de requêtes rapporté à une fenêtre de temps.",
+      "options": [
+        {
+          "label": "100 requêtes par minute",
+          "correct": true
+        },
+        {
+          "label": "100 Mo par requête",
+          "correct": false
+        },
+        {
+          "label": "100 utilisateurs maximum sur la plateforme",
+          "correct": false
+        },
+        {
+          "label": "100 jours de rétention des journaux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 1,
+      "subtheme": "Credential stuffing",
+      "type": "MCQ",
+      "prompt": "En quoi consiste le bourrage d'identifiants (credential stuffing) ?",
+      "justification": "Le credential stuffing rejoue en masse des identifiants volés sur d'autres sites. Les autres propositions décrivent le vol de certificat, l'injection SQL et l'interception réseau, qui sont d'autres attaques.",
+      "remediation": "Credential stuffing = rejouer en masse des couples identifiant/mot de passe volés.",
+      "options": [
+        {
+          "label": "Essayer des milliers de couples identifiant/mot de passe volés ailleurs pour trouver ceux qui marchent",
+          "correct": true
+        },
+        {
+          "label": "Voler les certificats TLS du serveur",
+          "correct": false
+        },
+        {
+          "label": "Injecter du code SQL dans un formulaire",
+          "correct": false
+        },
+        {
+          "label": "Intercepter et déchiffrer le trafic réseau",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 1,
+      "subtheme": "DoS",
+      "type": "MCQ",
+      "prompt": "Quel est l'objectif d'un déni de service (DoS) applicatif ?",
+      "justification": "Un DoS cherche à submerger le service pour qu'il ne réponde plus aux vrais utilisateurs. Lire la base, voler des clés ou remplacer un certificat sont des objectifs d'autres attaques.",
+      "remediation": "DoS = saturer les ressources pour rendre le service indisponible.",
+      "options": [
+        {
+          "label": "Saturer le serveur de requêtes jusqu'à le rendre indisponible",
+          "correct": true
+        },
+        {
+          "label": "Lire les mots de passe stockés en base",
+          "correct": false
+        },
+        {
+          "label": "Voler les clés d'API des clients",
+          "correct": false
+        },
+        {
+          "label": "Remplacer le certificat du serveur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 1,
+      "subtheme": "Abus involontaire",
+      "type": "MCQ",
+      "prompt": "Comment une boucle buggée côté client peut-elle nuire au service ?",
+      "justification": "Un client mal écrit qui boucle génère un flot de requêtes accidentel, aussi dangereux pour la disponibilité qu'une attaque. Les autres propositions n'ont aucun rapport avec une boucle de requêtes.",
+      "remediation": "Un bug client qui boucle est un abus involontaire que la limitation de débit absorbe.",
+      "options": [
+        {
+          "label": "Elle peut rappeler l'API en boucle et matraquer le service sans intention malveillante",
+          "correct": true
+        },
+        {
+          "label": "Elle chiffre le trafic deux fois de suite",
+          "correct": false
+        },
+        {
+          "label": "Elle supprime la base de données du serveur",
+          "correct": false
+        },
+        {
+          "label": "Elle renouvelle automatiquement le certificat",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 1,
+      "subtheme": "Portée",
+      "type": "MCQ",
+      "prompt": "Contre quoi la limitation de débit protège-t-elle ?",
+      "justification": "La limitation plafonne tout trafic excessif, qu'il vienne d'un attaquant ou d'un client qui boucle. Elle ne se limite pas à un seul des deux cas et ne traite pas les données au repos.",
+      "remediation": "La limitation de débit couvre les abus volontaires comme les accidents.",
+      "options": [
+        {
+          "label": "À la fois les abus volontaires et les accidents",
+          "correct": true
+        },
+        {
+          "label": "Uniquement les attaques volontaires",
+          "correct": false
+        },
+        {
+          "label": "Uniquement les bugs internes du serveur",
+          "correct": false
+        },
+        {
+          "label": "Uniquement les fuites de données au repos",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 1,
+      "subtheme": "Rythme des attaques",
+      "type": "TRUE_FALSE",
+      "prompt": "Sans limite de débit, un attaquant peut tester des identifiants volés très rapidement.",
+      "justification": "Vrai : en l'absence de plafond, l'attaquant enchaîne les essais à grande vitesse, ce qui rend le credential stuffing efficace.",
+      "remediation": "Sans plafond, la vitesse d'essai n'est bornée que par le débit réseau — d'où l'intérêt de limiter.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 1,
+      "subtheme": "Double rôle",
+      "type": "TRUE_FALSE",
+      "prompt": "La limitation de débit ne sert qu'à contrer des attaques volontaires, jamais les accidents.",
+      "justification": "Faux : elle protège aussi contre les accidents, comme une boucle client buggée qui matraque l'API involontairement.",
+      "remediation": "Retenez son double rôle : contre les abus volontaires ET les accidents.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 1,
+      "subtheme": "Menaces couvertes",
+      "type": "MULTI",
+      "prompt": "Quels dangers la limitation de débit aide-t-elle à contenir ?",
+      "justification": "La limitation freine le credential stuffing, absorbe les floods DoS et contient les boucles buggées. L'expiration d'un certificat ou une faute de frappe ne sont pas des problèmes de volume de requêtes.",
+      "remediation": "La limitation de débit cible les problèmes de volume : bruteforce, DoS, boucles.",
+      "options": [
+        {
+          "label": "Le bourrage d'identifiants (credential stuffing)",
+          "correct": true
+        },
+        {
+          "label": "Le déni de service applicatif",
+          "correct": true
+        },
+        {
+          "label": "Les boucles client buggées",
+          "correct": true
+        },
+        {
+          "label": "L'expiration du certificat TLS",
+          "correct": false
+        },
+        {
+          "label": "Une faute de frappe dans un mot de passe",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 1,
+      "subtheme": "Caractéristiques",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur la limitation de débit sont vraies ?",
+      "justification": "La limitation plafonne un débit par appelant, sur une fenêtre de temps, et couvre aussi les accidents. Elle ne chiffre rien et ne remplace pas l'authentification.",
+      "remediation": "La limitation de débit cadre le volume ; le chiffrement et l'authentification restent des mécanismes distincts.",
+      "options": [
+        {
+          "label": "Elle plafonne les requêtes d'un appelant",
+          "correct": true
+        },
+        {
+          "label": "Elle protège aussi contre les accidents",
+          "correct": true
+        },
+        {
+          "label": "Elle s'exprime sur une fenêtre de temps",
+          "correct": true
+        },
+        {
+          "label": "Elle chiffre les communications",
+          "correct": false
+        },
+        {
+          "label": "Elle remplace l'authentification des utilisateurs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 2,
+      "subtheme": "Effet sur le bruteforce",
+      "type": "MCQ",
+      "prompt": "Pourquoi un plafond de requêtes ralentit-il le credential stuffing ?",
+      "justification": "En bornant le nombre d'essais par fenêtre, on étire mécaniquement la durée d'une attaque par liste. Le plafond ne chiffre, ne modifie ni ne supprime quoi que ce soit.",
+      "remediation": "Un plafond de requêtes borne le nombre d'essais par unité de temps, ce qui ralentit le bruteforce.",
+      "options": [
+        {
+          "label": "Parce que l'attaquant ne peut tester qu'un nombre limité de couples par fenêtre de temps",
+          "correct": true
+        },
+        {
+          "label": "Parce qu'il chiffre les mots de passe testés",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'il change les identifiants volés",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'il supprime les comptes attaqués",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 2,
+      "subtheme": "Abus involontaire",
+      "type": "MCQ",
+      "prompt": "Même sans attaquant, pourquoi la limitation de débit reste-t-elle utile ?",
+      "justification": "Un client buggé qui boucle peut saturer le service sans malveillance ; la limitation l'absorbe. Elle n'accélère pas les réponses, ne les compresse pas et ne gère pas les certificats.",
+      "remediation": "La limitation protège la disponibilité face aux boucles client, pas seulement face aux attaques.",
+      "options": [
+        {
+          "label": "Pour contenir les clients mal écrits qui rappellent l'API en boucle",
+          "correct": true
+        },
+        {
+          "label": "Pour accélérer les temps de réponse",
+          "correct": false
+        },
+        {
+          "label": "Pour réduire la taille des réponses",
+          "correct": false
+        },
+        {
+          "label": "Pour éviter de renouveler les certificats",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 2,
+      "subtheme": "Facteur limitant",
+      "type": "MCQ",
+      "prompt": "Un attaquant disposant de millions de couples volés est surtout freiné par quoi ?",
+      "justification": "Peu importe la taille de sa liste, c'est le plafond d'essais par fenêtre qui étire la durée de l'attaque. La longueur des mots de passe, la base ou la version de TLS n'y changent rien directement.",
+      "remediation": "Face à une grosse liste volée, c'est le débit d'essais autorisé qui compte.",
+      "options": [
+        {
+          "label": "La limite du nombre d'essais autorisés par fenêtre de temps",
+          "correct": true
+        },
+        {
+          "label": "La longueur des mots de passe testés",
+          "correct": false
+        },
+        {
+          "label": "Le type de base de données utilisé",
+          "correct": false
+        },
+        {
+          "label": "La version de TLS du serveur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 2,
+      "subtheme": "Pilier de sécurité",
+      "type": "MCQ",
+      "prompt": "La limitation de débit est avant tout une mesure de quel type ?",
+      "justification": "En plafonnant le trafic, la limitation protège surtout la disponibilité du service. Elle ne traite ni la confidentialité au repos, ni la non-répudiation, ni la conformité réglementaire en tant que telle.",
+      "remediation": "Classez la limitation de débit du côté de la disponibilité.",
+      "options": [
+        {
+          "label": "Disponibilité et résistance aux abus",
+          "correct": true
+        },
+        {
+          "label": "Confidentialité des données au repos",
+          "correct": false
+        },
+        {
+          "label": "Non-répudiation des transactions",
+          "correct": false
+        },
+        {
+          "label": "Conformité réglementaire RGPD",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 2,
+      "subtheme": "Limites intrinsèques",
+      "type": "MCQ",
+      "prompt": "Quel scénario n'est PAS directement atténué par la seule limitation de débit ?",
+      "justification": "Un token valide employé à cadence normale passe sous le seuil et n'est pas repéré par la limitation. En revanche, bruteforce rapide, boucle agressive et flood sont bien des excès de volume.",
+      "remediation": "La limitation cadre le volume ; elle ne détecte pas un usage normal d'un jeton volé.",
+      "options": [
+        {
+          "label": "Un token déjà volé, utilisé à un rythme tout à fait normal",
+          "correct": true
+        },
+        {
+          "label": "Le bourrage d'identifiants très rapide",
+          "correct": false
+        },
+        {
+          "label": "Une boucle client agressive",
+          "correct": false
+        },
+        {
+          "label": "Un flood DoS applicatif",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 2,
+      "subtheme": "Protection des vrais usagers",
+      "type": "MCQ",
+      "prompt": "Pourquoi dit-on que la limitation protège le service « pour les vrais utilisateurs » ?",
+      "justification": "En écrêtant les abus, la limitation garde des ressources disponibles pour le trafic légitime. Elle ne chiffre rien, n'augmente pas les quotas et n'accélère pas les connexions.",
+      "remediation": "Écrêter les abus préserve les ressources partagées pour les usagers légitimes.",
+      "options": [
+        {
+          "label": "Parce qu'elle empêche un flot abusif de saturer les ressources partagées",
+          "correct": true
+        },
+        {
+          "label": "Parce qu'elle chiffre les données des utilisateurs",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'elle augmente leur quota",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'elle accélère leur connexion",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 2,
+      "subtheme": "Boucles absorbées",
+      "type": "TRUE_FALSE",
+      "prompt": "Une boucle client qui rappelle l'API sans arrêt est un abus involontaire que la limitation peut absorber.",
+      "justification": "Vrai : la limitation plafonne ce flot accidentel exactement comme elle plafonnerait une attaque.",
+      "remediation": "Une boucle buggée est un abus involontaire : la limitation la contient comme un abus volontaire.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 2,
+      "subtheme": "Pas une protection absolue",
+      "type": "TRUE_FALSE",
+      "prompt": "La limitation de débit empêche totalement le credential stuffing.",
+      "justification": "Faux : elle le ralentit fortement mais ne l'empêche pas totalement ; un attaquant patient ou distribué reste possible.",
+      "remediation": "La limitation ralentit le bruteforce ; elle ne le supprime pas — il faut d'autres couches.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 2,
+      "subtheme": "Effets réels",
+      "type": "MULTI",
+      "prompt": "Parmi ces effets, lesquels relèvent bien de la limitation de débit ?",
+      "justification": "La limitation ralentit le bruteforce, protège la disponibilité et absorbe les boucles. Elle ne garantit pas l'intégrité au repos et ne remplace pas l'authentification.",
+      "remediation": "Ses effets tournent autour du volume et de la disponibilité, pas de l'intégrité ni de l'identité.",
+      "options": [
+        {
+          "label": "Ralentir le bruteforce par liste",
+          "correct": true
+        },
+        {
+          "label": "Protéger la disponibilité du service",
+          "correct": true
+        },
+        {
+          "label": "Absorber les boucles client buggées",
+          "correct": true
+        },
+        {
+          "label": "Garantir l'intégrité des données au repos",
+          "correct": false
+        },
+        {
+          "label": "Authentifier l'utilisateur à la place du login",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 2,
+      "subtheme": "Menaces exploitant l absence de plafond",
+      "type": "MULTI",
+      "prompt": "Quelles menaces exploitent directement l'absence de plafond de requêtes ?",
+      "justification": "Bruteforce, DoS et énumération rapide profitent tous d'un débit non borné. L'interception TLS et l'élévation de privilèges relèvent d'autres failles, pas du volume.",
+      "remediation": "L'absence de plafond nourrit les attaques de volume : stuffing, DoS, énumération.",
+      "options": [
+        {
+          "label": "Le credential stuffing",
+          "correct": true
+        },
+        {
+          "label": "Le DoS applicatif",
+          "correct": true
+        },
+        {
+          "label": "L'énumération rapide de comptes",
+          "correct": true
+        },
+        {
+          "label": "L'interception du trafic TLS",
+          "correct": false
+        },
+        {
+          "label": "L'élévation de privilèges par rôle",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 3,
+      "subtheme": "Attaque distribuée",
+      "type": "MCQ",
+      "prompt": "Face à un botnet réparti sur des milliers d'adresses IP, que vaut une limitation par IP seule ?",
+      "justification": "Un botnet distribué dilue le trafic sur de nombreuses IP, chacune passant sous le plafond par IP. La limitation par IP ne bloque donc pas l'ensemble ; elle ne chiffre rien et n'augmente aucun quota.",
+      "remediation": "Contre une attaque distribuée, la clé « IP » seule est contournée : il faut d'autres signaux.",
+      "options": [
+        {
+          "label": "Elle devient insuffisante, car chaque IP reste individuellement sous le seuil",
+          "correct": true
+        },
+        {
+          "label": "Elle bloque instantanément tout le botnet",
+          "correct": false
+        },
+        {
+          "label": "Elle chiffre les requêtes du botnet",
+          "correct": false
+        },
+        {
+          "label": "Elle augmente automatiquement le quota global",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 3,
+      "subtheme": "Verrouillage vs limitation",
+      "type": "MCQ",
+      "prompt": "Pourquoi la limitation de débit ne remplace-t-elle pas le verrouillage de compte après échecs ?",
+      "justification": "La limitation raisonne en débit par clé, pas en nombre d'échecs par compte dans le temps ; le verrouillage, lui, cible l'historique d'un compte. Les autres propositions sont hors sujet.",
+      "remediation": "Limitation = rythme ; verrouillage/backoff = historique d'échecs d'un compte. Les deux se complètent.",
+      "options": [
+        {
+          "label": "Parce qu'elle plafonne le rythme global mais ne suit pas l'historique d'échecs d'un compte précis",
+          "correct": true
+        },
+        {
+          "label": "Parce qu'elle est plus lente à exécuter",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'elle chiffre le compte visé",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'elle expire avec le certificat",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 3,
+      "subtheme": "Low and slow",
+      "type": "MCQ",
+      "prompt": "Quel est l'objectif d'un attaquant « low and slow » (peu de requêtes, lentement) ?",
+      "justification": "Le « low and slow » dose volontairement son trafic pour passer sous le plafond et la détection. Il ne cherche pas la saturation brutale, ne chiffre pas pour se cacher et ne renouvelle pas de tokens.",
+      "remediation": "Un attaquant « low and slow » reste volontairement sous le seuil — d'où le besoin de détection comportementale.",
+      "options": [
+        {
+          "label": "Rester sous le seuil de limitation pour ne pas se faire repérer",
+          "correct": true
+        },
+        {
+          "label": "Saturer le serveur d'un seul coup",
+          "correct": false
+        },
+        {
+          "label": "Chiffrer le trafic pour se cacher",
+          "correct": false
+        },
+        {
+          "label": "Renouveler ses tokens en continu",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 3,
+      "subtheme": "Classement CIA",
+      "type": "MCQ",
+      "prompt": "La limitation de débit relève principalement de quel pilier de la sécurité ?",
+      "justification": "En protégeant le service contre la saturation, la limitation sert d'abord la disponibilité. Elle ne vise ni la confidentialité, ni la non-répudiation, ni le chiffrement au repos.",
+      "remediation": "Dans le triptyque CIA, la limitation de débit soutient la disponibilité.",
+      "options": [
+        {
+          "label": "La disponibilité",
+          "correct": true
+        },
+        {
+          "label": "La confidentialité",
+          "correct": false
+        },
+        {
+          "label": "La non-répudiation",
+          "correct": false
+        },
+        {
+          "label": "Le chiffrement au repos",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 3,
+      "subtheme": "Défense combinée",
+      "type": "MCQ",
+      "prompt": "Pourquoi combiner limitation de débit et détection comportementale ?",
+      "justification": "La limitation ne voit que le débit ; la détection comportementale repère les motifs suspects d'un trafic qui reste sous le plafond. Les autres propositions n'ont aucun rapport.",
+      "remediation": "Volume (limitation) + motifs anormaux (détection) : deux couches complémentaires.",
+      "options": [
+        {
+          "label": "La limitation cadre le volume, la détection repère les schémas anormaux même sous le seuil",
+          "correct": true
+        },
+        {
+          "label": "Pour chiffrer le trafic deux fois",
+          "correct": false
+        },
+        {
+          "label": "Pour doubler le quota des clients",
+          "correct": false
+        },
+        {
+          "label": "Pour accélérer la résolution DNS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 3,
+      "subtheme": "Compteur local",
+      "type": "MCQ",
+      "prompt": "Dans une architecture multi-instances, pourquoi un compteur de limitation purement local est-il risqué ?",
+      "justification": "Avec N instances ayant chacune leur compteur, un appelant peut atteindre N fois le plafond visé. Le problème est la cohérence, pas la mémoire, l'expiration ou le chiffrement.",
+      "remediation": "Un compteur local par instance fait fuir le plafond ×N : il faut un état partagé (ex. Redis).",
+      "options": [
+        {
+          "label": "Chaque instance ignore le trafic vu par les autres, donc le plafond réel est multiplié par le nombre d'instances",
+          "correct": true
+        },
+        {
+          "label": "Il consomme trop de mémoire",
+          "correct": false
+        },
+        {
+          "label": "Il expire trop vite",
+          "correct": false
+        },
+        {
+          "label": "Il chiffre mal les compteurs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 3,
+      "subtheme": "Contournement low and slow",
+      "type": "TRUE_FALSE",
+      "prompt": "Un attaquant « low and slow » peut contourner un plafond trop permissif en restant sous le seuil.",
+      "justification": "Vrai : si le seuil est généreux, un trafic lent et discret passe sans déclencher la limitation.",
+      "remediation": "Un seuil trop permissif laisse passer le « low and slow » : calibrez le plafond et ajoutez de la détection.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 3,
+      "subtheme": "Effet de la distribution",
+      "type": "TRUE_FALSE",
+      "prompt": "Répartir une attaque sur de très nombreuses IP n'a aucun effet sur une limitation purement par IP.",
+      "justification": "Faux : au contraire, distribuer l'attaque contourne précisément une limitation par IP, puisque chaque IP reste sous le seuil.",
+      "remediation": "La distribution sur de nombreuses IP est justement la parade au plafond par IP.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 3,
+      "subtheme": "Pourquoi insuffisant",
+      "type": "MULTI",
+      "prompt": "Pourquoi la seule limitation de débit ne suffit-elle pas contre un attaquant déterminé ?",
+      "justification": "Distribution, « low and slow » et jeton volé échappent tous au simple plafond. La limitation ne chiffre pas les données au repos et ne gère pas l'authentification.",
+      "remediation": "Un attaquant déterminé contourne un plafond simple : combinez plusieurs couches.",
+      "options": [
+        {
+          "label": "Il peut se distribuer sur plusieurs IP",
+          "correct": true
+        },
+        {
+          "label": "Il peut jouer « low and slow »",
+          "correct": true
+        },
+        {
+          "label": "Elle n'empêche pas l'usage d'un token déjà volé",
+          "correct": true
+        },
+        {
+          "label": "Elle chiffre les données au repos",
+          "correct": false
+        },
+        {
+          "label": "Elle authentifie à la place de l'application",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fondamentaux-limitation",
+      "difficulty": 3,
+      "subtheme": "Mesures complémentaires",
+      "type": "MULTI",
+      "prompt": "Quelles mesures complètent utilement la limitation de débit contre les abus ?",
+      "justification": "Détection, backoff par compte et CAPTCHA renforcent la défense. Désactiver TLS ou augmenter le quota affaiblirait au contraire la protection.",
+      "remediation": "Empilez détection, backoff et CAPTCHA au-dessus de la limitation de débit.",
+      "options": [
+        {
+          "label": "La détection comportementale",
+          "correct": true
+        },
+        {
+          "label": "Le verrouillage ou backoff par compte",
+          "correct": true
+        },
+        {
+          "label": "Le CAPTCHA sur les endpoints sensibles",
+          "correct": true
+        },
+        {
+          "label": "La désactivation de TLS",
+          "correct": false
+        },
+        {
+          "label": "L'augmentation du quota",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 1,
+      "subtheme": "Fenêtre fixe",
+      "type": "MCQ",
+      "prompt": "En quoi consiste l'algorithme de fenêtre fixe (fixed window) ?",
+      "justification": "La fenêtre fixe compte par tranches de temps figées (chaque minute, par exemple) et remet le compteur à zéro à la tranche suivante. Les autres descriptions correspondent à la fenêtre glissante, au seau à jetons et au chiffrement.",
+      "remediation": "Fenêtre fixe = tranches de temps figées, compteur remis à zéro à chaque tranche.",
+      "options": [
+        {
+          "label": "Découper le temps en tranches fixes et compter les requêtes dans la tranche courante",
+          "correct": true
+        },
+        {
+          "label": "Regarder toujours les 60 dernières secondes glissantes",
+          "correct": false
+        },
+        {
+          "label": "Remplir un seau de jetons à vitesse constante",
+          "correct": false
+        },
+        {
+          "label": "Chiffrer chaque requête entrante",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 1,
+      "subtheme": "Fenêtre glissante",
+      "type": "MCQ",
+      "prompt": "Que regarde l'algorithme de fenêtre glissante (sliding window) ?",
+      "justification": "La fenêtre glissante considère une fenêtre continue se déplaçant avec le temps, par exemple les 60 dernières secondes. Les autres propositions décrivent la fenêtre fixe, le seau à jetons et le quota.",
+      "remediation": "Fenêtre glissante = on regarde en continu les N dernières secondes.",
+      "options": [
+        {
+          "label": "Toujours les N dernières secondes qui précèdent l'instant présent",
+          "correct": true
+        },
+        {
+          "label": "Une tranche figée remise à zéro régulièrement",
+          "correct": false
+        },
+        {
+          "label": "Un seau de jetons qui se remplit",
+          "correct": false
+        },
+        {
+          "label": "Le quota mensuel du client",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 1,
+      "subtheme": "Seau à jetons",
+      "type": "MCQ",
+      "prompt": "Dans l'algorithme du seau à jetons, que fait chaque requête acceptée ?",
+      "justification": "Chaque requête prélève un jeton ; s'il n'en reste plus, elle est refusée. Elle n'ajoute pas de jeton, ne change pas la capacité et ne vide pas le seau.",
+      "remediation": "Seau à jetons : une requête = un jeton consommé.",
+      "options": [
+        {
+          "label": "Elle consomme un jeton du seau",
+          "correct": true
+        },
+        {
+          "label": "Elle ajoute un jeton au seau",
+          "correct": false
+        },
+        {
+          "label": "Elle double la capacité du seau",
+          "correct": false
+        },
+        {
+          "label": "Elle remet le seau à zéro",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 1,
+      "subtheme": "Seau vide",
+      "type": "MCQ",
+      "prompt": "Dans le seau à jetons, que se passe-t-il quand il ne reste plus aucun jeton ?",
+      "justification": "Sans jeton disponible, la requête est rejetée (typiquement avec un 429). Elle n'est ni acceptée, ni mise en file infinie, et le quota ne change pas.",
+      "remediation": "Plus de jeton = requête refusée.",
+      "options": [
+        {
+          "label": "La requête est refusée",
+          "correct": true
+        },
+        {
+          "label": "La requête est acceptée quand même",
+          "correct": false
+        },
+        {
+          "label": "La requête est mise en file d'attente infinie",
+          "correct": false
+        },
+        {
+          "label": "Le quota augmente automatiquement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 1,
+      "subtheme": "Recharge du seau",
+      "type": "MCQ",
+      "prompt": "Comment le seau à jetons se recharge-t-il ?",
+      "justification": "Le seau se remplit régulièrement (par exemple 2 jetons par seconde) sans dépasser sa capacité. Il ne se recharge pas à chaque requête, ni une fois par jour, et ne reste pas vide.",
+      "remediation": "Le seau se remplit à débit constant, plafonné par sa capacité.",
+      "options": [
+        {
+          "label": "À vitesse constante jusqu'à un maximum (la capacité)",
+          "correct": true
+        },
+        {
+          "label": "Instantanément à chaque requête",
+          "correct": false
+        },
+        {
+          "label": "Une seule fois par jour",
+          "correct": false
+        },
+        {
+          "label": "Jamais, une fois vidé il reste vide",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 1,
+      "subtheme": "Tolérance aux rafales",
+      "type": "MCQ",
+      "prompt": "Quel algorithme autorise de courtes rafales tant qu'il reste des jetons disponibles ?",
+      "justification": "Le seau à jetons laisse passer une rafale tant que des jetons sont en réserve, puis lisse le débit. La fenêtre fixe et le quota ne modélisent pas cette tolérance de rafale.",
+      "remediation": "Le seau à jetons = tolérance de rafale puis lissage du débit.",
+      "options": [
+        {
+          "label": "Le seau à jetons",
+          "correct": true
+        },
+        {
+          "label": "La fenêtre fixe stricte",
+          "correct": false
+        },
+        {
+          "label": "Aucun algorithme ne le permet",
+          "correct": false
+        },
+        {
+          "label": "Le quota mensuel",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 1,
+      "subtheme": "Remise à zéro",
+      "type": "TRUE_FALSE",
+      "prompt": "La fenêtre fixe remet son compteur à zéro au début de chaque tranche de temps.",
+      "justification": "Vrai : à chaque nouvelle tranche (par exemple chaque minute), le compteur repart de zéro.",
+      "remediation": "Fenêtre fixe : nouveau compteur à chaque nouvelle tranche.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 1,
+      "subtheme": "Coût de calcul",
+      "type": "TRUE_FALSE",
+      "prompt": "La fenêtre glissante est généralement moins coûteuse à calculer que la fenêtre fixe.",
+      "justification": "Faux : la fenêtre glissante est plus juste mais un peu plus coûteuse à calculer que la simple fenêtre fixe.",
+      "remediation": "Fenêtre glissante : plus précise mais plus coûteuse que la fenêtre fixe.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 1,
+      "subtheme": "Les trois algorithmes",
+      "type": "MULTI",
+      "prompt": "Quels sont les trois algorithmes courants de comptage du débit ?",
+      "justification": "Fenêtre fixe, fenêtre glissante et seau à jetons sont les trois méthodes classiques. Le tri par insertion et bcrypt n'ont rien à voir avec le comptage de requêtes.",
+      "remediation": "Les trois classiques : fenêtre fixe, fenêtre glissante, seau à jetons.",
+      "options": [
+        {
+          "label": "La fenêtre fixe",
+          "correct": true
+        },
+        {
+          "label": "La fenêtre glissante",
+          "correct": true
+        },
+        {
+          "label": "Le seau à jetons",
+          "correct": true
+        },
+        {
+          "label": "Le tri par insertion",
+          "correct": false
+        },
+        {
+          "label": "Le hachage bcrypt",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 1,
+      "subtheme": "Propriétés du seau",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le seau à jetons sont vraies ?",
+      "justification": "Le seau se remplit à débit constant, est plafonné par sa capacité et chaque requête y consomme un jeton. Il n'accepte pas sans limite et ne se remet pas à zéro chaque minute (ce serait une fenêtre fixe).",
+      "remediation": "Seau à jetons : recharge constante, capacité plafond, un jeton par requête.",
+      "options": [
+        {
+          "label": "Il se remplit à débit constant",
+          "correct": true
+        },
+        {
+          "label": "Chaque requête consomme un jeton",
+          "correct": true
+        },
+        {
+          "label": "Il possède une capacité maximale",
+          "correct": true
+        },
+        {
+          "label": "Il accepte les requêtes sans aucune limite",
+          "correct": false
+        },
+        {
+          "label": "Il remet son contenu à zéro chaque minute",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 2,
+      "subtheme": "Défaut de la fenêtre fixe",
+      "type": "MCQ",
+      "prompt": "Quel est le principal défaut de la fenêtre fixe ?",
+      "justification": "Comme le compteur repart à zéro à chaque tranche, des requêtes concentrées autour de la frontière de deux tranches peuvent presque doubler le débit visé. Ce n'est pas un problème de rafale interdite, de lenteur ni de jetons.",
+      "remediation": "Défaut classique de la fenêtre fixe : l'effet de bord aux frontières de tranches.",
+      "options": [
+        {
+          "label": "Un pic à cheval sur deux tranches peut faire doubler le débit réellement autorisé",
+          "correct": true
+        },
+        {
+          "label": "Elle refuse toute rafale, même minime",
+          "correct": false
+        },
+        {
+          "label": "Elle est beaucoup trop lente à calculer",
+          "correct": false
+        },
+        {
+          "label": "Elle ignore complètement les jetons",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 2,
+      "subtheme": "Justesse de la glissante",
+      "type": "MCQ",
+      "prompt": "Pourquoi la fenêtre glissante est-elle plus juste que la fenêtre fixe ?",
+      "justification": "En déplaçant la fenêtre avec le temps, la glissante supprime la discontinuité des frontières de tranches. Elle n'utilise pas de jetons, n'est pas plus simple et compte bien les requêtes.",
+      "remediation": "La fenêtre glissante lisse l'effet de bord de la fenêtre fixe.",
+      "options": [
+        {
+          "label": "Elle évite l'effet de bord des frontières en considérant une fenêtre de temps continue",
+          "correct": true
+        },
+        {
+          "label": "Elle utilise des jetons comme le seau",
+          "correct": false
+        },
+        {
+          "label": "Elle est plus simple à implémenter",
+          "correct": false
+        },
+        {
+          "label": "Elle ne compte aucune requête",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 2,
+      "subtheme": "Paramètres du code",
+      "type": "MCQ",
+      "prompt": "Dans le middleware d'exemple, que signifient CAPACITE = 10 et DEBIT = 2 ?",
+      "justification": "CAPACITE borne le seau à 10 jetons et DEBIT le recharge de 2 jetons par seconde. Les autres interprétations confondent ces paramètres avec des quotas, des durées ou des clés.",
+      "remediation": "Capacité = taille du seau ; débit = vitesse de recharge.",
+      "options": [
+        {
+          "label": "10 jetons au maximum dans le seau, et 2 jetons rechargés par seconde",
+          "correct": true
+        },
+        {
+          "label": "10 requêtes par jour et 2 par mois",
+          "correct": false
+        },
+        {
+          "label": "10 secondes de fenêtre et 2 minutes de pause",
+          "correct": false
+        },
+        {
+          "label": "10 adresses IP et 2 clés d'API",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 2,
+      "subtheme": "Taille de rafale",
+      "type": "MCQ",
+      "prompt": "Avec un seau plein de 10 jetons et un débit de 2 jetons/s, combien de requêtes immédiates sont possibles en rafale ?",
+      "justification": "Un seau plein contient 10 jetons, donc 10 requêtes peuvent passer immédiatement avant d'attendre la recharge. Ce n'est ni 2 (le débit), ni 1, ni illimité.",
+      "remediation": "La rafale maximale instantanée vaut la capacité du seau.",
+      "options": [
+        {
+          "label": "Jusqu'à 10 d'un coup",
+          "correct": true
+        },
+        {
+          "label": "2 au maximum",
+          "correct": false
+        },
+        {
+          "label": "Une seule",
+          "correct": false
+        },
+        {
+          "label": "Un nombre illimité",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 2,
+      "subtheme": "Rythme après rafale",
+      "type": "MCQ",
+      "prompt": "Après avoir vidé le seau, à quel rythme les requêtes repassent-elles ?",
+      "justification": "Une fois vidé, le seau ne délivre plus qu'au rythme de recharge (2/s ici). Ce n'est pas 10/s (la capacité), ni zéro, ni illimité.",
+      "remediation": "Seau vidé = débit ramené au rythme de recharge.",
+      "options": [
+        {
+          "label": "Environ au rythme de recharge, soit 2 par seconde",
+          "correct": true
+        },
+        {
+          "label": "10 par seconde",
+          "correct": false
+        },
+        {
+          "label": "Zéro, plus aucune requête ne passe",
+          "correct": false
+        },
+        {
+          "label": "Sans aucune limite",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 2,
+      "subtheme": "Double comportement",
+      "type": "MCQ",
+      "prompt": "Quels deux comportements le seau à jetons combine-t-il ?",
+      "justification": "Le seau absorbe une rafale initiale (jetons en réserve) puis impose le rythme de recharge comme débit moyen. Les autres réponses ne décrivent pas son fonctionnement.",
+      "remediation": "Seau à jetons : rafale tolérée en tête, puis débit moyen lissé.",
+      "options": [
+        {
+          "label": "Tolérer de courtes rafales, puis lisser le débit moyen",
+          "correct": true
+        },
+        {
+          "label": "Refuser tout trafic puis l'accepter",
+          "correct": false
+        },
+        {
+          "label": "Chiffrer puis déchiffrer les requêtes",
+          "correct": false
+        },
+        {
+          "label": "Compter les requêtes puis les oublier",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 2,
+      "subtheme": "Effet de bord",
+      "type": "TRUE_FALSE",
+      "prompt": "Avec la fenêtre fixe, deux rafales de part et d'autre d'une frontière de tranche peuvent dépasser le débit visé.",
+      "justification": "Vrai : c'est l'effet de bord caractéristique de la fenêtre fixe, qui peut presque doubler le débit sur ce cas.",
+      "remediation": "Fenêtre fixe : attention au doublement possible aux frontières de tranches.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 2,
+      "subtheme": "Rafale et seau",
+      "type": "TRUE_FALSE",
+      "prompt": "Le seau à jetons interdit toute rafale, même courte.",
+      "justification": "Faux : le seau autorise justement les courtes rafales tant qu'il reste des jetons en réserve.",
+      "remediation": "Le seau à jetons tolère les rafales courtes — c'est une de ses forces.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 2,
+      "subtheme": "Caractéristiques fenêtre fixe",
+      "type": "MULTI",
+      "prompt": "Quelles caractéristiques correspondent à la fenêtre fixe ?",
+      "justification": "La fenêtre fixe est simple mais souffre de l'effet de bord qui peut doubler le débit. Elle coûte moins (pas plus) que la glissante et ne lisse pas parfaitement le trafic.",
+      "remediation": "Fenêtre fixe : simple et peu coûteuse, mais imprécise aux frontières.",
+      "options": [
+        {
+          "label": "Simple à implémenter",
+          "correct": true
+        },
+        {
+          "label": "Effet de bord aux frontières de tranches",
+          "correct": true
+        },
+        {
+          "label": "Peut presque doubler le débit sur un pic",
+          "correct": true
+        },
+        {
+          "label": "Coûte plus cher que la fenêtre glissante",
+          "correct": false
+        },
+        {
+          "label": "Lisse parfaitement le trafic",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 2,
+      "subtheme": "Réglages du seau",
+      "type": "MULTI",
+      "prompt": "Dans le seau à jetons, quels paramètres règlent son comportement ?",
+      "justification": "Capacité, débit de recharge et coût par requête déterminent le comportement du seau. La version de TLS et le code HTTP de succès n'influent pas sur le comptage.",
+      "remediation": "Réglez un seau via sa capacité, son débit de recharge et le coût par requête.",
+      "options": [
+        {
+          "label": "La capacité maximale du seau",
+          "correct": true
+        },
+        {
+          "label": "Le débit de recharge",
+          "correct": true
+        },
+        {
+          "label": "Le coût en jetons d'une requête",
+          "correct": true
+        },
+        {
+          "label": "La version de TLS",
+          "correct": false
+        },
+        {
+          "label": "Le code HTTP renvoyé en cas de succès",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 3,
+      "subtheme": "Cache partagé",
+      "type": "MCQ",
+      "prompt": "Pourquoi stocke-t-on les compteurs de limitation dans un cache partagé (ex. Redis) plutôt qu'en mémoire locale ?",
+      "justification": "Un cache partagé centralise l'état de limitation, évitant qu'un appelant multiplie le plafond en frappant plusieurs instances. Ce choix ne concerne ni le chiffrement des jetons, ni le DNS, ni TLS.",
+      "remediation": "Cache partagé = plafond cohérent sur toutes les instances.",
+      "options": [
+        {
+          "label": "Pour que toutes les instances du service partagent le même plafond de manière cohérente",
+          "correct": true
+        },
+        {
+          "label": "Parce que Redis chiffre automatiquement les jetons",
+          "correct": false
+        },
+        {
+          "label": "Pour accélérer la résolution DNS",
+          "correct": false
+        },
+        {
+          "label": "Pour se passer complètement de TLS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 3,
+      "subtheme": "Leaky bucket",
+      "type": "MCQ",
+      "prompt": "En quoi le « seau percé » (leaky bucket) diffère-t-il du seau à jetons ?",
+      "justification": "Le leaky bucket impose un débit de sortie constant (la fuite), alors que le token bucket autorise une rafale en tête. Les autres propositions décrivent mal l'algorithme.",
+      "remediation": "Leaky bucket : sortie à débit constant ; token bucket : rafale tolérée en entrée.",
+      "options": [
+        {
+          "label": "Il lisse la sortie à débit constant en faisant « fuir » les requêtes, sans grosse rafale en sortie",
+          "correct": true
+        },
+        {
+          "label": "Il se remplit deux fois plus vite",
+          "correct": false
+        },
+        {
+          "label": "Il n'a pas de capacité maximale",
+          "correct": false
+        },
+        {
+          "label": "Il ignore totalement le temps",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 3,
+      "subtheme": "Sliding window log",
+      "type": "MCQ",
+      "prompt": "Comment fonctionne la fenêtre glissante par journal (sliding window log) ?",
+      "justification": "Le sliding window log mémorise chaque horodatage et compte ceux de la fenêtre courante, d'où sa précision. Un simple compteur par minute serait la fenêtre fixe ; les jetons et le certificat sont hors sujet.",
+      "remediation": "Sliding window log : on garde les horodatages pour compter exactement la fenêtre courante.",
+      "options": [
+        {
+          "label": "Elle conserve l'horodatage de chaque requête pour compter celles tombant dans la dernière fenêtre",
+          "correct": true
+        },
+        {
+          "label": "Elle ne garde qu'un compteur par minute",
+          "correct": false
+        },
+        {
+          "label": "Elle n'utilise qu'un seul jeton",
+          "correct": false
+        },
+        {
+          "label": "Elle stocke le certificat du client",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 3,
+      "subtheme": "Coût mémoire",
+      "type": "MCQ",
+      "prompt": "Quel est l'inconvénient de la fenêtre glissante par journal conservée en mémoire ?",
+      "justification": "Garder un horodatage par requête consomme d'autant plus de mémoire que le trafic est élevé. Ce n'est pas un problème de doublement de débit, de rafales ignorées ni de justesse.",
+      "remediation": "Sliding window log : précis mais coûteux en mémoire sur gros trafic.",
+      "options": [
+        {
+          "label": "Son coût mémoire croît avec le nombre de requêtes horodatées à mémoriser",
+          "correct": true
+        },
+        {
+          "label": "Elle double systématiquement le débit",
+          "correct": false
+        },
+        {
+          "label": "Elle ignore les rafales",
+          "correct": false
+        },
+        {
+          "label": "Elle n'est jamais juste",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 3,
+      "subtheme": "Sliding window counter",
+      "type": "MCQ",
+      "prompt": "Comment la « fenêtre glissante par compteur » (sliding window counter) approxime-t-elle la fenêtre glissante ?",
+      "justification": "Cette variante combine le compteur courant et une fraction du précédent selon le recouvrement, pour approcher la glissante à moindre coût mémoire. Les autres réponses sont fausses.",
+      "remediation": "Sliding window counter : approximation par pondération des tranches voisines.",
+      "options": [
+        {
+          "label": "En pondérant le compteur de la tranche précédente par la part de chevauchement avec la fenêtre courante",
+          "correct": true
+        },
+        {
+          "label": "En supprimant le compteur de la tranche courante",
+          "correct": false
+        },
+        {
+          "label": "En doublant la capacité du seau",
+          "correct": false
+        },
+        {
+          "label": "En chiffrant les jetons",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 3,
+      "subtheme": "Ordre dans le code",
+      "type": "MCQ",
+      "prompt": "Dans le code du seau à jetons, pourquoi recharger les jetons AVANT de tester « jetons < 1 » ?",
+      "justification": "On recalcule d'abord les jetons accumulés depuis le dernier passage, sinon on refuserait à tort une requête alors que le seau s'est rechargé entre-temps. Le chiffrement, le cache et Retry-After ne sont pas en cause.",
+      "remediation": "Toujours recharger selon le temps écoulé avant de tester la disponibilité d'un jeton.",
+      "options": [
+        {
+          "label": "Pour prendre en compte le temps écoulé depuis le dernier accès avant de décider d'accepter ou refuser",
+          "correct": true
+        },
+        {
+          "label": "Pour chiffrer le contenu du seau",
+          "correct": false
+        },
+        {
+          "label": "Pour vider le cache partagé",
+          "correct": false
+        },
+        {
+          "label": "Pour renouveler l'en-tête Retry-After",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 3,
+      "subtheme": "Cohérence multi-instances",
+      "type": "TRUE_FALSE",
+      "prompt": "Un cache partagé comme Redis permet d'appliquer un plafond cohérent sur plusieurs instances.",
+      "justification": "Vrai : en centralisant l'état, le cache partagé garantit un plafond unique quel que soit le nombre d'instances.",
+      "remediation": "Pour un plafond global, centralisez l'état de limitation (ex. Redis).",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 3,
+      "subtheme": "Token vs leaky",
+      "type": "TRUE_FALSE",
+      "prompt": "Le seau à jetons et le seau percé produisent exactement le même profil de trafic en sortie.",
+      "justification": "Faux : le seau à jetons autorise une rafale en tête, alors que le seau percé impose un débit de sortie constant.",
+      "remediation": "Token bucket ≠ leaky bucket : l'un tolère la rafale, l'autre lisse la sortie.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 3,
+      "subtheme": "Arguments pour un compteur centralisé",
+      "type": "MULTI",
+      "prompt": "Quels arguments plaident pour un compteur centralisé (ex. Redis) plutôt que local ?",
+      "justification": "Un compteur centralisé assure cohérence, plafond global et état partagé. Il ne supprime pas TLS et ne garantit pas en soi le chiffrement au repos.",
+      "remediation": "Centraliser le compteur sert la cohérence et le plafond global, rien de plus.",
+      "options": [
+        {
+          "label": "La cohérence entre plusieurs instances",
+          "correct": true
+        },
+        {
+          "label": "Le respect d'un plafond global",
+          "correct": true
+        },
+        {
+          "label": "Le partage de l'état entre nœuds",
+          "correct": true
+        },
+        {
+          "label": "La suppression du besoin de TLS",
+          "correct": false
+        },
+        {
+          "label": "Le chiffrement au repos garanti",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "algorithmes-comptage",
+      "difficulty": 3,
+      "subtheme": "Variantes de la glissante",
+      "type": "MULTI",
+      "prompt": "Quelles variantes de comptage existent pour approcher la fenêtre glissante ?",
+      "justification": "Log, counter et approximation par pondération sont des variantes réelles de la fenêtre glissante. La remise à zéro à minuit est une fenêtre fixe et le « token bucket inversé » n'existe pas comme tel.",
+      "remediation": "Variantes de la glissante : log exact ou counter approché par pondération.",
+      "options": [
+        {
+          "label": "Le sliding window log",
+          "correct": true
+        },
+        {
+          "label": "Le sliding window counter",
+          "correct": true
+        },
+        {
+          "label": "L'approximation par pondération des tranches",
+          "correct": true
+        },
+        {
+          "label": "La remise à zéro fixe à minuit",
+          "correct": false
+        },
+        {
+          "label": "Le token bucket inversé",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 1,
+      "subtheme": "Notion de clé",
+      "type": "MCQ",
+      "prompt": "Que signifie choisir « par quoi » on limite le débit ?",
+      "justification": "Limiter « par quoi » revient à décider quelle clé (IP, clé d'API, utilisateur) identifie l'appelant pour tenir son compteur. Le port, la taille de réponse et le certificat ne sont pas des clés de limitation.",
+      "remediation": "La clé de limitation identifie l'appelant : IP, clé d'API ou utilisateur.",
+      "options": [
+        {
+          "label": "Choisir la clé qui identifie l'appelant à compter",
+          "correct": true
+        },
+        {
+          "label": "Choisir le port TCP du serveur",
+          "correct": false
+        },
+        {
+          "label": "Choisir la taille maximale de la réponse",
+          "correct": false
+        },
+        {
+          "label": "Choisir le certificat à présenter",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 1,
+      "subtheme": "Limiter par IP",
+      "type": "MCQ",
+      "prompt": "Limiter par adresse IP est surtout utile pour quel type de trafic ?",
+      "justification": "Sans authentification, l'IP est souvent la seule clé disponible pour distinguer les appelants. Pour un utilisateur connecté, on préfère limiter par compte ; le chiffrement et le quota sont d'autres sujets.",
+      "remediation": "Sur du trafic anonyme, l'IP est la clé de limitation par défaut.",
+      "options": [
+        {
+          "label": "Le trafic anonyme (non authentifié)",
+          "correct": true
+        },
+        {
+          "label": "Les utilisateurs déjà connectés",
+          "correct": false
+        },
+        {
+          "label": "Le chiffrement des données",
+          "correct": false
+        },
+        {
+          "label": "Le quota mensuel facturé",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 1,
+      "subtheme": "Limiter par clé d API",
+      "type": "MCQ",
+      "prompt": "Limiter par clé d'API revient à limiter par quoi ?",
+      "justification": "Chaque application reçoit sa propre clé d'API, donc limiter par clé revient à limiter par application. Ce n'est ni l'IP, ni le port, ni le pays.",
+      "remediation": "Clé d'API = une application cliente ; on limite donc par application.",
+      "options": [
+        {
+          "label": "Par application cliente",
+          "correct": true
+        },
+        {
+          "label": "Par adresse IP",
+          "correct": false
+        },
+        {
+          "label": "Par port réseau",
+          "correct": false
+        },
+        {
+          "label": "Par pays d'origine",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 1,
+      "subtheme": "Clé la plus précise",
+      "type": "MCQ",
+      "prompt": "Pour limiter un utilisateur authentifié, quelle clé est la plus précise ?",
+      "justification": "Une fois la personne authentifiée, limiter par compte cible exactement l'individu, ce qui est le plus précis. L'IP partagée, le user-agent et la taille du corps sont bien moins fiables.",
+      "remediation": "Pour un usager connecté, la clé la plus précise est son compte.",
+      "options": [
+        {
+          "label": "L'identité de l'utilisateur (son compte)",
+          "correct": true
+        },
+        {
+          "label": "Son adresse IP partagée",
+          "correct": false
+        },
+        {
+          "label": "Son user-agent",
+          "correct": false
+        },
+        {
+          "label": "La taille du corps de requête",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 1,
+      "subtheme": "Code HTTP",
+      "type": "MCQ",
+      "prompt": "Quel code HTTP renvoie-t-on quand la limite de débit est atteinte ?",
+      "justification": "Le code 429 (Too Many Requests) signale un dépassement de limite. 200 est un succès, 404 une ressource absente et 500 une erreur serveur.",
+      "remediation": "Dépassement de limite = HTTP 429.",
+      "options": [
+        {
+          "label": "429",
+          "correct": true
+        },
+        {
+          "label": "200",
+          "correct": false
+        },
+        {
+          "label": "404",
+          "correct": false
+        },
+        {
+          "label": "500",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 1,
+      "subtheme": "Signification 429",
+      "type": "MCQ",
+      "prompt": "Que signifie le code HTTP 429 ?",
+      "justification": "429 veut dire « trop de requêtes ». Les autres libellés correspondent respectivement à 404, 401 et 502.",
+      "remediation": "429 = Too Many Requests.",
+      "options": [
+        {
+          "label": "Too Many Requests (trop de requêtes)",
+          "correct": true
+        },
+        {
+          "label": "Not Found (introuvable)",
+          "correct": false
+        },
+        {
+          "label": "Unauthorized (non authentifié)",
+          "correct": false
+        },
+        {
+          "label": "Bad Gateway (passerelle invalide)",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 1,
+      "subtheme": "Retry-After",
+      "type": "TRUE_FALSE",
+      "prompt": "L'en-tête Retry-After indique au client combien de temps attendre avant de réessayer.",
+      "justification": "Vrai : Retry-After précise le délai (ou la date) à respecter avant une nouvelle tentative.",
+      "remediation": "Retry-After = délai conseillé avant de réessayer après un 429.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 1,
+      "subtheme": "IP = une personne",
+      "type": "TRUE_FALSE",
+      "prompt": "Limiter uniquement par IP est parfait, car une IP identifie toujours une seule personne.",
+      "justification": "Faux : plusieurs personnes peuvent partager une même IP (entreprise, réseau mobile), donc l'IP est une clé imparfaite.",
+      "remediation": "Une IP peut être partagée : la limitation par IP seule est imparfaite.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 1,
+      "subtheme": "Clés mentionnées",
+      "type": "MULTI",
+      "prompt": "Quelles clés de limitation sont présentées dans le cours ?",
+      "justification": "Les trois clés étudiées sont l'IP, la clé d'API et l'utilisateur. La couleur du thème et la taille de réponse ne sont pas des clés de limitation.",
+      "remediation": "Trois clés : IP, clé d'API, utilisateur.",
+      "options": [
+        {
+          "label": "Par adresse IP",
+          "correct": true
+        },
+        {
+          "label": "Par clé d'API",
+          "correct": true
+        },
+        {
+          "label": "Par utilisateur authentifié",
+          "correct": true
+        },
+        {
+          "label": "Par couleur du thème de l'interface",
+          "correct": false
+        },
+        {
+          "label": "Par taille de la réponse",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 1,
+      "subtheme": "Bon comportement client",
+      "type": "MULTI",
+      "prompt": "Que doit faire un client bien élevé face à une réponse 429 ?",
+      "justification": "Un bon client lit Retry-After, patiente et ne retente pas en boucle. Réessayer aussitôt ou ignorer l'en-tête aggrave la situation.",
+      "remediation": "Face à un 429 : lire Retry-After, attendre, ne pas marteler.",
+      "options": [
+        {
+          "label": "Respecter l'en-tête Retry-After",
+          "correct": true
+        },
+        {
+          "label": "Attendre avant de réessayer",
+          "correct": true
+        },
+        {
+          "label": "Éviter de marteler le serveur",
+          "correct": true
+        },
+        {
+          "label": "Réessayer immédiatement en boucle",
+          "correct": false
+        },
+        {
+          "label": "Ignorer complètement l'en-tête Retry-After",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 2,
+      "subtheme": "IP imparfaite",
+      "type": "MCQ",
+      "prompt": "Pourquoi limiter uniquement par adresse IP est-il imparfait ?",
+      "justification": "Le partage d'IP (NAT, réseau d'entreprise, mobile) fait qu'un plafond par IP pénalise plusieurs usagers d'un coup. Les autres affirmations sur l'IP sont fausses.",
+      "remediation": "IP partagée = la limitation par IP peut toucher plusieurs usagers à la fois.",
+      "options": [
+        {
+          "label": "Parce que plusieurs personnes peuvent partager une même IP (entreprise, réseau mobile)",
+          "correct": true
+        },
+        {
+          "label": "Parce qu'une IP change de certificat",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'une IP est chiffrée",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'une IP n'existe pas en HTTPS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 2,
+      "subtheme": "Par utilisateur",
+      "type": "MCQ",
+      "prompt": "Quel est l'avantage de limiter par utilisateur plutôt que par IP ?",
+      "justification": "Limiter par compte vise exactement l'individu, sans pénaliser les voisins d'IP. Cela ne change rien au chiffrement, au 429 ou au quota.",
+      "remediation": "Par utilisateur = ciblage précis du compte, sans dommage collatéral d'IP.",
+      "options": [
+        {
+          "label": "C'est plus précis : on cible le compte réel plutôt qu'une adresse partagée",
+          "correct": true
+        },
+        {
+          "label": "C'est plus rapide à chiffrer",
+          "correct": false
+        },
+        {
+          "label": "Ça supprime le besoin de renvoyer un 429",
+          "correct": false
+        },
+        {
+          "label": "Ça double automatiquement le quota",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 2,
+      "subtheme": "Classe du 429",
+      "type": "MCQ",
+      "prompt": "À quelle classe de codes HTTP appartient le code 429 ?",
+      "justification": "429 est une erreur côté client (4xx) : la requête est refusée parce que le client a trop sollicité l'API. Ce n'est ni un succès, ni une redirection, ni une erreur serveur.",
+      "remediation": "429 appartient à la famille 4xx (erreurs client).",
+      "options": [
+        {
+          "label": "Les erreurs client (4xx)",
+          "correct": true
+        },
+        {
+          "label": "Les succès (2xx)",
+          "correct": false
+        },
+        {
+          "label": "Les redirections (3xx)",
+          "correct": false
+        },
+        {
+          "label": "Les erreurs serveur (5xx)",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 2,
+      "subtheme": "Ignorer Retry-After",
+      "type": "MCQ",
+      "prompt": "Que se passe-t-il si un client ignore Retry-After et réessaie aussitôt ?",
+      "justification": "Réessayer sans attendre reproduit le dépassement : le client reste en 429 et ajoute de la charge inutile. Il n'est ni autorisé, ni récompensé par un 200 ou un quota plus large.",
+      "remediation": "Ignorer Retry-After maintient le 429 et alourdit le serveur.",
+      "options": [
+        {
+          "label": "Il reste bloqué par le 429 et aggrave la charge sur le serveur",
+          "correct": true
+        },
+        {
+          "label": "Il est automatiquement autorisé à passer",
+          "correct": false
+        },
+        {
+          "label": "Il reçoit immédiatement un 200",
+          "correct": false
+        },
+        {
+          "label": "Son quota est augmenté",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 2,
+      "subtheme": "Combiner les clés",
+      "type": "MCQ",
+      "prompt": "Sur les routes anonymes d'une API avec comptes, quelle clé combiner avec l'IP une fois l'utilisateur authentifié ?",
+      "justification": "On limite par IP tant que l'appelant est anonyme, puis on bascule ou combine avec l'identité une fois connecté. Le port, le navigateur et la langue ne sont pas des clés fiables.",
+      "remediation": "Anonyme → IP ; connecté → identité de l'utilisateur.",
+      "options": [
+        {
+          "label": "L'identité de l'utilisateur",
+          "correct": true
+        },
+        {
+          "label": "Le port source de la connexion",
+          "correct": false
+        },
+        {
+          "label": "La version du navigateur",
+          "correct": false
+        },
+        {
+          "label": "La langue de l'interface",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 2,
+      "subtheme": "Format de Retry-After",
+      "type": "MCQ",
+      "prompt": "Sous quelle forme Retry-After peut-il s'exprimer ?",
+      "justification": "Retry-After contient soit un délai en secondes, soit une date absolue. Il n'exprime ni un volume d'octets, ni une charge CPU, ni un nombre de jetons.",
+      "remediation": "Retry-After : un délai en secondes ou une date.",
+      "options": [
+        {
+          "label": "En nombre de secondes d'attente (ou une date HTTP)",
+          "correct": true
+        },
+        {
+          "label": "En octets à télécharger",
+          "correct": false
+        },
+        {
+          "label": "En pourcentage de CPU",
+          "correct": false
+        },
+        {
+          "label": "En nombre de jetons restants",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 2,
+      "subtheme": "Compte vs IP partagée",
+      "type": "TRUE_FALSE",
+      "prompt": "Sur du trafic authentifié, limiter par compte utilisateur est plus juste que limiter par IP partagée.",
+      "justification": "Vrai : la clé « compte » cible l'individu, alors qu'une IP partagée regroupe plusieurs personnes à tort.",
+      "remediation": "Trafic authentifié : préférez la clé « compte » à l'IP partagée.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 2,
+      "subtheme": "Famille du 429",
+      "type": "TRUE_FALSE",
+      "prompt": "Le code 429 fait partie des erreurs serveur 5xx.",
+      "justification": "Faux : 429 est une erreur client (4xx), pas une erreur serveur (5xx).",
+      "remediation": "429 = erreur client 4xx, pas 5xx.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 2,
+      "subtheme": "Inconvénients IP seule",
+      "type": "MULTI",
+      "prompt": "Quels sont les inconvénients d'une limitation par IP seule ?",
+      "justification": "Partage d'IP, CGNAT et changement d'IP par l'attaquant sont les vraies limites. L'IP n'expire pas avec un certificat et n'est pas interdite en HTTPS.",
+      "remediation": "IP seule : partage, CGNAT et IP changeantes en limitent l'efficacité.",
+      "options": [
+        {
+          "label": "Une IP partagée entre plusieurs personnes",
+          "correct": true
+        },
+        {
+          "label": "Le NAT/CGNAT qui regroupe des utilisateurs",
+          "correct": true
+        },
+        {
+          "label": "Un attaquant qui peut changer d'IP",
+          "correct": true
+        },
+        {
+          "label": "Elle expire en même temps que le certificat",
+          "correct": false
+        },
+        {
+          "label": "Elle est interdite en HTTPS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 2,
+      "subtheme": "Contenu d une réponse 429",
+      "type": "MULTI",
+      "prompt": "Que met-on typiquement dans une réponse 429 ?",
+      "justification": "Une bonne réponse 429 porte Retry-After, un message clair et parfois l'état du quota. Jamais de secrets comme des mots de passe ou la clé privée.",
+      "remediation": "Réponse 429 utile : Retry-After, message clair, éventuellement le quota.",
+      "options": [
+        {
+          "label": "L'en-tête Retry-After",
+          "correct": true
+        },
+        {
+          "label": "Un message d'erreur clair",
+          "correct": true
+        },
+        {
+          "label": "Éventuellement le quota restant",
+          "correct": true
+        },
+        {
+          "label": "La liste des mots de passe des utilisateurs",
+          "correct": false
+        },
+        {
+          "label": "La clé privée TLS du serveur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 3,
+      "subtheme": "CGNAT",
+      "type": "MCQ",
+      "prompt": "Derrière un CGNAT, quel est le risque d'une limitation par IP ?",
+      "justification": "Le CGNAT fait partager une seule IP publique à beaucoup d'abonnés ; un plafond par IP les affecte tous ensemble. Cela n'a rien à voir avec le certificat, le doublement de débit ou le chiffrement.",
+      "remediation": "CGNAT : une IP pour de nombreux usagers — gare à la limitation par IP.",
+      "options": [
+        {
+          "label": "Pénaliser de nombreux utilisateurs légitimes partageant la même IP publique",
+          "correct": true
+        },
+        {
+          "label": "Bloquer le certificat du serveur",
+          "correct": false
+        },
+        {
+          "label": "Doubler le débit autorisé",
+          "correct": false
+        },
+        {
+          "label": "Chiffrer deux fois les requêtes",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 3,
+      "subtheme": "Vrai client derrière proxy",
+      "type": "MCQ",
+      "prompt": "Pour identifier le vrai client derrière un proxy de confiance, sur quoi s'appuie-t-on ?",
+      "justification": "Un proxy ajoute l'IP d'origine dans X-Forwarded-For ; on l'utilise mais en le validant, car il est falsifiable. Le port, la MAC (invisible à distance) et le user-agent ne donnent pas l'IP cliente.",
+      "remediation": "Derrière un proxy de confiance : X-Forwarded-For, mais validé.",
+      "options": [
+        {
+          "label": "Sur l'en-tête X-Forwarded-For, validé en se méfiant de l'usurpation",
+          "correct": true
+        },
+        {
+          "label": "Sur le port TCP de la connexion",
+          "correct": false
+        },
+        {
+          "label": "Sur l'adresse MAC du client",
+          "correct": false
+        },
+        {
+          "label": "Sur le user-agent brut",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 3,
+      "subtheme": "Méfiance X-Forwarded-For",
+      "type": "MCQ",
+      "prompt": "Pourquoi ne pas faire confiance aveuglément à l'en-tête X-Forwarded-For ?",
+      "justification": "X-Forwarded-For est un simple en-tête que n'importe qui peut écrire ; sans contrôle, un attaquant usurpe une IP ou échappe au plafond. Il n'est ni chiffré, ni daté, et ne contient pas de mot de passe.",
+      "remediation": "X-Forwarded-For est falsifiable : ne l'acceptez que via vos proxys de confiance.",
+      "options": [
+        {
+          "label": "Parce qu'un client peut le forger pour usurper une autre adresse IP",
+          "correct": true
+        },
+        {
+          "label": "Parce qu'il est chiffré et illisible",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'il expire après une heure",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'il contient le mot de passe",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 3,
+      "subtheme": "En-têtes RateLimit",
+      "type": "MCQ",
+      "prompt": "À quoi servent les en-têtes RateLimit-Limit, RateLimit-Remaining et RateLimit-Reset ?",
+      "justification": "Ces en-têtes exposent la limite, le reste et l'instant de réinitialisation, permettant au client de ralentir avant d'être bloqué. Ils ne chiffrent rien, n'authentifient pas et ne remplacent pas le 429.",
+      "remediation": "Les en-têtes RateLimit-* aident le client à s'autoréguler avant le 429.",
+      "options": [
+        {
+          "label": "À informer le client de son état de quota pour qu'il s'autorégule",
+          "correct": true
+        },
+        {
+          "label": "À chiffrer la réponse",
+          "correct": false
+        },
+        {
+          "label": "À authentifier le serveur",
+          "correct": false
+        },
+        {
+          "label": "À remplacer le code 429",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 3,
+      "subtheme": "Retry-After au format date",
+      "type": "MCQ",
+      "prompt": "Quand le format « date HTTP » de Retry-After est-il utile ?",
+      "justification": "Une date absolue précise exactement le moment où réessayer, utile pour des fenêtres synchronisées. Les autres situations n'ont pas de rapport avec Retry-After.",
+      "remediation": "Retry-After en date = instant précis de réouverture.",
+      "options": [
+        {
+          "label": "Quand on veut indiquer un instant précis de réouverture plutôt qu'un délai relatif",
+          "correct": true
+        },
+        {
+          "label": "Quand on chiffre la réponse",
+          "correct": false
+        },
+        {
+          "label": "Quand on supprime le quota",
+          "correct": false
+        },
+        {
+          "label": "Quand on double les jetons",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 3,
+      "subtheme": "IP + utilisateur",
+      "type": "MCQ",
+      "prompt": "Que permet de combiner la limitation par IP ET par utilisateur ?",
+      "justification": "La clé IP gère l'anonyme, la clé utilisateur protège le compte visé : les deux se complètent. Cette combinaison ne supprime pas le 429, ne chiffre rien et n'accélère pas le DNS.",
+      "remediation": "IP + utilisateur = couverture de l'anonyme et protection du compte ciblé.",
+      "options": [
+        {
+          "label": "Couvrir le trafic anonyme tout en protégeant un compte précisément ciblé",
+          "correct": true
+        },
+        {
+          "label": "Supprimer le besoin de renvoyer un 429",
+          "correct": false
+        },
+        {
+          "label": "Chiffrer le trafic entrant",
+          "correct": false
+        },
+        {
+          "label": "Accélérer la résolution DNS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 3,
+      "subtheme": "Forge de l en-tête",
+      "type": "TRUE_FALSE",
+      "prompt": "Un attaquant peut forger l'en-tête X-Forwarded-For, il faut donc le valider côté serveur.",
+      "justification": "Vrai : cet en-tête étant falsifiable, on ne l'accepte que depuis des proxys de confiance et après validation.",
+      "remediation": "Validez X-Forwarded-For : il est falsifiable par le client.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 3,
+      "subtheme": "Omettre Retry-After",
+      "type": "TRUE_FALSE",
+      "prompt": "Renvoyer un 429 sans aucune indication de délai est une meilleure pratique que d'ajouter Retry-After.",
+      "justification": "Faux : fournir Retry-After aide les clients corrects à patienter ; l'omettre favorise les retentatives aveugles.",
+      "remediation": "Ajoutez toujours Retry-After à un 429 pour guider les bons clients.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 3,
+      "subtheme": "Précautions proxys",
+      "type": "MULTI",
+      "prompt": "Quelles précautions prendre pour limiter par IP derrière des proxys ?",
+      "justification": "On fixe la liste des proxys de confiance, on valide X-Forwarded-For et on reste conscient du CGNAT. Exposer la clé privée ou masquer le dépassement avec un 200 seraient des fautes.",
+      "remediation": "Derrière des proxys : proxys de confiance, X-Forwarded-For validé, CGNAT en tête.",
+      "options": [
+        {
+          "label": "Ne faire confiance qu'aux proxys connus",
+          "correct": true
+        },
+        {
+          "label": "Valider et filtrer l'en-tête X-Forwarded-For",
+          "correct": true
+        },
+        {
+          "label": "Tenir compte du CGNAT et des IP partagées",
+          "correct": true
+        },
+        {
+          "label": "Exposer la clé privée du serveur",
+          "correct": false
+        },
+        {
+          "label": "Renvoyer 200 au lieu de 429",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cles-et-reponse-429",
+      "difficulty": 3,
+      "subtheme": "En-têtes utiles au client",
+      "type": "MULTI",
+      "prompt": "Quels en-têtes aident le client à gérer la limitation ?",
+      "justification": "Retry-After et les en-têtes RateLimit-* renseignent le client sur son état et le délai d'attente. Content-Length et Authorization n'ont pas ce rôle.",
+      "remediation": "Pour piloter le client : Retry-After et les en-têtes RateLimit-*.",
+      "options": [
+        {
+          "label": "Retry-After",
+          "correct": true
+        },
+        {
+          "label": "RateLimit-Remaining",
+          "correct": true
+        },
+        {
+          "label": "RateLimit-Reset",
+          "correct": true
+        },
+        {
+          "label": "Content-Length seul",
+          "correct": false
+        },
+        {
+          "label": "Authorization",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 1,
+      "subtheme": "Définition du quota",
+      "type": "MCQ",
+      "prompt": "À quelle question un quota répond-il ?",
+      "justification": "Le quota encadre la consommation globale sur une longue durée (jour, mois). La question « par seconde » relève de la limite de débit ; certificat et port sont hors sujet.",
+      "remediation": "Quota = volume total autorisé sur une longue période.",
+      "options": [
+        {
+          "label": "Combien de requêtes au total sur une longue période ?",
+          "correct": true
+        },
+        {
+          "label": "Combien de requêtes par seconde ?",
+          "correct": false
+        },
+        {
+          "label": "Quel certificat le serveur doit-il présenter ?",
+          "correct": false
+        },
+        {
+          "label": "Quel port réseau faut-il ouvrir ?",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 1,
+      "subtheme": "Exemple de quota",
+      "type": "MCQ",
+      "prompt": "Lequel de ces énoncés est un exemple de quota ?",
+      "justification": "« 10 000 par jour » encadre un total sur une longue période : c'est un quota. « 100 par minute » est une limite de débit ; TLS et 429 ne sont pas des quotas.",
+      "remediation": "Un quota se mesure sur le jour ou le mois, pas sur la minute.",
+      "options": [
+        {
+          "label": "10 000 requêtes par jour",
+          "correct": true
+        },
+        {
+          "label": "100 requêtes par minute",
+          "correct": false
+        },
+        {
+          "label": "TLS 1.3 obligatoire",
+          "correct": false
+        },
+        {
+          "label": "Réponse 429",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 1,
+      "subtheme": "Quota et offre",
+      "type": "MCQ",
+      "prompt": "À quoi les quotas sont-ils souvent liés ?",
+      "justification": "Les quotas traduisent souvent le niveau d'un plan tarifaire (gratuit, payant). TLS, couleur de bouton et langue n'ont aucun rapport avec le quota.",
+      "remediation": "Les quotas reflètent souvent le plan commercial souscrit.",
+      "options": [
+        {
+          "label": "À une offre commerciale (plan gratuit ou payant)",
+          "correct": true
+        },
+        {
+          "label": "À la version de TLS utilisée",
+          "correct": false
+        },
+        {
+          "label": "À la couleur du bouton d'envoi",
+          "correct": false
+        },
+        {
+          "label": "À la langue de l'interface",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 1,
+      "subtheme": "Endpoint sensible",
+      "type": "MCQ",
+      "prompt": "Quel endpoint mérite typiquement des limites plus strictes que le reste de l'API ?",
+      "justification": "La connexion est une cible privilégiée du bruteforce et du credential stuffing, d'où des limites renforcées. Les ressources statiques ne présentent pas ce risque.",
+      "remediation": "Renforcez les limites sur les endpoints d'authentification comme /login.",
+      "options": [
+        {
+          "label": "/login",
+          "correct": true
+        },
+        {
+          "label": "Les images statiques",
+          "correct": false
+        },
+        {
+          "label": "/favicon.ico",
+          "correct": false
+        },
+        {
+          "label": "/style.css",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 1,
+      "subtheme": "Backoff",
+      "type": "MCQ",
+      "prompt": "En quoi consiste le backoff (recul progressif) après des échecs ?",
+      "justification": "Le backoff augmente le délai entre essais (1 s, 2 s, 4 s...) pour ralentir une attaque. Il ne touche ni au mot de passe, ni au chiffrement, ni au quota.",
+      "remediation": "Backoff = délai qui s'allonge après chaque échec.",
+      "options": [
+        {
+          "label": "Allonger le délai autorisé avant le prochain essai à chaque nouvel échec",
+          "correct": true
+        },
+        {
+          "label": "Raccourcir le mot de passe demandé",
+          "correct": false
+        },
+        {
+          "label": "Chiffrer la réponse d'erreur",
+          "correct": false
+        },
+        {
+          "label": "Doubler le quota mensuel",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 1,
+      "subtheme": "Rôle du CAPTCHA",
+      "type": "MCQ",
+      "prompt": "À quoi sert un CAPTCHA ?",
+      "justification": "Le CAPTCHA impose un test qu'un robot réussit difficilement, filtrant l'automatisation. Il ne chiffre rien, n'accélère pas le serveur et ne stocke pas de jetons.",
+      "remediation": "CAPTCHA = test humain vs robot.",
+      "options": [
+        {
+          "label": "À distinguer un humain d'un programme automatisé",
+          "correct": true
+        },
+        {
+          "label": "À chiffrer les requêtes",
+          "correct": false
+        },
+        {
+          "label": "À accélérer le serveur",
+          "correct": false
+        },
+        {
+          "label": "À stocker les jetons de limitation",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 1,
+      "subtheme": "Débit sous seuil, quota épuisé",
+      "type": "TRUE_FALSE",
+      "prompt": "Un client peut rester sous la limite par minute tout en épuisant son quota mensuel.",
+      "justification": "Vrai : débit et quota mesurent deux échelles de temps différentes ; respecter l'une n'empêche pas de dépasser l'autre.",
+      "remediation": "Débit (instant) et quota (durée) se cumulent : l'un peut être respecté, l'autre dépassé.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 1,
+      "subtheme": "Débit = quota",
+      "type": "TRUE_FALSE",
+      "prompt": "La limite de débit et le quota mesurent exactement la même chose sur la même échelle de temps.",
+      "justification": "Faux : le débit cadre l'instant (par minute), le quota cadre la durée (par jour/mois). Ce sont deux échelles distinctes.",
+      "remediation": "Débit ≠ quota : petite fenêtre contre longue période.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 1,
+      "subtheme": "Endpoints à renforcer",
+      "type": "MULTI",
+      "prompt": "Quels endpoints méritent des limites plus strictes ?",
+      "justification": "Login, mot de passe oublié et routes d'authentification sont des cibles sensibles. Les fichiers statiques comme style.css ou favicon.ico ne le sont pas.",
+      "remediation": "Durcissez les routes d'authentification ; laissez les statiques tranquilles.",
+      "options": [
+        {
+          "label": "/login",
+          "correct": true
+        },
+        {
+          "label": "/mot-de-passe-oublie",
+          "correct": true
+        },
+        {
+          "label": "Les routes d'authentification en général",
+          "correct": true
+        },
+        {
+          "label": "/style.css",
+          "correct": false
+        },
+        {
+          "label": "/favicon.ico",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 1,
+      "subtheme": "Techniques anti-abus",
+      "type": "MULTI",
+      "prompt": "Quelles techniques renforcent les endpoints sensibles ?",
+      "justification": "Backoff, CAPTCHA et débit strict durcissent un endpoint sensible. Supprimer TLS ou augmenter le quota l'affaiblirait.",
+      "remediation": "Endpoint sensible : backoff + CAPTCHA + débit strict.",
+      "options": [
+        {
+          "label": "Le backoff progressif",
+          "correct": true
+        },
+        {
+          "label": "Le CAPTCHA après quelques échecs",
+          "correct": true
+        },
+        {
+          "label": "Une limite de débit stricte",
+          "correct": true
+        },
+        {
+          "label": "La suppression de TLS",
+          "correct": false
+        },
+        {
+          "label": "L'augmentation du quota",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 2,
+      "subtheme": "Débit et quota en parallèle",
+      "type": "MCQ",
+      "prompt": "Pourquoi applique-t-on la limite de débit ET le quota en parallèle ?",
+      "justification": "Le débit lisse l'instant, le quota encadre la durée ; appliquer les deux couvre les deux risques. Ils ne chiffrent ni n'authentifient, ne se remplacent pas et ne sont pas redondants.",
+      "remediation": "Débit + quota = couverture de l'instant ET de la longue durée.",
+      "options": [
+        {
+          "label": "Parce qu'ils couvrent deux échelles de temps : l'instant et la longue durée",
+          "correct": true
+        },
+        {
+          "label": "Parce que l'un chiffre et l'autre authentifie",
+          "correct": false
+        },
+        {
+          "label": "Parce que l'un remplace l'autre",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'ils font exactement la même chose",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 2,
+      "subtheme": "Backoff exponentiel",
+      "type": "MCQ",
+      "prompt": "En quoi un backoff exponentiel (1 s, 2 s, 4 s...) gêne-t-il une attaque par force brute ?",
+      "justification": "En doublant le délai à chaque échec, le backoff étire fortement la durée de l'attaque, jusqu'à la décourager. Il ne l'accélère pas, ne la chiffre pas et ne la cache pas.",
+      "remediation": "Backoff exponentiel = attaque trop lente pour rester rentable.",
+      "options": [
+        {
+          "label": "Il la rend trop lente pour être rentable",
+          "correct": true
+        },
+        {
+          "label": "Il la rend plus rapide",
+          "correct": false
+        },
+        {
+          "label": "Il la chiffre",
+          "correct": false
+        },
+        {
+          "label": "Il la rend indétectable",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 2,
+      "subtheme": "Déclenchement du CAPTCHA",
+      "type": "MCQ",
+      "prompt": "Pourquoi ne déclencher le CAPTCHA qu'après quelques échecs ?",
+      "justification": "Un CAPTCHA conditionnel ne dérange l'usager qu'en cas de comportement suspect, tout en arrêtant les robots. Il ne chiffre rien, ne change pas le quota et ne rend pas la connexion plus rapide.",
+      "remediation": "CAPTCHA conditionnel : après quelques échecs, pour épargner l'usager normal.",
+      "options": [
+        {
+          "label": "Pour bloquer les robots sans gêner l'utilisateur normal dès sa première tentative",
+          "correct": true
+        },
+        {
+          "label": "Pour chiffrer le mot de passe",
+          "correct": false
+        },
+        {
+          "label": "Pour augmenter le quota",
+          "correct": false
+        },
+        {
+          "label": "Pour accélérer la connexion",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 2,
+      "subtheme": "Risque mot de passe oublié",
+      "type": "MCQ",
+      "prompt": "À quoi un endpoint /mot-de-passe-oublie mal protégé peut-il servir à un attaquant ?",
+      "justification": "Sans limite, cet endpoint permet d'inonder une adresse d'e-mails ou de révéler l'existence de comptes. Les autres propositions n'ont aucun lien.",
+      "remediation": "Mot de passe oublié non limité = harcèlement mail et énumération de comptes.",
+      "options": [
+        {
+          "label": "À harceler une boîte mail ou à deviner quels comptes existent",
+          "correct": true
+        },
+        {
+          "label": "À renouveler le certificat du serveur",
+          "correct": false
+        },
+        {
+          "label": "À compresser les réponses",
+          "correct": false
+        },
+        {
+          "label": "À vider le cache Redis",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 2,
+      "subtheme": "Erreur générique",
+      "type": "MCQ",
+      "prompt": "Pourquoi, sur /login, ne pas préciser si c'est l'identifiant ou le mot de passe qui est faux ?",
+      "justification": "Un message générique empêche l'attaquant de distinguer « compte inexistant » de « mauvais mot de passe », ce qui bloque l'énumération. Cela ne relève ni du chiffrement, ni de la performance, ni du quota.",
+      "remediation": "Message d'erreur générique = pas d'indice sur l'existence du compte.",
+      "options": [
+        {
+          "label": "Pour ne pas confirmer l'existence d'un compte",
+          "correct": true
+        },
+        {
+          "label": "Pour chiffrer la réponse",
+          "correct": false
+        },
+        {
+          "label": "Pour gagner du temps de calcul",
+          "correct": false
+        },
+        {
+          "label": "Pour augmenter le quota",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 2,
+      "subtheme": "Défense en couches",
+      "type": "MCQ",
+      "prompt": "En quoi consiste la « défense en couches » sur /login ?",
+      "justification": "On empile plusieurs filtres successifs avant de vérifier le mot de passe, de sorte qu'aucune couche n'est le seul rempart. TLS seul, quota seul ou 404 ne suffisent pas.",
+      "remediation": "Défense en couches : plusieurs filtres avant la vérification des identifiants.",
+      "options": [
+        {
+          "label": "Combiner limite de débit, détection d'échecs, CAPTCHA/backoff, puis vérification des identifiants",
+          "correct": true
+        },
+        {
+          "label": "Se contenter de TLS",
+          "correct": false
+        },
+        {
+          "label": "Se contenter d'un quota mensuel",
+          "correct": false
+        },
+        {
+          "label": "Se contenter d'un 404",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 2,
+      "subtheme": "Backoff doublé",
+      "type": "TRUE_FALSE",
+      "prompt": "Un backoff dont le délai double à chaque échec décourage le bourrage d'identifiants.",
+      "justification": "Vrai : l'allongement exponentiel du délai rend l'attaque trop lente pour être rentable.",
+      "remediation": "Doubler le délai à chaque échec décourage le stuffing.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 2,
+      "subtheme": "Préciser le champ faux",
+      "type": "TRUE_FALSE",
+      "prompt": "Il est recommandé d'indiquer précisément lequel de l'identifiant ou du mot de passe est erroné.",
+      "justification": "Faux : révéler quel champ est faux aide l'attaquant à énumérer les comptes ; on préfère un message générique.",
+      "remediation": "Ne révélez jamais quel champ est faux : restez générique pour bloquer l'énumération.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 2,
+      "subtheme": "Abus du mot de passe oublié",
+      "type": "MULTI",
+      "prompt": "Que peut faire un attaquant via un /mot-de-passe-oublie non limité ?",
+      "justification": "Sans limite, l'endpoint sert au harcèlement par e-mail et à l'énumération de comptes. Il ne permet ni de casser TLS, ni de voler la clé privée.",
+      "remediation": "Mot de passe oublié non limité : harcèlement mail et énumération.",
+      "options": [
+        {
+          "label": "Harceler une boîte mail de messages",
+          "correct": true
+        },
+        {
+          "label": "Énumérer les comptes existants",
+          "correct": true
+        },
+        {
+          "label": "Générer un flot d'e-mails sortants",
+          "correct": true
+        },
+        {
+          "label": "Déchiffrer le trafic TLS",
+          "correct": false
+        },
+        {
+          "label": "Voler la clé privée du serveur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 2,
+      "subtheme": "Politique /login",
+      "type": "MULTI",
+      "prompt": "Quels éléments composent une bonne politique anti-abus sur /login ?",
+      "justification": "Clés combinées, backoff et CAPTCHA conditionnel forment le cœur d'une bonne politique. Détailler le champ fautif faciliterait l'énumération, et augmenter le quota après un échec récompenserait l'attaquant.",
+      "remediation": "Politique /login : clés combinées + backoff + CAPTCHA, sans jamais détailler l'erreur ni relâcher le quota.",
+      "options": [
+        {
+          "label": "Limiter par IP et par identifiant",
+          "correct": true
+        },
+        {
+          "label": "Appliquer un backoff après des échecs",
+          "correct": true
+        },
+        {
+          "label": "Exiger un CAPTCHA au-delà d'un seuil",
+          "correct": true
+        },
+        {
+          "label": "Renvoyer un message détaillé indiquant le champ fautif",
+          "correct": false
+        },
+        {
+          "label": "Augmenter le quota après chaque échec",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 3,
+      "subtheme": "IP + identifiant",
+      "type": "MCQ",
+      "prompt": "Pourquoi limiter /login à la fois par IP ET par identifiant ?",
+      "justification": "Combiner les deux clés couvre à la fois l'attaque distribuée (plafond par identifiant) et l'attaque ciblée depuis une IP (plafond par IP). Les autres justifications sont fausses.",
+      "remediation": "IP + identifiant : on couvre l'attaque distribuée et l'attaque ciblée.",
+      "options": [
+        {
+          "label": "L'IP seule laisse passer les attaques réparties, l'identifiant seul ignore une IP qui vise plusieurs comptes",
+          "correct": true
+        },
+        {
+          "label": "Pour chiffrer deux fois la requête",
+          "correct": false
+        },
+        {
+          "label": "Pour doubler le quota",
+          "correct": false
+        },
+        {
+          "label": "Pour éviter d'avoir à renvoyer un 429",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 3,
+      "subtheme": "Nature du quota",
+      "type": "MCQ",
+      "prompt": "De quoi relève surtout un quota défini par plan commercial ?",
+      "justification": "Les quotas tarifaires encadrent la consommation en fonction de l'offre et protègent les ressources partagées ; la dimension sécurité est secondaire ici. TLS, authentification et DNS ne sont pas en cause.",
+      "remediation": "Un quota commercial sert d'abord la monétisation et la préservation des ressources.",
+      "options": [
+        {
+          "label": "De la monétisation et de la protection des ressources, pas seulement de la sécurité",
+          "correct": true
+        },
+        {
+          "label": "Du chiffrement TLS",
+          "correct": false
+        },
+        {
+          "label": "De l'authentification des utilisateurs",
+          "correct": false
+        },
+        {
+          "label": "De la résolution DNS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 3,
+      "subtheme": "CAPTCHA mal placé",
+      "type": "MCQ",
+      "prompt": "Quel est le risque d'un CAPTCHA placé dès la première requête de chaque utilisateur ?",
+      "justification": "Un CAPTCHA systématique frustre les usagers normaux sans bénéfice proportionnel ; d'où le déclenchement conditionnel. Il n'expose pas de clé, ne change pas le débit ni le quota.",
+      "remediation": "CAPTCHA dès la 1re requête = friction inutile pour les usagers légitimes.",
+      "options": [
+        {
+          "label": "Dégrader l'expérience des utilisateurs légitimes",
+          "correct": true
+        },
+        {
+          "label": "Révéler la clé privée du serveur",
+          "correct": false
+        },
+        {
+          "label": "Doubler le débit autorisé",
+          "correct": false
+        },
+        {
+          "label": "Supprimer le quota mensuel",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 3,
+      "subtheme": "Backoff détourné",
+      "type": "MCQ",
+      "prompt": "Comment un backoff basé uniquement sur l'identifiant peut-il être détourné ?",
+      "justification": "Un attaquant peut provoquer volontairement des échecs sur un identifiant pour déclencher le backoff et bloquer le vrai titulaire. Les autres effets décrits n'existent pas.",
+      "remediation": "Backoff par identifiant seul : risque de DoS ciblé ; combinez d'autres signaux.",
+      "options": [
+        {
+          "label": "Pour verrouiller ou gêner un utilisateur ciblé (déni de service ciblé) s'il n'est pas combiné à d'autres signaux",
+          "correct": true
+        },
+        {
+          "label": "Pour chiffrer le compte de la victime",
+          "correct": false
+        },
+        {
+          "label": "Pour augmenter son quota",
+          "correct": false
+        },
+        {
+          "label": "Pour renouveler son token",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 3,
+      "subtheme": "Quota et pics légitimes",
+      "type": "MCQ",
+      "prompt": "Comment concilier un quota strict avec les pics légitimes d'un gros client ?",
+      "justification": "On offre des paliers ou des dépassements encadrés pour absorber les pics sans casser l'usage légitime. Supprimer le quota, couper TLS ou renvoyer des 500 seraient de mauvaises réponses.",
+      "remediation": "Gérez les pics légitimes par des paliers négociés, pas par un blocage sec.",
+      "options": [
+        {
+          "label": "Prévoir des plans adaptés ou des dépassements négociés plutôt qu'un blocage brutal",
+          "correct": true
+        },
+        {
+          "label": "Supprimer tout quota",
+          "correct": false
+        },
+        {
+          "label": "Désactiver TLS pendant les pics",
+          "correct": false
+        },
+        {
+          "label": "Renvoyer un 500 à chaque dépassement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 3,
+      "subtheme": "Ordre des couches",
+      "type": "MCQ",
+      "prompt": "Dans une défense en couches, quel est l'ordre logique sur /login ?",
+      "justification": "On filtre le volume en premier (moins coûteux), on examine ensuite les échecs/robots, et on ne vérifie les identifiants qu'à la fin. Les autres ordres sont inefficaces ou absurdes.",
+      "remediation": "Ordre /login : débit → échecs/CAPTCHA → vérification des identifiants.",
+      "options": [
+        {
+          "label": "D'abord le plafond de débit, puis l'analyse des échecs/CAPTCHA, puis la vérification des identifiants",
+          "correct": true
+        },
+        {
+          "label": "D'abord vérifier le mot de passe, puis limiter",
+          "correct": false
+        },
+        {
+          "label": "D'abord imposer un CAPTCHA à tout le monde",
+          "correct": false
+        },
+        {
+          "label": "D'abord renvoyer un 429 à tous les appelants",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 3,
+      "subtheme": "DoS ciblé par backoff",
+      "type": "TRUE_FALSE",
+      "prompt": "Un backoff purement basé sur l'identifiant, sans autre signal, peut être exploité pour bloquer un compte ciblé.",
+      "justification": "Vrai : en forçant des échecs sur un identifiant, un attaquant peut déclencher le backoff et gêner le vrai titulaire.",
+      "remediation": "Backoff par identifiant seul : risque de blocage ciblé ; ajoutez d'autres signaux.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 3,
+      "subtheme": "CAPTCHA systématique",
+      "type": "TRUE_FALSE",
+      "prompt": "Mettre un CAPTCHA dès la première requête de chaque utilisateur est la meilleure pratique en matière d'expérience utilisateur.",
+      "justification": "Faux : un CAPTCHA systématique nuit à l'expérience ; on le déclenche plutôt après des signaux d'abus.",
+      "remediation": "Déclenchez le CAPTCHA sur signal d'abus, pas pour tout le monde dès le départ.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 3,
+      "subtheme": "Pourquoi combiner signaux",
+      "type": "MULTI",
+      "prompt": "Pourquoi combiner plusieurs clés et signaux sur /login ?",
+      "justification": "Combiner les clés couvre attaques distribuées et ciblées tout en limitant les faux positifs. Cela ne remplace ni TLS ni le mot de passe.",
+      "remediation": "Plusieurs clés/signaux : on couvre plus de cas sans pénaliser les usagers légitimes.",
+      "options": [
+        {
+          "label": "Couvrir les attaques réparties sur plusieurs IP",
+          "correct": true
+        },
+        {
+          "label": "Protéger un compte précis ciblé",
+          "correct": true
+        },
+        {
+          "label": "Éviter de bloquer par erreur un utilisateur légitime",
+          "correct": true
+        },
+        {
+          "label": "Remplacer le chiffrement TLS",
+          "correct": false
+        },
+        {
+          "label": "Supprimer le besoin de mot de passe",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "quotas-et-anti-abus",
+      "difficulty": 3,
+      "subtheme": "Anti-énumération avancée",
+      "type": "MULTI",
+      "prompt": "Quelles bonnes pratiques limitent l'énumération de comptes ?",
+      "justification": "Message générique, temps de réponse constant et limitation du mot de passe oublié masquent l'existence des comptes. Révéler le champ faux ou varier le code/temps de réponse donnerait au contraire un signal.",
+      "remediation": "Anti-énumération : réponses et délais indiscernables, et endpoints de récupération eux aussi limités.",
+      "options": [
+        {
+          "label": "Un message d'erreur générique",
+          "correct": true
+        },
+        {
+          "label": "Un temps de réponse identique en succès et en échec",
+          "correct": true
+        },
+        {
+          "label": "Limiter aussi /mot-de-passe-oublie",
+          "correct": true
+        },
+        {
+          "label": "Indiquer précisément quel champ est faux",
+          "correct": false
+        },
+        {
+          "label": "Renvoyer 404 quand le compte existe",
+          "correct": false
+        }
+      ]
+    }
+  ]
+}
