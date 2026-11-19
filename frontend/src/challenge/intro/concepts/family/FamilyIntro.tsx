@@ -10,7 +10,7 @@ const MODE_LABEL: Record<IntroConceptProps['mode'], string> = {
 }
 
 /** Rayon de l'anneau (en unités de conteneur) où se posent les icônes. */
-const RADIUS = 33
+const RADIUS = 37
 
 /** Position polaire d'une puce i parmi n, départ en haut, sens horaire. */
 function polar(i: number, n: number) {
