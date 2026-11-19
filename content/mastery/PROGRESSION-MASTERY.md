@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (35/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (44/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -42,15 +42,15 @@
 - [x] api-security/hardening
 
 ## aws (18)
-- [ ] aws/cloud-basics
-- [ ] aws/iam
-- [ ] aws/regions-az
-- [ ] aws/cli-sdk
-- [ ] aws/billing-free-tier
-- [ ] aws/compute
-- [ ] aws/networking
-- [ ] aws/serverless-lambda
-- [ ] aws/containers-ecs
+- [x] aws/cloud-basics
+- [x] aws/iam
+- [x] aws/regions-az
+- [x] aws/cli-sdk
+- [x] aws/billing-free-tier
+- [x] aws/compute
+- [x] aws/networking
+- [x] aws/serverless-lambda
+- [x] aws/containers-ecs
 - [ ] aws/load-balancing-scaling
 - [ ] aws/storage
 - [ ] aws/databases
