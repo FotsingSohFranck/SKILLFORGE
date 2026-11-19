@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (99/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (108/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -112,15 +112,15 @@
 - [x] terraform/core-workflow
 - [x] terraform/state-management
 - [x] terraform/state-operations
-- [ ] terraform/modules
-- [ ] terraform/data-sources
-- [ ] terraform/provisioners
-- [ ] terraform/workspaces
-- [ ] terraform/cicd
-- [ ] terraform/testing
-- [ ] terraform/scaling
-- [ ] terraform/security
-- [ ] terraform/hcp
+- [x] terraform/modules
+- [x] terraform/data-sources
+- [x] terraform/provisioners
+- [x] terraform/workspaces
+- [x] terraform/cicd
+- [x] terraform/testing
+- [x] terraform/scaling
+- [x] terraform/security
+- [x] terraform/hcp
 
 ## dapr (20)
 - [ ] dapr/dapr-overview

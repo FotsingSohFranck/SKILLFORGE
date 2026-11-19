@@ -1,0 +1,1793 @@
+{
+  "ref": "mastery-scaling",
+  "node": "scaling",
+  "title": "Épreuve de maîtrise — Passer à l'échelle",
+  "objective": "Valider la maîtrise du passage à l'échelle avec Terraform : découpage de l'état et parallélisme, Terragrunt et Infracost, orchestration via HCP Terraform Stacks, et provider-defined functions.",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    { "key": "decoupage-etat-parallelisme", "label": "Découpage de l'état et parallélisme", "weight": 25 },
+    { "key": "terragrunt-infracost", "label": "Terragrunt et Infracost", "weight": 25 },
+    { "key": "stacks-orchestration", "label": "HCP Terraform Stacks et orchestration", "weight": 25 },
+    { "key": "provider-defined-functions", "label": "Provider-defined functions", "weight": 25 }
+  ],
+  "questions": [
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 1,
+      "subtheme": "Environnements",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un « environnement » dans un projet Terraform qui passe à l'échelle ?",
+      "justification": "Un environnement est une copie complète et séparée de l'infrastructure dédiée à un usage précis : dev pour développer sans risque, staging pour tester au plus proche du réel, prod pour la vraie infrastructure utilisée par les clients.",
+      "remediation": "Retiens les trois environnements types : dev (répétitions), staging (générale costumée), prod (représentation publique). Chacun est une copie isolée de l'infra.",
+      "options": [
+        { "label": "Une copie complète et séparée de l'infrastructure dédiée à un usage (dev, staging, prod)", "correct": true },
+        { "label": "Un fichier de configuration unique partagé par toute l'entreprise", "correct": false },
+        { "label": "Le plugin qui permet à Terraform de parler à un cloud", "correct": false },
+        { "label": "Une fonction intégrée du langage HCL", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 1,
+      "subtheme": "Blast radius",
+      "type": "MCQ",
+      "prompt": "Que désigne le « blast radius » à propos de l'état Terraform ?",
+      "justification": "Le blast radius (rayon de l'explosion) désigne l'étendue de ce qui peut casser en cas de pépin. Plus l'état est gros, plus une erreur peut toucher de ressources d'un coup.",
+      "remediation": "Associe blast radius à « rayon de l'explosion » : la quantité d'infrastructure menacée par une seule erreur. Un état unique géant = blast radius maximal.",
+      "options": [
+        { "label": "L'étendue de ce qui peut casser en cas de problème", "correct": true },
+        { "label": "Le nombre de providers déclarés dans un projet", "correct": false },
+        { "label": "La vitesse d'exécution d'un apply", "correct": false },
+        { "label": "La taille du dépôt Git du projet", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 1,
+      "subtheme": "Principe DRY",
+      "type": "MCQ",
+      "prompt": "Que signifie le principe DRY, violé quand chaque environnement recopie les mêmes réglages ?",
+      "justification": "DRY signifie « Don't Repeat Yourself » (ne te répète pas) : la même information écrite à dix endroits, c'est dix endroits à corriger le jour où elle change.",
+      "remediation": "DRY = Don't Repeat Yourself. À grande échelle, la duplication des backends et variables communes viole ce principe et multiplie les corrections.",
+      "options": [
+        { "label": "Don't Repeat Yourself (ne te répète pas)", "correct": true },
+        { "label": "Deploy Rapidly Yearly", "correct": false },
+        { "label": "Data Replication Yield", "correct": false },
+        { "label": "Dynamic Resource YAML", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 1,
+      "subtheme": "Parallélisme",
+      "type": "MCQ",
+      "prompt": "Par défaut, combien d'opérations Terraform exécute-t-il environ en parallèle ?",
+      "justification": "Par défaut, Terraform réalise environ 10 opérations simultanées sur les ressources qui ne dépendent pas les unes des autres.",
+      "remediation": "Retiens la valeur par défaut d'environ 10 opérations en parallèle, réglable avec -parallelism=N.",
+      "options": [
+        { "label": "Environ 10", "correct": true },
+        { "label": "Une seule à la fois", "correct": false },
+        { "label": "Environ 100", "correct": false },
+        { "label": "Un nombre illimité", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 1,
+      "subtheme": "Option -parallelism",
+      "type": "MCQ",
+      "prompt": "À quoi sert l'option `-parallelism=N` ?",
+      "justification": "L'option -parallelism=N règle le nombre d'opérations simultanées lors d'un apply (par exemple terraform apply -parallelism=20).",
+      "remediation": "-parallelism=N ajuste uniquement le nombre d'opérations menées en même temps ; elle ne découpe pas l'état et ne crée pas d'environnements.",
+      "options": [
+        { "label": "Régler le nombre d'opérations simultanées lors d'un apply", "correct": true },
+        { "label": "Découper l'état en N fichiers séparés", "correct": false },
+        { "label": "Limiter le nombre de providers autorisés", "correct": false },
+        { "label": "Définir N environnements d'un coup", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 1,
+      "subtheme": "Verrou (lock)",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un verrou (lock) sur l'état Terraform ?",
+      "justification": "Le verrou est un cadenas qui empêche deux personnes d'appliquer en même temps et de corrompre l'état.",
+      "remediation": "Le lock protège l'état contre les applies concurrents. Chaque périmètre découpé possède son propre verrou, ce qui évite un verrou global bloquant.",
+      "options": [
+        { "label": "Un cadenas empêchant deux personnes d'appliquer en même temps", "correct": true },
+        { "label": "Le chiffrement du contenu de l'état", "correct": false },
+        { "label": "L'endroit où est stocké l'état", "correct": false },
+        { "label": "Une fonction définie par un provider", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 1,
+      "subtheme": "État unique",
+      "type": "TRUE_FALSE",
+      "prompt": "Un état unique pour toute l'entreprise augmente le blast radius.",
+      "justification": "Vrai : plus l'état est gros, plus une erreur peut toucher toute l'infrastructure d'un coup ; le blast radius est maximal avec un état unique.",
+      "remediation": "Un état unique concentre tout le risque : lent à rafraîchir et blast radius maximal. Le découpage réduit ce rayon.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 1,
+      "subtheme": "Parallélisme automatique",
+      "type": "TRUE_FALSE",
+      "prompt": "Le parallélisme de Terraform doit obligatoirement être configuré à la main pour fonctionner.",
+      "justification": "Faux : le parallélisme est gratuit et automatique. Terraform construit le graphe de dépendances et parallélise de lui-même ; l'option -parallelism ne fait qu'ajuster le nombre.",
+      "remediation": "Le parallélisme fonctionne par défaut (~10 opérations). C'est le découpage de l'état, lui, qui est une décision à prendre soi-même.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 1,
+      "subtheme": "Environnements types",
+      "type": "MULTI",
+      "prompt": "Parmi ces éléments, lesquels sont des environnements typiques cités dans le cours ?",
+      "justification": "dev, staging et prod sont les environnements types : copies séparées de l'infrastructure pour développer, tester et servir les clients. Un provider et un backend ne sont pas des environnements.",
+      "remediation": "Les environnements sont des copies de l'infra (dev, staging, prod). Le provider est un plugin, le backend l'endroit où l'état est stocké.",
+      "options": [
+        { "label": "dev", "correct": true },
+        { "label": "staging", "correct": true },
+        { "label": "prod", "correct": true },
+        { "label": "provider", "correct": false },
+        { "label": "backend", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 1,
+      "subtheme": "Axes de découpage",
+      "type": "MULTI",
+      "prompt": "Selon quels axes peut-on découper l'état Terraform à grande échelle ?",
+      "justification": "On segmente l'état par couche (réseau, données, apps), par environnement (dev, staging, prod) et par équipe. La couleur et la fonction ne sont pas des axes de découpage.",
+      "remediation": "Trois axes de découpage : couche, environnement, équipe. Chacun donne un état plus petit, un apply plus rapide et un verrou dédié.",
+      "options": [
+        { "label": "Par couche (layer)", "correct": true },
+        { "label": "Par environnement", "correct": true },
+        { "label": "Par équipe", "correct": true },
+        { "label": "Par couleur de ressource", "correct": false },
+        { "label": "Par fonction built-in", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 2,
+      "subtheme": "Graphe de dépendances",
+      "type": "MCQ",
+      "prompt": "Comment Terraform décide-t-il quelles ressources peuvent être créées en parallèle ?",
+      "justification": "Terraform construit d'abord un graphe de dépendances (qui a besoin de qui) ; les ressources qui ne dépendent pas les unes des autres sont créées en parallèle.",
+      "remediation": "Le graphe de dépendances ordonne le travail : le réseau avant le serveur. Ce qui est indépendant part en parallèle.",
+      "options": [
+        { "label": "En construisant un graphe de dépendances", "correct": true },
+        { "label": "Par ordre alphabétique des ressources", "correct": false },
+        { "label": "Dans l'ordre d'écriture du fichier", "correct": false },
+        { "label": "Au hasard à chaque exécution", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 2,
+      "subtheme": "terraform_remote_state",
+      "type": "MCQ",
+      "prompt": "Quel bloc permet de lire les outputs d'un autre état en lecture seule ?",
+      "justification": "terraform_remote_state lit en lecture seule les outputs (valeurs publiées) d'un autre état, par exemple l'identifiant de réseau dont les apps ont besoin.",
+      "remediation": "Pour relier des états découpés, on lit les outputs de l'un via terraform_remote_state dans l'autre, sans jamais le modifier.",
+      "options": [
+        { "label": "terraform_remote_state", "correct": true },
+        { "label": "terraform_output", "correct": false },
+        { "label": "remote_backend", "correct": false },
+        { "label": "import", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 2,
+      "subtheme": "Applies rapides",
+      "type": "MCQ",
+      "prompt": "Pourquoi le découpage de l'état rend-il les applies plus rapides ?",
+      "justification": "Chaque périmètre a moins de ressources à rafraîchir : l'apply est plus rapide, ciblé et isolé par rapport à un état géant.",
+      "remediation": "Moins de ressources dans un état = rafraîchissement plus court = apply plus rapide. Le découpage ne touche pas au parallélisme en soi.",
+      "options": [
+        { "label": "Il y a moins de ressources à rafraîchir par périmètre", "correct": true },
+        { "label": "Il supprime le graphe de dépendances", "correct": false },
+        { "label": "Il désactive complètement l'état", "correct": false },
+        { "label": "Il porte le parallélisme à l'infini", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 2,
+      "subtheme": "Découpage par couche",
+      "type": "MCQ",
+      "prompt": "Le réseau change rarement mais les apps souvent. Quel axe de découpage exploite ces rythmes différents ?",
+      "justification": "Le découpage par couche (layer) sépare le réseau, les données et les applications ; chaque couche a son propre rythme de changement.",
+      "remediation": "Une couche est un étage de l'infra avec son propre rythme. Isoler le réseau (stable) des apps (mouvantes) tire parti du découpage par couche.",
+      "options": [
+        { "label": "Le découpage par couche (layer)", "correct": true },
+        { "label": "Le découpage par couleur", "correct": false },
+        { "label": "Le découpage par provider", "correct": false },
+        { "label": "Le découpage par fonction", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 2,
+      "subtheme": "Analogie cuisine",
+      "type": "MCQ",
+      "prompt": "L'analogie « pendant que le four préchauffe, tu épluches déjà les légumes » illustre quel concept ?",
+      "justification": "Elle illustre le parallélisme : on n'attend pas bêtement, on mène de front des tâches indépendantes, comme Terraform crée en parallèle les ressources sans dépendance.",
+      "remediation": "Four qui préchauffe + épluchage simultané = parallélisme. Ne pas confondre avec le verrou ou le blast radius.",
+      "options": [
+        { "label": "Le parallélisme", "correct": true },
+        { "label": "Le verrou de l'état", "correct": false },
+        { "label": "Le blast radius", "correct": false },
+        { "label": "La lecture seule des outputs", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 2,
+      "subtheme": "Lecture seule",
+      "type": "MCQ",
+      "prompt": "Dans quel mode terraform_remote_state accède-t-il aux outputs d'un autre état ?",
+      "justification": "terraform_remote_state lit les outputs d'un autre état en lecture seule : il consomme des valeurs publiées sans jamais écrire ni modifier l'état source.",
+      "remediation": "terraform_remote_state = lecture seule. Il consomme les outputs d'un périmètre sans le modifier.",
+      "options": [
+        { "label": "En lecture seule", "correct": true },
+        { "label": "En lecture-écriture", "correct": false },
+        { "label": "En écriture seule", "correct": false },
+        { "label": "En mode verrouillé exclusif", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 2,
+      "subtheme": "terraform_remote_state",
+      "type": "TRUE_FALSE",
+      "prompt": "terraform_remote_state peut modifier les ressources de l'état qu'il lit.",
+      "justification": "Faux : terraform_remote_state est strictement en lecture seule ; il ne peut que consommer les outputs publiés, jamais écrire dans l'état source.",
+      "remediation": "Rappel : terraform_remote_state ne fait que lire des outputs. Il ne modifie jamais l'état d'un autre périmètre.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 2,
+      "subtheme": "Découpage par équipe",
+      "type": "TRUE_FALSE",
+      "prompt": "Découper l'état par équipe donne à chaque équipe son propre état, son propre cycle d'apply et son propre verrou.",
+      "justification": "Vrai : chaque périmètre découpé possède son propre état, son propre cycle d'apply et son propre verrou, ce qui isole les équipes les unes des autres.",
+      "remediation": "Le découpage par équipe isole les périmètres : état, apply et verrou propres à chacune, sans blocage global.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 2,
+      "subtheme": "Bénéfices du découpage",
+      "type": "MULTI",
+      "prompt": "Quelles sont les conséquences positives du découpage de l'état ?",
+      "justification": "Le découpage rend les applies rapides (moins de ressources), ciblés (on ne touche qu'à sa couche) et isolés (une erreur sur les apps ne casse pas le réseau). Il ne crée pas un verrou global ni un blast radius maximal.",
+      "remediation": "Découper = applies rapides, ciblés, isolés. C'est l'état unique qui a un verrou global et un blast radius maximal.",
+      "options": [
+        { "label": "Applies plus rapides", "correct": true },
+        { "label": "Applies ciblés", "correct": true },
+        { "label": "Périmètres isolés", "correct": true },
+        { "label": "Blast radius maximal", "correct": false },
+        { "label": "Un verrou global unique", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 2,
+      "subtheme": "Problèmes à l'échelle",
+      "type": "MULTI",
+      "prompt": "Quels problèmes surgissent quand une organisation Terraform grandit ?",
+      "justification": "À grande échelle : l'état devient dangereux (lent, blast radius élevé), la configuration se duplique (DRY violé), le coût dérive sans visibilité et l'exécution ralentit. Le parallélisme n'est pas désactivé et les providers ne disparaissent pas.",
+      "remediation": "Les quatre douleurs de l'échelle : état dangereux, config dupliquée, coût qui dérive, exécution qui ralentit.",
+      "options": [
+        { "label": "L'état devient dangereux", "correct": true },
+        { "label": "La configuration se duplique", "correct": true },
+        { "label": "Le coût dérive sans visibilité", "correct": true },
+        { "label": "Le parallélisme se désactive automatiquement", "correct": false },
+        { "label": "Les providers sont supprimés", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 3,
+      "subtheme": "Relier deux états",
+      "type": "MCQ",
+      "prompt": "Les apps ont besoin de l'identifiant du réseau créé par la couche réseau. Quelle est la façon propre de relier ces deux états découpés ?",
+      "justification": "On lit l'output de la couche réseau via terraform_remote_state dans l'état apps : un lien en lecture seule des valeurs publiées, sans copier-coller ni fusion.",
+      "remediation": "Pour consommer une valeur d'un autre périmètre, on publie un output côté source et on le lit via terraform_remote_state côté consommateur.",
+      "options": [
+        { "label": "Lire l'output réseau via terraform_remote_state dans l'état apps", "correct": true },
+        { "label": "Copier l'identifiant à la main dans le code des apps", "correct": false },
+        { "label": "Fusionner les deux états en un seul", "correct": false },
+        { "label": "Générer l'identifiant avec UUID.randomUUID()", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 3,
+      "subtheme": "Décision numéro un",
+      "type": "MCQ",
+      "prompt": "Quelle est LA décision structurante numéro un pour un Terraform qui passe l'échelle ?",
+      "justification": "Le découpage de l'état est la décision numéro un : c'est le vrai levier, à décider soi-même, qui réduit le blast radius et accélère les applies. Le parallélisme, lui, est gratuit et automatique.",
+      "remediation": "Le parallélisme aide mais est automatique. La décision structurante à prendre, c'est de découper l'état.",
+      "options": [
+        { "label": "Le découpage de l'état", "correct": true },
+        { "label": "Augmenter -parallelism au maximum", "correct": false },
+        { "label": "Renommer toutes les ressources", "correct": false },
+        { "label": "Désactiver le verrou de l'état", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 3,
+      "subtheme": "Verrou global",
+      "type": "MCQ",
+      "prompt": "Pourquoi le verrou d'un état unique géant est-il problématique à grande échelle ?",
+      "justification": "Un état unique impose un verrou global : pendant qu'une personne applique, tout le monde est bloqué, car il n'y a qu'un seul cadenas pour toute l'infrastructure.",
+      "remediation": "État unique = verrou global bloquant. Découper donne un verrou par périmètre, donc des applies concurrents sur des périmètres différents.",
+      "options": [
+        { "label": "Il impose un verrou global qui bloque tout le monde pendant un apply", "correct": true },
+        { "label": "Il n'y a aucun verrou du tout", "correct": false },
+        { "label": "Il crée plusieurs verrous indépendants", "correct": false },
+        { "label": "Il verrouille chaque ressource séparément", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 3,
+      "subtheme": "Option -parallelism",
+      "type": "MCQ",
+      "prompt": "Que fait exactement `terraform apply -parallelism=20` ?",
+      "justification": "Cette commande porte à 20 le nombre d'opérations simultanées lors de l'apply ; elle ne crée pas d'états ni d'environnements et ne limite pas le nombre de ressources.",
+      "remediation": "-parallelism=20 ajuste seulement le nombre d'opérations menées en même temps. Rien à voir avec le découpage en états ou environnements.",
+      "options": [
+        { "label": "Il porte à 20 le nombre d'opérations simultanées", "correct": true },
+        { "label": "Il crée 20 états séparés", "correct": false },
+        { "label": "Il limite l'infra à 20 ressources", "correct": false },
+        { "label": "Il déploie 20 environnements", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 3,
+      "subtheme": "Analogie disjoncteur",
+      "type": "MCQ",
+      "prompt": "L'analogie « un disjoncteur par pièce plutôt qu'un seul géant » illustre quel bénéfice du découpage ?",
+      "justification": "Elle illustre l'isolation : si la cuisine saute, le salon reste allumé. De même, une erreur sur la couche apps ne peut pas casser la couche réseau.",
+      "remediation": "Un disjoncteur par pièce = isolation des pannes. Le découpage de l'état empêche une erreur d'un périmètre d'affecter les autres.",
+      "options": [
+        { "label": "L'isolation : une erreur n'affecte qu'un seul périmètre", "correct": true },
+        { "label": "Le parallélisme des opérations", "correct": false },
+        { "label": "Le principe DRY", "correct": false },
+        { "label": "Les provider-defined functions", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 3,
+      "subtheme": "Limites du parallélisme",
+      "type": "MCQ",
+      "prompt": "Pourquoi le parallélisme ne suffit-il pas à lui seul pour passer l'échelle ?",
+      "justification": "Le parallélisme accélère un apply mais n'adresse ni le blast radius, ni la duplication de configuration, ni la dérive des coûts : le découpage de l'état reste la décision clé.",
+      "remediation": "Le parallélisme n'est qu'un gain de vitesse automatique. Les vrais enjeux d'échelle (risque, DRY, coût) se traitent par le découpage et l'outillage.",
+      "options": [
+        { "label": "Il n'adresse ni le blast radius, ni la duplication, ni le coût ; le découpage reste nécessaire", "correct": true },
+        { "label": "Il est payant au-delà de 10 opérations", "correct": false },
+        { "label": "Il désactive le fichier d'état", "correct": false },
+        { "label": "Il casse le graphe de dépendances", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 3,
+      "subtheme": "Parallélisme vs blast radius",
+      "type": "TRUE_FALSE",
+      "prompt": "Augmenter -parallelism réduit le blast radius d'un état unique.",
+      "justification": "Faux : -parallelism ne change que la vitesse d'exécution. Le blast radius dépend de la taille de l'état et se réduit par le découpage, pas par le parallélisme.",
+      "remediation": "Blast radius = taille de l'état, pas vitesse. Seul le découpage de l'état réduit le rayon d'explosion.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 3,
+      "subtheme": "Propriétés d'un périmètre",
+      "type": "TRUE_FALSE",
+      "prompt": "Un périmètre découpé possède son propre état, son propre cycle d'apply et son propre verrou.",
+      "justification": "Vrai : chaque périmètre a son propre état, son propre cycle d'apply et son propre verrou, ce qui rend les applies rapides, ciblés et isolés.",
+      "remediation": "Découper, c'est donner à chaque périmètre son état, son apply et son verrou autonomes.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 3,
+      "subtheme": "Risques de l'état unique",
+      "type": "MULTI",
+      "prompt": "Quels sont les risques d'un état unique géant à grande échelle ?",
+      "justification": "Un état unique est lent à rafraîchir, a un blast radius maximal et impose un verrou global bloquant. Le typage des fonctions et l'estimation de coût native ne sont pas des caractéristiques de l'état.",
+      "remediation": "État géant = lenteur de rafraîchissement + blast radius maximal + verrou global. Le typage et l'estimation de coût relèvent d'autres sujets.",
+      "options": [
+        { "label": "Lenteur de rafraîchissement", "correct": true },
+        { "label": "Blast radius maximal", "correct": true },
+        { "label": "Verrou global bloquant", "correct": true },
+        { "label": "Typage automatique des fonctions", "correct": false },
+        { "label": "Estimation de coût native", "correct": false }
+      ]
+    },
+    {
+      "competency": "decoupage-etat-parallelisme",
+      "difficulty": 3,
+      "subtheme": "terraform_remote_state",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sont vraies à propos de terraform_remote_state ?",
+      "justification": "terraform_remote_state lit les outputs d'un autre état, en lecture seule, et sert à relier des états découpés. Il n'écrit jamais dans l'autre état et ne remplace pas Terragrunt.",
+      "remediation": "terraform_remote_state : lecture seule des outputs pour relier des périmètres. Ni écriture, ni remplacement d'un outil d'orchestration.",
+      "options": [
+        { "label": "Il lit les outputs d'un autre état", "correct": true },
+        { "label": "Il opère en lecture seule", "correct": true },
+        { "label": "Il relie des états découpés", "correct": true },
+        { "label": "Il écrit dans l'état qu'il lit", "correct": false },
+        { "label": "Il remplace entièrement Terragrunt", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 1,
+      "subtheme": "Définition de Terragrunt",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que Terragrunt ?",
+      "justification": "Terragrunt est un wrapper : un outil qui se pose par-dessus Terraform et l'appelle pour toi, en ajoutant ce qui lui manque pour rester DRY sur de nombreux états.",
+      "remediation": "Terragrunt = wrapper au-dessus de Terraform. Il orchestre et factorise, mais Terraform fait le vrai travail en dessous.",
+      "options": [
+        { "label": "Un wrapper qui se pose par-dessus Terraform", "correct": true },
+        { "label": "Un fournisseur cloud concurrent d'AWS", "correct": false },
+        { "label": "L'endroit où est stocké l'état", "correct": false },
+        { "label": "Un remplaçant de Terraform qui abandonne HCL", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 1,
+      "subtheme": "Éditeur de Terragrunt",
+      "type": "MCQ",
+      "prompt": "Qui édite Terragrunt ?",
+      "justification": "Terragrunt est édité par Gruntwork, à distinguer de HashiCorp qui édite Terraform et HCP Terraform Stacks.",
+      "remediation": "Terragrunt = Gruntwork. Terraform et HCP Stacks = HashiCorp. Ne pas confondre les éditeurs.",
+      "options": [
+        { "label": "Gruntwork", "correct": true },
+        { "label": "HashiCorp", "correct": false },
+        { "label": "Amazon Web Services", "correct": false },
+        { "label": "Google", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 1,
+      "subtheme": "Rôle d'Infracost",
+      "type": "MCQ",
+      "prompt": "Que fait Infracost ?",
+      "justification": "Infracost estime le coût mensuel d'un changement Terraform avant de l'appliquer, afin d'éviter les mauvaises surprises de facture.",
+      "remediation": "Infracost = estimation de coût AVANT apply. Il n'applique rien et ne découpe pas l'état.",
+      "options": [
+        { "label": "Il estime le coût mensuel d'un changement avant de l'appliquer", "correct": true },
+        { "label": "Il applique les changements d'infrastructure", "correct": false },
+        { "label": "Il découpe l'état en plusieurs périmètres", "correct": false },
+        { "label": "Il crée les environnements dev/staging/prod", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 1,
+      "subtheme": "Entrée d'Infracost",
+      "type": "MCQ",
+      "prompt": "Que lit Infracost pour produire son estimation ?",
+      "justification": "Infracost lit le plan Terraform et en déduit le coût mensuel du changement, qu'il annote ensuite dans la pull request.",
+      "remediation": "Infracost analyse le plan (pas la facture cloud) pour estimer le coût avant application.",
+      "options": [
+        { "label": "Le plan Terraform", "correct": true },
+        { "label": "La facture cloud déjà reçue", "correct": false },
+        { "label": "L'état verrouillé", "correct": false },
+        { "label": "Le code source du provider", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 1,
+      "subtheme": "Affichage d'Infracost",
+      "type": "MCQ",
+      "prompt": "Où Infracost affiche-t-il principalement son estimation de coût ?",
+      "justification": "Infracost annote la pull request (la demande de fusion relue par l'équipe) avec un message du type « ce changement ajoutera 240 $/mois ».",
+      "remediation": "Infracost met son estimation dans la pull request, là où l'équipe décide en connaissance de cause.",
+      "options": [
+        { "label": "En annotant la pull request", "correct": true },
+        { "label": "Dans le fichier d'état", "correct": false },
+        { "label": "Dans le backend de stockage", "correct": false },
+        { "label": "Dans le code du provider", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 1,
+      "subtheme": "Objectif de Terragrunt",
+      "type": "MCQ",
+      "prompt": "Quel est l'objectif principal de Terragrunt ?",
+      "justification": "Terragrunt sert à gérer proprement plusieurs états et environnements en restant DRY, sans copier-coller les backends et variables communes.",
+      "remediation": "Terragrunt vise le DRY sur de nombreux états/environnements. Il ne chiffre pas l'état et ne définit pas de fonctions.",
+      "options": [
+        { "label": "Gérer plusieurs états/environnements en restant DRY", "correct": true },
+        { "label": "Chiffrer le contenu de l'état", "correct": false },
+        { "label": "Définir des fonctions personnalisées en HCL", "correct": false },
+        { "label": "Augmenter le parallélisme par défaut", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 1,
+      "subtheme": "Wrapper",
+      "type": "TRUE_FALSE",
+      "prompt": "Terragrunt remplace Terraform et n'appelle jamais Terraform en dessous.",
+      "justification": "Faux : Terragrunt est un wrapper qui appelle Terraform en dessous. On reste sur du Terraform standard ; Terragrunt orchestre, il ne remplace pas.",
+      "remediation": "Terragrunt orchestre par-dessus Terraform standard ; il ne le remplace pas. Le vrai travail reste fait par Terraform.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 1,
+      "subtheme": "Timing d'Infracost",
+      "type": "TRUE_FALSE",
+      "prompt": "Infracost estime le coût AVANT l'apply, et non après réception de la facture.",
+      "justification": "Vrai : Infracost est l'étiquette de prix affichée avant le passage en caisse, pas la facture qui tombe à la fin du mois. Il estime avant l'application.",
+      "remediation": "Infracost = prix affiché avant la caisse. L'estimation précède l'apply et la facture.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 1,
+      "subtheme": "Ce que factorise Terragrunt",
+      "type": "MULTI",
+      "prompt": "Que factorise Terragrunt pour rester DRY ?",
+      "justification": "Terragrunt factorise la configuration des backends, les variables communes partagées entre périmètres et les dépendances entre périmètres. Il ne factorise ni le code du provider ni les fonctions built-in.",
+      "remediation": "Terragrunt factorise backends, variables communes et dépendances entre périmètres. Les providers et fonctions built-in ne le concernent pas.",
+      "options": [
+        { "label": "La configuration des backends", "correct": true },
+        { "label": "Les variables communes", "correct": true },
+        { "label": "Les dépendances entre périmètres", "correct": true },
+        { "label": "Le code source du provider", "correct": false },
+        { "label": "Les fonctions built-in du langage", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 1,
+      "subtheme": "Caractéristiques d'Infracost",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sont vraies à propos d'Infracost ?",
+      "justification": "Infracost estime le coût mensuel, lit le plan Terraform et annote la pull request. Il n'applique pas l'infrastructure et ne découpe pas l'état.",
+      "remediation": "Infracost : estime le coût mensuel, lit le plan, annote la PR. Il n'applique rien et ne touche pas à l'état.",
+      "options": [
+        { "label": "Il estime le coût mensuel", "correct": true },
+        { "label": "Il lit le plan Terraform", "correct": true },
+        { "label": "Il annote la pull request", "correct": true },
+        { "label": "Il applique l'infrastructure", "correct": false },
+        { "label": "Il découpe l'état en périmètres", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 2,
+      "subtheme": "Clé de state",
+      "type": "MCQ",
+      "prompt": "Avec Terragrunt, de quoi est généralement dérivée la clé de l'état ?",
+      "justification": "La clé de l'état est dérivée du chemin du dossier (environnement/couche), ce qui donne à chaque configuration son propre état sans écrire de bloc backend à la main.",
+      "remediation": "Terragrunt dérive la clé de state du chemin du dossier, donc chaque périmètre obtient son état automatiquement.",
+      "options": [
+        { "label": "Du chemin du dossier", "correct": true },
+        { "label": "D'un UUID généré aléatoirement", "correct": false },
+        { "label": "Du nom du provider", "correct": false },
+        { "label": "De l'heure du déploiement", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 2,
+      "subtheme": "Exemple 12 configs",
+      "type": "MCQ",
+      "prompt": "Avec 12 configurations (4 environnements x 3 couches) et SANS Terragrunt, que demande un changement de convention de backend ?",
+      "justification": "Sans Terragrunt, il faut éditer les 12 fichiers à la main, car chaque dossier duplique la configuration de backend.",
+      "remediation": "Sans factorisation, une convention de backend change dans chaque dossier : 12 configs = 12 éditions manuelles.",
+      "options": [
+        { "label": "Éditer les 12 fichiers à la main", "correct": true },
+        { "label": "Éditer un seul fichier central", "correct": false },
+        { "label": "Redéployer tous les providers", "correct": false },
+        { "label": "Ne rien faire, c'est automatique", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 2,
+      "subtheme": "Exemple 12 configs",
+      "type": "MCQ",
+      "prompt": "Avec Terragrunt, où change-t-on la convention de backend pour les 12 configurations ?",
+      "justification": "Avec Terragrunt, la configuration de backend est définie une seule fois et déclinée par environnement ; un changement de convention se fait à un seul endroit.",
+      "remediation": "Terragrunt centralise le backend : on le définit une fois, un changement se fait à un seul endroit et se propage.",
+      "options": [
+        { "label": "À un seul endroit", "correct": true },
+        { "label": "Dans chacun des 12 dossiers", "correct": false },
+        { "label": "Dans le code du provider", "correct": false },
+        { "label": "Directement dans le fichier d'état", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 2,
+      "subtheme": "FinOps",
+      "type": "MCQ",
+      "prompt": "Que désigne le terme FinOps, associé à Infracost ?",
+      "justification": "FinOps est la discipline qui rapproche la finance et les opérations cloud pour maîtriser la dépense ; Infracost en donne la visibilité avant l'apply.",
+      "remediation": "FinOps = finance + opérations cloud pour maîtriser la dépense. Infracost apporte cette visibilité dans la PR.",
+      "options": [
+        { "label": "La discipline qui rapproche finance et opérations cloud pour maîtriser la dépense", "correct": true },
+        { "label": "Un fournisseur cloud spécialisé en finance", "correct": false },
+        { "label": "Un backend chiffré pour données financières", "correct": false },
+        { "label": "Une fonction built-in de calcul de coût", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 2,
+      "subtheme": "run-all",
+      "type": "MCQ",
+      "prompt": "Quelle commande Terragrunt applique plusieurs périmètres dans le bon ordre ?",
+      "justification": "La commande run-all de Terragrunt applique plusieurs périmètres dans le bon ordre, en respectant leurs dépendances.",
+      "remediation": "run-all applique plusieurs périmètres en respectant l'ordre des dépendances. Ne pas confondre avec terraform_remote_state.",
+      "options": [
+        { "label": "run-all", "correct": true },
+        { "label": "apply-all-states", "correct": false },
+        { "label": "terraform_remote_state", "correct": false },
+        { "label": "parallelism", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 2,
+      "subtheme": "Analogie étiquette de prix",
+      "type": "MCQ",
+      "prompt": "L'analogie « l'étiquette de prix affichée avant le passage en caisse » décrit quel rôle d'Infracost ?",
+      "justification": "Elle décrit la visibilité du coût avant de l'engager : Infracost affiche le prix prévu avant l'apply, pas la facture qui tombe en fin de mois.",
+      "remediation": "Étiquette avant la caisse = coût connu avant engagement. Infracost prévient, il ne facture pas.",
+      "options": [
+        { "label": "La visibilité du coût avant de l'engager, pas la facture finale", "correct": true },
+        { "label": "Le paiement automatique des ressources", "correct": false },
+        { "label": "La facture mensuelle détaillée du cloud", "correct": false },
+        { "label": "Le remboursement des ressources inutilisées", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 2,
+      "subtheme": "Dépendances",
+      "type": "TRUE_FALSE",
+      "prompt": "Terragrunt peut récupérer automatiquement les outputs d'un état pour les injecter dans un autre.",
+      "justification": "Vrai : Terragrunt récupère automatiquement les outputs d'un état pour les injecter en entrée d'un autre, via ses blocs dependency.",
+      "remediation": "Terragrunt automatise le passage d'outputs entre périmètres grâce aux blocs dependency.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 2,
+      "subtheme": "Terraform en dessous",
+      "type": "TRUE_FALSE",
+      "prompt": "En dessous, Terragrunt n'utilise plus du tout Terraform standard.",
+      "justification": "Faux : on reste sur du Terraform standard en dessous. Terragrunt orchestre et factorise, mais c'est Terraform qui fait le vrai travail.",
+      "remediation": "Terragrunt s'appuie toujours sur Terraform standard ; il l'enrobe sans le remplacer.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 2,
+      "subtheme": "Avantages 12 configs",
+      "type": "MULTI",
+      "prompt": "Pour 12 configurations, quels avantages apporte Terragrunt ?",
+      "justification": "Terragrunt définit le backend une seule fois, garde les variables communes DRY et orchestre les dépendances entre périmètres. Il ne supprime pas l'état ni ne désactive le verrou.",
+      "remediation": "Terragrunt : backend défini une fois, variables communes DRY, dépendances orchestrées. Il ne supprime jamais l'état ni le verrou.",
+      "options": [
+        { "label": "Backend défini une seule fois", "correct": true },
+        { "label": "Variables communes gardées DRY", "correct": true },
+        { "label": "Orchestration des dépendances entre périmètres", "correct": true },
+        { "label": "Suppression du fichier d'état", "correct": false },
+        { "label": "Désactivation du verrou", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 2,
+      "subtheme": "Visibilité FinOps",
+      "type": "MULTI",
+      "prompt": "Que permet la visibilité FinOps apportée par Infracost ?",
+      "justification": "Infracost donne la visibilité FinOps, permet à l'équipe de décider en connaissance de cause et d'éviter les mauvaises surprises de facture. Il ne remplace pas le plan et ne chiffre pas l'état.",
+      "remediation": "Infracost donne la visibilité FinOps pour décider en connaissance de cause et éviter les surprises de facture. Il ne remplace pas le plan.",
+      "options": [
+        { "label": "Une visibilité FinOps sur la dépense cloud", "correct": true },
+        { "label": "Une décision prise en connaissance de cause", "correct": true },
+        { "label": "L'évitement des mauvaises surprises de facture", "correct": true },
+        { "label": "Le remplacement du plan Terraform", "correct": false },
+        { "label": "Le chiffrement du fichier d'état", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 3,
+      "subtheme": "Rester DRY",
+      "type": "MCQ",
+      "prompt": "Pourquoi dit-on que Terragrunt garde l'ensemble DRY ?",
+      "justification": "Avec Terragrunt, la même information (backend, variables communes) est définie une fois et déclinée par dossier, au lieu d'être copiée dans chaque périmètre.",
+      "remediation": "DRY avec Terragrunt = définir une fois, décliner partout. On ne copie plus les backends et variables dans chaque dossier.",
+      "options": [
+        { "label": "L'info (backend, variables) est définie une fois puis déclinée, pas copiée partout", "correct": true },
+        { "label": "Il supprime toutes les variables du projet", "correct": false },
+        { "label": "Il chiffre l'intégralité de la configuration", "correct": false },
+        { "label": "Il réduit le nombre d'opérations parallèles", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 3,
+      "subtheme": "Blocs dependency",
+      "type": "MCQ",
+      "prompt": "Via quel type de bloc Terragrunt gère-t-il les dépendances entre couches ?",
+      "justification": "Terragrunt gère les dépendances entre couches via des blocs dependency, qui récupèrent automatiquement les outputs d'un autre périmètre pour les injecter en entrée.",
+      "remediation": "Les blocs dependency de Terragrunt câblent automatiquement les outputs d'un périmètre vers un autre.",
+      "options": [
+        { "label": "Des blocs dependency", "correct": true },
+        { "label": "Uniquement terraform_remote_state écrit à la main", "correct": false },
+        { "label": "Des provider-defined functions", "correct": false },
+        { "label": "Des deployments HCP", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 3,
+      "subtheme": "Coût dans la PR",
+      "type": "MCQ",
+      "prompt": "Un changement ajoute 240 $/mois. Quel outil le signale dans la pull request avant l'apply ?",
+      "justification": "Infracost annote la pull request avec un message du type « ce changement ajoutera 240 $/mois », avant toute application.",
+      "remediation": "Signaler un surcoût mensuel dans la PR avant apply, c'est le rôle d'Infracost, pas de Terragrunt ni de Stacks.",
+      "options": [
+        { "label": "Infracost", "correct": true },
+        { "label": "Terragrunt", "correct": false },
+        { "label": "terraform_remote_state", "correct": false },
+        { "label": "HCP Terraform Stacks", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 3,
+      "subtheme": "Complémentarité",
+      "type": "MCQ",
+      "prompt": "Terragrunt et Infracost sont complémentaires. Quels sont leurs rôles respectifs ?",
+      "justification": "Terragrunt sert à rester DRY sur de nombreux états ; Infracost sert à garder l'œil sur la facture. Ensemble, ils industrialisent Terraform pour les organisations.",
+      "remediation": "Terragrunt = DRY sur les états ; Infracost = surveillance de la facture. Deux douleurs différentes, deux outils complémentaires.",
+      "options": [
+        { "label": "Terragrunt pour rester DRY, Infracost pour surveiller la facture", "correct": true },
+        { "label": "Les deux estiment le coût mensuel", "correct": false },
+        { "label": "Les deux découpent l'état", "correct": false },
+        { "label": "Les deux sont des providers cloud", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 3,
+      "subtheme": "Clé dérivée du chemin",
+      "type": "MCQ",
+      "prompt": "Pourquoi déléguer la clé de state au chemin du dossier évite-t-il d'écrire 12 blocs backend ?",
+      "justification": "Comme la clé de state est dérivée du chemin (environnement/couche), chaque configuration obtient automatiquement son propre état sans qu'on écrive 12 blocs backend à la main.",
+      "remediation": "La clé dérivée du chemin génère un état par périmètre automatiquement : pas besoin d'écrire un bloc backend par dossier.",
+      "options": [
+        { "label": "Chaque configuration obtient son propre état automatiquement, sans écriture manuelle", "correct": true },
+        { "label": "Cela supprime tous les états", "correct": false },
+        { "label": "Cela fusionne les 12 états en un seul", "correct": false },
+        { "label": "Cela désactive le backend", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 3,
+      "subtheme": "Rôle du wrapper",
+      "type": "MCQ",
+      "prompt": "En tant que wrapper, que fait concrètement Terragrunt vis-à-vis de Terraform ?",
+      "justification": "Terragrunt se pose par-dessus Terraform et l'appelle pour toi, en ajoutant ce qui lui manque (backends factorisés, dépendances, run-all) sans remplacer Terraform.",
+      "remediation": "Un wrapper appelle l'outil sous-jacent en comblant ses manques. Terragrunt appelle Terraform et ajoute la couche DRY/orchestration.",
+      "options": [
+        { "label": "Il appelle Terraform pour toi en ajoutant ce qui lui manque", "correct": true },
+        { "label": "Il réécrit le binaire Terraform", "correct": false },
+        { "label": "Il remplace le langage HCL", "correct": false },
+        { "label": "Il supprime le fichier d'état", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 3,
+      "subtheme": "Infracost n'applique pas",
+      "type": "TRUE_FALSE",
+      "prompt": "Infracost applique lui-même les changements d'infrastructure après avoir estimé le coût.",
+      "justification": "Faux : Infracost se limite à estimer le coût avant l'apply et à annoter la PR. Il n'applique jamais les changements lui-même.",
+      "remediation": "Infracost estime et informe, il n'applique rien. L'application reste à la charge de Terraform.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 3,
+      "subtheme": "Backend décliné",
+      "type": "TRUE_FALSE",
+      "prompt": "Terragrunt peut décliner un même bloc backend par environnement à partir d'une définition unique.",
+      "justification": "Vrai : tu définis le backend une seule fois et Terragrunt le décline par environnement, la clé de l'état étant dérivée du chemin du dossier.",
+      "remediation": "Terragrunt génère le backend de chaque environnement à partir d'une définition unique : la clé vient du chemin.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 3,
+      "subtheme": "Mécanismes DRY",
+      "type": "MULTI",
+      "prompt": "Quels mécanismes de Terragrunt contribuent à rester DRY et à orchestrer ?",
+      "justification": "Terragrunt factorise le backend, hérite/fusionne les variables communes par dossier et injecte automatiquement les outputs d'un périmètre dans un autre via dependency. Il n'intègre pas d'estimation de coût native et ne permet pas de définir des fonctions custom.",
+      "remediation": "Mécanismes Terragrunt : backend factorisé, variables hiérarchiques héritées, outputs injectés via dependency. Le coût et les fonctions custom relèvent d'autres outils.",
+      "options": [
+        { "label": "Backend factorisé défini une fois", "correct": true },
+        { "label": "Variables communes héritées/fusionnées par dossier", "correct": true },
+        { "label": "Outputs injectés automatiquement entre périmètres", "correct": true },
+        { "label": "Estimation FinOps intégrée", "correct": false },
+        { "label": "Définition de fonctions personnalisées", "correct": false }
+      ]
+    },
+    {
+      "competency": "terragrunt-infracost",
+      "difficulty": 3,
+      "subtheme": "Quand choisir Infracost",
+      "type": "MULTI",
+      "prompt": "Dans quels cas Infracost est-il l'outil adapté ?",
+      "justification": "Infracost sert à voir le coût d'un changement avant l'apply, à l'annoter dans la PR pour l'équipe et à offrir une visibilité FinOps. Orchestrer l'ordre des états et rester DRY sur les backends relèvent de Terragrunt/Stacks.",
+      "remediation": "Infracost = voir le coût avant apply, annoter la PR, visibilité FinOps. L'orchestration et le DRY backend sont d'autres sujets.",
+      "options": [
+        { "label": "Voir le coût d'un changement avant l'apply", "correct": true },
+        { "label": "Annoter la PR pour l'équipe", "correct": true },
+        { "label": "Obtenir une visibilité FinOps", "correct": true },
+        { "label": "Orchestrer l'ordre de déploiement des états", "correct": false },
+        { "label": "Factoriser les backends pour rester DRY", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 1,
+      "subtheme": "Orchestration",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'« orchestrer » plusieurs états découpés ?",
+      "justification": "Orchestrer, c'est coordonner : déployer dans le bon ordre (réseau, puis données, puis apps) et faire passer les valeurs d'un état à l'autre.",
+      "remediation": "Orchestrer = coordonner l'ordre de déploiement et le passage des valeurs entre états liés. C'est le chef d'orchestre.",
+      "options": [
+        { "label": "Coordonner l'ordre de déploiement et le passage des valeurs entre états", "correct": true },
+        { "label": "Chiffrer tous les états du projet", "correct": false },
+        { "label": "Supprimer les états inutilisés", "correct": false },
+        { "label": "Définir de nouvelles fonctions", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 1,
+      "subtheme": "Sigle HCP",
+      "type": "MCQ",
+      "prompt": "Que signifie le sigle HCP ?",
+      "justification": "HCP signifie HashiCorp Cloud Platform, la plateforme cloud de l'éditeur de Terraform.",
+      "remediation": "HCP = HashiCorp Cloud Platform. C'est le cadre natif qui héberge Terraform Stacks.",
+      "options": [
+        { "label": "HashiCorp Cloud Platform", "correct": true },
+        { "label": "HashiCorp Config Protocol", "correct": false },
+        { "label": "Hosted Cloud Provider", "correct": false },
+        { "label": "HCL Cloud Package", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 1,
+      "subtheme": "Éditeur de Stacks",
+      "type": "MCQ",
+      "prompt": "Qui édite HCP Terraform Stacks ?",
+      "justification": "HCP Terraform Stacks est la réponse native de HashiCorp, l'éditeur de Terraform, au problème d'orchestration.",
+      "remediation": "HCP Terraform Stacks = HashiCorp. Terragrunt, lui, est édité par Gruntwork.",
+      "options": [
+        { "label": "HashiCorp", "correct": true },
+        { "label": "Gruntwork", "correct": false },
+        { "label": "Amazon Web Services", "correct": false },
+        { "label": "Uniquement la communauté open source", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 1,
+      "subtheme": "Composant",
+      "type": "MCQ",
+      "prompt": "Dans un Stack, qu'est-ce qu'un composant (component) ?",
+      "justification": "Un composant est une unité déployable, typiquement un module avec ses entrées. On déclare les composants et leurs dépendances dans la configuration du stack.",
+      "remediation": "Un component = une unité déployable (un module avec ses entrées). Le deployment, lui, est la déclinaison par environnement.",
+      "options": [
+        { "label": "Une unité déployable, typiquement un module avec ses entrées", "correct": true },
+        { "label": "Un plugin pour parler à un cloud", "correct": false },
+        { "label": "L'endroit où est stocké l'état", "correct": false },
+        { "label": "Une fonction intégrée du langage", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 1,
+      "subtheme": "Deployment",
+      "type": "MCQ",
+      "prompt": "Dans un Stack, qu'est-ce qu'un deployment ?",
+      "justification": "Un deployment est une déclinaison du stack par environnement : le même stack en dev, staging, prod.",
+      "remediation": "Un deployment décline le stack par environnement. Le composant est l'unité déployable ; le deployment en est l'instance par env.",
+      "options": [
+        { "label": "Une déclinaison du stack par environnement (dev, staging, prod)", "correct": true },
+        { "label": "Un plugin provider", "correct": false },
+        { "label": "Un verrou sur l'état", "correct": false },
+        { "label": "Une fonction définie par un provider", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 1,
+      "subtheme": "Analogie chef d'orchestre",
+      "type": "MCQ",
+      "prompt": "L'analogie du chef d'orchestre illustre quelle idée ?",
+      "justification": "Elle illustre l'orchestration : faire entrer les instruments (les états) dans le bon ordre, au bon moment, sinon c'est la cacophonie.",
+      "remediation": "Chef d'orchestre = orchestration : le bon ordre, au bon moment, pour les états liés.",
+      "options": [
+        { "label": "L'orchestration : faire entrer les états dans le bon ordre, au bon moment", "correct": true },
+        { "label": "Le parallélisme des opérations", "correct": false },
+        { "label": "Le principe DRY", "correct": false },
+        { "label": "Le typage des fonctions", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 1,
+      "subtheme": "Réponse native",
+      "type": "TRUE_FALSE",
+      "prompt": "HCP Terraform Stacks est la réponse native de HashiCorp à l'orchestration multi-états.",
+      "justification": "Vrai : Stacks est la réponse native de HashiCorp au casse-tête d'orchestration créé par le découpage de l'état.",
+      "remediation": "Stacks est l'option native HashiCorp pour l'orchestration. terraform_remote_state et Terragrunt sont les approches antérieures.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 1,
+      "subtheme": "Câblage manuel",
+      "type": "TRUE_FALSE",
+      "prompt": "Avec Stacks, tu dois câbler manuellement l'ordre des composants et le passage des valeurs.",
+      "justification": "Faux : avec Stacks, l'ordre des composants et le passage des valeurs entre eux sont gérés automatiquement, pour chaque environnement.",
+      "remediation": "Stacks gère l'ordre et le passage des valeurs automatiquement. C'est justement ce qui évite le câblage manuel d'autrefois.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 1,
+      "subtheme": "Approches historiques",
+      "type": "MULTI",
+      "prompt": "Quelles approches historiques permettaient d'orchestrer plusieurs états avant Stacks ?",
+      "justification": "Historiquement, on orchestrait avec terraform_remote_state plus des pipelines CI, ou avec Terragrunt. Infracost (coût) et les provider functions ne servent pas à l'orchestration.",
+      "remediation": "Avant Stacks : terraform_remote_state + pipelines, ou Terragrunt. Infracost sert au coût, pas à l'orchestration.",
+      "options": [
+        { "label": "terraform_remote_state + pipelines CI", "correct": true },
+        { "label": "Terragrunt", "correct": true },
+        { "label": "Infracost", "correct": false },
+        { "label": "Les provider-defined functions", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 1,
+      "subtheme": "Éléments d'un Stack",
+      "type": "MULTI",
+      "prompt": "Quels éléments déclare-t-on dans une configuration de Stack ?",
+      "justification": "Dans un stack, on déclare des composants, leurs dépendances et des deployments (déclinaisons par environnement). La facture et les fonctions built-in n'y sont pas déclarées.",
+      "remediation": "Un stack déclare composants, dépendances et deployments. Le coût et les fonctions built-in n'en font pas partie.",
+      "options": [
+        { "label": "Des composants", "correct": true },
+        { "label": "Leurs dépendances", "correct": true },
+        { "label": "Des deployments", "correct": true },
+        { "label": "La facture cloud", "correct": false },
+        { "label": "Les fonctions built-in", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 2,
+      "subtheme": "Gestion automatique",
+      "type": "MCQ",
+      "prompt": "Une fois composants et dépendances déclarés, que gère HCP automatiquement ?",
+      "justification": "HCP gère automatiquement l'ordre des composants et le passage des valeurs entre eux, pour chaque environnement.",
+      "remediation": "Stacks déduit l'ordre et câble les valeurs automatiquement par environnement, à partir des dépendances déclarées.",
+      "options": [
+        { "label": "L'ordre des composants et le passage des valeurs, pour chaque environnement", "correct": true },
+        { "label": "La facturation des ressources", "correct": false },
+        { "label": "La définition des fonctions custom", "correct": false },
+        { "label": "Le chiffrement de l'état", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 2,
+      "subtheme": "Orchestration manuelle",
+      "type": "MCQ",
+      "prompt": "Avec quoi orchestrait-on à la main avant l'arrivée de Stacks ?",
+      "justification": "Historiquement, on orchestrait à la main avec terraform_remote_state plus des pipelines CI, ou avec Terragrunt.",
+      "remediation": "L'orchestration manuelle d'avant : terraform_remote_state + pipelines, ou Terragrunt. Stacks la rend native.",
+      "options": [
+        { "label": "terraform_remote_state + pipelines CI, ou Terragrunt", "correct": true },
+        { "label": "Infracost seul", "correct": false },
+        { "label": "Des UUID v7 générés en base", "correct": false },
+        { "label": "Des provider-defined functions", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 2,
+      "subtheme": "Cible de Stacks",
+      "type": "MCQ",
+      "prompt": "Pour quel type d'infrastructure HCP Terraform Stacks est-il conçu ?",
+      "justification": "Stacks est conçu pour l'infrastructure à grande échelle : des dizaines de composants et d'environnements orchestrés de façon déclarative.",
+      "remediation": "Stacks vise la grande échelle : beaucoup de composants et d'environnements. Pas un petit état isolé.",
+      "options": [
+        { "label": "L'infrastructure à grande échelle (dizaines de composants/environnements)", "correct": true },
+        { "label": "Un seul petit état sans dépendances", "correct": false },
+        { "label": "Un unique environnement de développement", "correct": false },
+        { "label": "Un projet sans aucune dépendance entre ressources", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 2,
+      "subtheme": "Déclinaison par environnement",
+      "type": "MCQ",
+      "prompt": "Dans Stacks, par quel moyen décline-t-on le même stack en dev/staging/prod ?",
+      "justification": "On décline le même stack en dev, staging, prod via plusieurs deployments, chacun étant la déclinaison du stack pour un environnement.",
+      "remediation": "Chaque environnement = un deployment du même stack. C'est le mécanisme de déclinaison de Stacks.",
+      "options": [
+        { "label": "Plusieurs deployments", "correct": true },
+        { "label": "Plusieurs providers distincts", "correct": false },
+        { "label": "Plusieurs backends configurés à la main", "correct": false },
+        { "label": "Plusieurs fonctions built-in", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 2,
+      "subtheme": "Besoin d'orchestration",
+      "type": "MCQ",
+      "prompt": "Pourquoi le découpage de l'état crée-t-il un besoin d'orchestration ?",
+      "justification": "Une fois l'infrastructure segmentée en plusieurs états liés, il faut coordonner l'ordre de déploiement et le passage des outputs entre eux : c'est le nouveau casse-tête que le découpage introduit.",
+      "remediation": "Découper règle le blast radius mais crée des états liés à coordonner : ordre et passage d'outputs, d'où le besoin d'orchestration.",
+      "options": [
+        { "label": "Il faut coordonner l'ordre et le passage d'outputs entre états liés", "correct": true },
+        { "label": "Il supprime toutes les dépendances", "correct": false },
+        { "label": "Il chiffre automatiquement les états", "correct": false },
+        { "label": "Il désactive le verrou de chaque périmètre", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 2,
+      "subtheme": "Analogie usine",
+      "type": "MCQ",
+      "prompt": "L'analogie « tu remplis un plan et l'usine assemble à ta place » décrit quel fonctionnement ?",
+      "justification": "Elle décrit Stacks : au lieu de câbler toi-même chaque tuyau entre les états, tu remplis un plan (composants, dépendances, deployments) et HCP déploie l'ensemble comme un tout cohérent.",
+      "remediation": "Remplir un plan, l'usine assemble = Stacks déploie l'ensemble automatiquement à partir des déclarations.",
+      "options": [
+        { "label": "Stacks déploie l'ensemble comme un tout cohérent à partir de déclarations", "correct": true },
+        { "label": "Le parallélisme automatique de Terraform", "correct": false },
+        { "label": "L'estimation de coût par Infracost", "correct": false },
+        { "label": "L'appel d'une fonction built-in", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 2,
+      "subtheme": "Deployments",
+      "type": "TRUE_FALSE",
+      "prompt": "Stacks décline un même stack par environnement via des deployments.",
+      "justification": "Vrai : les deployments sont justement les déclinaisons par environnement du même stack (dev, staging, prod).",
+      "remediation": "Le deployment est l'unité de déclinaison par environnement dans Stacks.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 2,
+      "subtheme": "Pipeline obligatoire",
+      "type": "TRUE_FALSE",
+      "prompt": "Avec Stacks, il reste obligatoire d'écrire un pipeline CI custom pour ordonner les composants.",
+      "justification": "Faux : avec Stacks, l'ordre des composants et le passage des valeurs sont gérés automatiquement ; on n'a plus à maintenir un pipeline d'orchestration custom.",
+      "remediation": "Stacks remplace le pipeline d'orchestration custom : l'ordre est déduit des dépendances déclarées.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 2,
+      "subtheme": "Automatisé par Stacks",
+      "type": "MULTI",
+      "prompt": "Qu'est-ce que Stacks orchestre automatiquement ?",
+      "justification": "Stacks gère automatiquement l'ordre des composants, le passage des valeurs entre composants et la déclinaison par environnement. Il n'estime pas le coût et ne définit pas de fonctions.",
+      "remediation": "Stacks automatise : ordre des composants, passage des valeurs, déclinaison par environnement. Coût et fonctions sont hors sujet.",
+      "options": [
+        { "label": "L'ordre des composants", "correct": true },
+        { "label": "Le passage des valeurs entre composants", "correct": true },
+        { "label": "La déclinaison par environnement", "correct": true },
+        { "label": "L'estimation du coût mensuel", "correct": false },
+        { "label": "La définition de fonctions custom", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 2,
+      "subtheme": "Options d'orchestration",
+      "type": "MULTI",
+      "prompt": "Quelles sont les véritables options d'orchestration d'états découpés, de la plus établie à la plus récente ?",
+      "justification": "Les options sont terraform_remote_state + pipeline (basique), Terragrunt (établi) et HCP Terraform Stacks (récent, natif). Infracost (coût) et les fonctions built-in HCL n'orchestrent pas.",
+      "remediation": "Orchestration : remote_state+pipeline, Terragrunt, HCP Stacks. Infracost et les built-in ne sont pas des outils d'orchestration.",
+      "options": [
+        { "label": "terraform_remote_state + pipeline maison", "correct": true },
+        { "label": "Terragrunt", "correct": true },
+        { "label": "HCP Terraform Stacks", "correct": true },
+        { "label": "Infracost", "correct": false },
+        { "label": "Les fonctions built-in de HCL", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 3,
+      "subtheme": "Classement",
+      "type": "MCQ",
+      "prompt": "Quel classement va de l'option d'orchestration la plus établie à la plus récente ?",
+      "justification": "De la plus établie à la plus récente : terraform_remote_state + pipeline (basique, à la main), Terragrunt (établi, très répandu), HCP Terraform Stacks (récent, natif HashiCorp).",
+      "remediation": "Ordre d'ancienneté : remote_state+pipeline → Terragrunt → HCP Stacks. Stacks est le plus récent.",
+      "options": [
+        { "label": "terraform_remote_state + pipeline, puis Terragrunt, puis HCP Stacks", "correct": true },
+        { "label": "HCP Stacks, puis Terragrunt, puis terraform_remote_state", "correct": false },
+        { "label": "Terragrunt, puis Infracost, puis Stacks", "correct": false },
+        { "label": "HCP Stacks, puis terraform_remote_state, puis Terragrunt", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 3,
+      "subtheme": "Déclaratif",
+      "type": "MCQ",
+      "prompt": "Pourquoi dit-on que Stacks orchestre de façon déclarative ?",
+      "justification": "On déclare composants, dépendances et deployments, et HCP en déduit l'ordre et le câblage des valeurs : on décrit le résultat voulu, pas la suite d'étapes.",
+      "remediation": "Déclaratif = on décrit quoi (composants, dépendances), l'outil déduit comment (ordre, câblage). Pas de script impératif.",
+      "options": [
+        { "label": "On déclare composants/dépendances/deployments et HCP déduit l'ordre et le câblage", "correct": true },
+        { "label": "On écrit un script impératif étape par étape", "correct": false },
+        { "label": "On programme l'orchestration en Go", "correct": false },
+        { "label": "On édite l'état à la main", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 3,
+      "subtheme": "Avantage à l'échelle",
+      "type": "MCQ",
+      "prompt": "Quel est l'avantage de Stacks par rapport à un pipeline custom à grande échelle ?",
+      "justification": "Avec Stacks, on n'a plus à maintenir un pipeline d'orchestration custom ni à assembler les états à la main : HCP s'en charge de façon native et déclarative.",
+      "remediation": "Stacks supprime le pipeline d'orchestration custom et l'assemblage manuel des états, ce qui allège la maintenance à grande échelle.",
+      "options": [
+        { "label": "Plus de pipeline d'orchestration à maintenir ni d'états à assembler à la main", "correct": true },
+        { "label": "Il supprime les environnements", "correct": false },
+        { "label": "Il estime le coût mensuel", "correct": false },
+        { "label": "Il permet de définir des fonctions custom", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 3,
+      "subtheme": "Terragrunt valeur sûre",
+      "type": "MCQ",
+      "prompt": "Dans quel cas Terragrunt reste-t-il une valeur sûre selon le cours ?",
+      "justification": "Pour de gros besoins d'orchestration d'états découpés, Terragrunt reste une valeur sûre : il est établi depuis des années et très répandu, sur du Terraform standard en dessous.",
+      "remediation": "Terragrunt = valeur sûre pour l'orchestration d'états découpés, éprouvée depuis des années, en attendant que Stacks mûrisse.",
+      "options": [
+        { "label": "Pour de gros besoins d'orchestration d'états découpés, établi depuis des années", "correct": true },
+        { "label": "Uniquement pour estimer le coût", "correct": false },
+        { "label": "Uniquement pour définir des fonctions", "correct": false },
+        { "label": "Il n'est plus jamais pertinent", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 3,
+      "subtheme": "Ordre automatique",
+      "type": "MCQ",
+      "prompt": "Une fois les composants et leurs dépendances déclarés dans un Stack, que reste-t-il à faire pour l'ordre de déploiement ?",
+      "justification": "Rien de plus : HCP gère automatiquement l'ordre des composants à partir des dépendances déclarées, pour chaque environnement.",
+      "remediation": "Déclarer les dépendances suffit : Stacks en déduit l'ordre. Pas de pipeline ni d'appel manuel à écrire.",
+      "options": [
+        { "label": "Rien, HCP gère l'ordre automatiquement", "correct": true },
+        { "label": "Écrire un pipeline CI séquentiel", "correct": false },
+        { "label": "Régler manuellement le parallélisme", "correct": false },
+        { "label": "Appeler terraform_remote_state partout", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 3,
+      "subtheme": "Option émergente",
+      "type": "MCQ",
+      "prompt": "Stacks est décrit comme l'option native émergente. Quelle en est l'implication pratique ?",
+      "justification": "En tant qu'option native émergente, Stacks est à surveiller et à adopter si l'on est sur HCP ; il ne remplace pas Terraform ni HCL et n'est pas obligatoire partout.",
+      "remediation": "Stacks est émergent et natif : à surveiller/adopter sur HCP. Terragrunt reste pertinent en attendant.",
+      "options": [
+        { "label": "À surveiller et adopter si l'on est sur HCP, encore émergente", "correct": true },
+        { "label": "Obligatoire pour tout projet Terraform", "correct": false },
+        { "label": "Il remplace complètement Terraform", "correct": false },
+        { "label": "Il supprime le langage HCL", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 3,
+      "subtheme": "Ordre et valeurs",
+      "type": "TRUE_FALSE",
+      "prompt": "HCP Terraform Stacks gère automatiquement l'ordre des composants et le passage des valeurs pour chaque environnement.",
+      "justification": "Vrai : l'ordre des composants et le passage des valeurs entre eux sont gérés automatiquement par HCP, pour chaque environnement décliné en deployment.",
+      "remediation": "Stacks automatise l'ordre et le passage des valeurs, environnement par environnement. C'est son apport central.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 3,
+      "subtheme": "Terragrunt toujours utile",
+      "type": "TRUE_FALSE",
+      "prompt": "Terragrunt n'est plus du tout utilisable depuis l'arrivée de Stacks.",
+      "justification": "Faux : Terragrunt reste une valeur sûre pour l'orchestration d'états découpés ; Stacks est l'option native émergente, mais ne rend pas Terragrunt inutilisable.",
+      "remediation": "Stacks n'évince pas Terragrunt : ce dernier reste établi et pertinent, surtout hors HCP.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 3,
+      "subtheme": "Limites du pipeline maison",
+      "type": "MULTI",
+      "prompt": "Quelles sont les limites de terraform_remote_state + pipeline maison à grande échelle ?",
+      "justification": "Cette approche impose beaucoup de câblage, une logique de pipeline à maintenir et devient fragile à mesure que le nombre d'états/environnements grandit. Elle n'apporte ni typage de fonctions ni estimation de coût.",
+      "remediation": "Pipeline maison : beaucoup de câblage, logique à maintenir, fragile à l'échelle. C'est ce que Terragrunt/Stacks allègent.",
+      "options": [
+        { "label": "Beaucoup de câblage à écrire", "correct": true },
+        { "label": "Une logique de pipeline à maintenir", "correct": true },
+        { "label": "Fragilité quand le nombre d'états grandit", "correct": true },
+        { "label": "Typage automatique des fonctions", "correct": false },
+        { "label": "Estimation de coût intégrée", "correct": false }
+      ]
+    },
+    {
+      "competency": "stacks-orchestration",
+      "difficulty": 3,
+      "subtheme": "Caractéristiques de Stacks",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sont vraies à propos de HCP Terraform Stacks ?",
+      "justification": "Stacks est natif HashiCorp, déclaratif, conçu pour la grande échelle, avec ordre et passage des valeurs automatiques. Il n'estime pas la facture et ne définit pas de fonctions custom.",
+      "remediation": "Stacks : natif HashiCorp, déclaratif, grande échelle, ordre/valeurs automatiques. Coût et fonctions sont d'autres sujets.",
+      "options": [
+        { "label": "Il est natif HashiCorp", "correct": true },
+        { "label": "Il est déclaratif", "correct": true },
+        { "label": "Il gère ordre et passage des valeurs automatiquement", "correct": true },
+        { "label": "Il estime la facture cloud", "correct": false },
+        { "label": "Il permet de définir des fonctions custom", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 1,
+      "subtheme": "Sigle HCL",
+      "type": "MCQ",
+      "prompt": "Que signifie le sigle HCL ?",
+      "justification": "HCL signifie HashiCorp Configuration Language, le langage dans lequel on écrit son Terraform.",
+      "remediation": "HCL = HashiCorp Configuration Language. C'est le langage déclaratif de Terraform.",
+      "options": [
+        { "label": "HashiCorp Configuration Language", "correct": true },
+        { "label": "HashiCorp Cloud Language", "correct": false },
+        { "label": "Hosted Config Layer", "correct": false },
+        { "label": "HCL Cloud List", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 1,
+      "subtheme": "Fonctions custom en HCL",
+      "type": "MCQ",
+      "prompt": "Historiquement, HCL permettait-il de définir ses propres fonctions ?",
+      "justification": "Non : HCL ne te laisse pas définir tes propres fonctions. Terraform fournit un catalogue intégré, mais on ne pouvait pas en ajouter.",
+      "remediation": "HCL n'autorise pas les fonctions utilisateur. On disposait seulement des fonctions built-in, sans pouvoir en ajouter.",
+      "options": [
+        { "label": "Non, on ne pouvait pas en définir", "correct": true },
+        { "label": "Oui, depuis toujours sans restriction", "correct": false },
+        { "label": "Oui, mais seulement en écrivant du Go", "correct": false },
+        { "label": "Oui, uniquement avec Terragrunt", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 1,
+      "subtheme": "Notion de fonction",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'une fonction au sens de Terraform ?",
+      "justification": "Une fonction est une petite boîte qui prend des valeurs en entrée et en renvoie une transformée, par exemple upper(\"abc\") qui renvoie \"ABC\".",
+      "remediation": "Une fonction transforme des entrées en une sortie. Ce n'est ni un provider, ni un état, ni un backend.",
+      "options": [
+        { "label": "Une boîte qui prend des entrées et renvoie une valeur transformée", "correct": true },
+        { "label": "Le plugin qui parle à un cloud", "correct": false },
+        { "label": "L'inventaire des ressources gérées", "correct": false },
+        { "label": "L'endroit où est stocké l'état", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 1,
+      "subtheme": "Fonctions built-in",
+      "type": "MCQ",
+      "prompt": "Lequel de ces éléments est une fonction built-in de Terraform ?",
+      "justification": "length est une fonction built-in (comme join ou jsonencode). provider::aws::arn_parse est une provider-defined function, et run-all / terraform_remote_state ne sont pas des fonctions.",
+      "remediation": "Built-in : length, join, jsonencode. provider::aws::arn_parse est définie par un provider, pas built-in.",
+      "options": [
+        { "label": "length", "correct": true },
+        { "label": "provider::aws::arn_parse", "correct": false },
+        { "label": "run-all", "correct": false },
+        { "label": "terraform_remote_state", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 1,
+      "subtheme": "Notion de provider",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un provider ?",
+      "justification": "Un provider est le plugin qui apprend à Terraform à parler à une plateforme (AWS, Azure, GitHub, etc.).",
+      "remediation": "Un provider = plugin qui connecte Terraform à une plateforme. Ce n'est ni un environnement, ni un état, ni une fonction.",
+      "options": [
+        { "label": "Le plugin qui apprend à Terraform à parler à une plateforme", "correct": true },
+        { "label": "Une copie séparée de l'infrastructure", "correct": false },
+        { "label": "L'inventaire des ressources gérées", "correct": false },
+        { "label": "Une fonction intégrée du langage", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 1,
+      "subtheme": "Syntaxe d'appel",
+      "type": "MCQ",
+      "prompt": "Quelle syntaxe appelle une provider-defined function ?",
+      "justification": "On appelle une provider-defined function avec la syntaxe provider::nom::fonction(...), par exemple provider::aws::arn_parse(...).",
+      "remediation": "La syntaxe est provider::nom::fonction(...). Elle distingue ces fonctions des built-in appelées directement par leur nom.",
+      "options": [
+        { "label": "provider::nom::fonction(...)", "correct": true },
+        { "label": "function::nom(...)", "correct": false },
+        { "label": "nom.fonction()", "correct": false },
+        { "label": "terraform::fonction()", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 1,
+      "subtheme": "Exemple built-in",
+      "type": "TRUE_FALSE",
+      "prompt": "La fonction built-in upper(\"abc\") renvoie \"ABC\".",
+      "justification": "Vrai : upper est une fonction qui prend une chaîne et renvoie sa version en majuscules ; upper(\"abc\") renvoie \"ABC\".",
+      "remediation": "upper met en majuscules : upper(\"abc\") donne \"ABC\". C'est un exemple de fonction built-in.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 1,
+      "subtheme": "Qui écrit les fonctions",
+      "type": "TRUE_FALSE",
+      "prompt": "Les provider-defined functions sont écrites par l'utilisateur directement en HCL.",
+      "justification": "Faux : ce sont les providers qui exposent ces fonctions ; l'utilisateur ne les écrit pas en HCL. HCL ne permet toujours pas de définir ses propres fonctions.",
+      "remediation": "Les provider-defined functions sont fournies et maintenues par les providers, pas écrites par l'utilisateur en HCL.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 1,
+      "subtheme": "Exemples built-in",
+      "type": "MULTI",
+      "prompt": "Parmi ces noms, lesquels sont des fonctions built-in de Terraform ?",
+      "justification": "length, join et jsonencode sont des fonctions built-in. provider::aws::arn_parse est une provider-defined function et run-all est une commande Terragrunt.",
+      "remediation": "Built-in : length, join, jsonencode. arn_parse vient d'un provider, run-all est une commande Terragrunt.",
+      "options": [
+        { "label": "length", "correct": true },
+        { "label": "join", "correct": true },
+        { "label": "jsonencode", "correct": true },
+        { "label": "provider::aws::arn_parse", "correct": false },
+        { "label": "run-all", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 1,
+      "subtheme": "Rôle d'un provider",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sont vraies à propos d'un provider ?",
+      "justification": "Un provider est un plugin, il apprend à Terraform à parler à une plateforme (AWS, Azure, GitHub) et peut désormais exposer ses propres fonctions. Il n'estime pas le coût et ne verrouille pas l'état.",
+      "remediation": "Un provider = plugin vers une plateforme, qui peut exposer des fonctions. L'estimation de coût et le verrou ne sont pas son rôle.",
+      "options": [
+        { "label": "C'est un plugin", "correct": true },
+        { "label": "Il parle à une plateforme (AWS, Azure, GitHub)", "correct": true },
+        { "label": "Il peut exposer ses propres fonctions", "correct": true },
+        { "label": "Il estime le coût mensuel", "correct": false },
+        { "label": "Il verrouille le fichier d'état", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 2,
+      "subtheme": "Exemple AWS",
+      "type": "MCQ",
+      "prompt": "Quel est un exemple de provider-defined function du provider AWS cité dans le cours ?",
+      "justification": "Le cours cite provider::aws::arn_parse(...), une fonction du provider AWS qui découpe un ARN pour en extraire une partie.",
+      "remediation": "Exemple AWS : provider::aws::arn_parse pour découper un ARN. length est built-in, run-all est Terragrunt.",
+      "options": [
+        { "label": "provider::aws::arn_parse pour découper un ARN", "correct": true },
+        { "label": "length", "correct": false },
+        { "label": "run-all", "correct": false },
+        { "label": "terraform_remote_state", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 2,
+      "subtheme": "ARN",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un ARN dans l'écosystème AWS ?",
+      "justification": "Un ARN est l'identifiant unique d'une ressource AWS. Une provider-defined function comme arn_parse permet d'en extraire une partie.",
+      "remediation": "ARN = identifiant unique d'une ressource AWS. C'est ce qu'arn_parse sait découper.",
+      "options": [
+        { "label": "L'identifiant unique d'une ressource AWS", "correct": true },
+        { "label": "L'endroit où est stocké l'état", "correct": false },
+        { "label": "Une copie séparée de l'infrastructure", "correct": false },
+        { "label": "Une fonction built-in de Terraform", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 2,
+      "subtheme": "Typage",
+      "type": "MCQ",
+      "prompt": "Les provider-defined functions sont typées. Qu'est-ce que cela implique ?",
+      "justification": "Typées signifie que les entrées et sorties sont vérifiées, ce qui rend ces fonctions plus sûres que les bricolages d'expressions d'autrefois.",
+      "remediation": "Typé = entrées et sorties vérifiées. C'est un gage de sûreté par rapport aux manipulations manuelles de chaînes.",
+      "options": [
+        { "label": "Les entrées et sorties sont vérifiées", "correct": true },
+        { "label": "Elles sont écrites en YAML", "correct": false },
+        { "label": "Elles ignorent les types de données", "correct": false },
+        { "label": "Elles ne sont maintenues par personne", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 2,
+      "subtheme": "Maintenance",
+      "type": "MCQ",
+      "prompt": "Qui maintient les provider-defined functions ?",
+      "justification": "Les provider-defined functions sont maintenues par les providers eux-mêmes, et non par l'utilisateur en HCL.",
+      "remediation": "Ce sont les providers qui maintiennent ces fonctions, spécifiques à leur domaine. L'utilisateur ne fait que les appeler.",
+      "options": [
+        { "label": "Les providers", "correct": true },
+        { "label": "L'utilisateur, en les écrivant en HCL", "correct": false },
+        { "label": "HashiCorp pour toutes les plateformes", "correct": false },
+        { "label": "Terragrunt", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 2,
+      "subtheme": "Bricolages évités",
+      "type": "MCQ",
+      "prompt": "Quel type de bricolage les provider-defined functions permettent-elles d'éviter ?",
+      "justification": "Elles évitent d'encoder/décoder du JSON ou d'écrire des expressions alambiquées pour extraire un bout de texte, ce qu'on faisait avant faute de fonctions dédiées.",
+      "remediation": "Avant : encodage/décodage JSON et expressions alambiquées. Les provider functions remplacent ces bricolages par des appels typés.",
+      "options": [
+        { "label": "Encoder/décoder du JSON ou écrire des expressions alambiquées", "correct": true },
+        { "label": "Découper l'état en périmètres", "correct": false },
+        { "label": "Estimer le coût mensuel", "correct": false },
+        { "label": "Orchestrer l'ordre des déploiements", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 2,
+      "subtheme": "Extension du catalogue",
+      "type": "MCQ",
+      "prompt": "Les provider-defined functions étendent quoi exactement ?",
+      "justification": "Elles étendent le catalogue de fonctions au-delà des intégrées (built-in), en ajoutant des fonctions spécifiques au domaine de chaque provider.",
+      "remediation": "Elles élargissent le catalogue de fonctions au-delà des built-in. Elles ne touchent ni aux environnements ni au parallélisme.",
+      "options": [
+        { "label": "Le catalogue de fonctions au-delà des built-in", "correct": true },
+        { "label": "Le nombre d'environnements disponibles", "correct": false },
+        { "label": "Le parallélisme par défaut", "correct": false },
+        { "label": "Le blast radius de l'état", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 2,
+      "subtheme": "Complément des built-in",
+      "type": "TRUE_FALSE",
+      "prompt": "Les provider-defined functions complètent les fonctions built-in sans les remplacer.",
+      "justification": "Vrai : elles étendent le catalogue au-delà des intégrées ; les built-in (length, join, jsonencode...) restent disponibles.",
+      "remediation": "Les provider functions s'ajoutent aux built-in, elles ne les suppriment pas. Les deux coexistent.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 2,
+      "subtheme": "Typage et vérification",
+      "type": "TRUE_FALSE",
+      "prompt": "Les provider-defined functions sont non typées et n'effectuent aucune vérification des entrées et sorties.",
+      "justification": "Faux : elles sont typées, c'est-à-dire que les entrées et sorties sont vérifiées. C'est l'un de leurs avantages sur les expressions alambiquées d'avant.",
+      "remediation": "Ces fonctions sont typées : entrées et sorties vérifiées. L'absence de typage serait un retour aux bricolages d'avant.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 2,
+      "subtheme": "Cas d'usage",
+      "type": "MULTI",
+      "prompt": "Quels sont des cas d'usage de provider-defined functions ?",
+      "justification": "Elles servent à découper un ARN, à valider un format propre à une plateforme ou à transformer une donnée spécifique au domaine du provider. Elles ne découpent pas l'état et n'estiment pas la facture.",
+      "remediation": "Cas d'usage : découper un ARN, valider/transformer un format propre à une plateforme. Découpage d'état et coût sont hors sujet.",
+      "options": [
+        { "label": "Découper un ARN pour en extraire une partie", "correct": true },
+        { "label": "Valider un format propre à une plateforme", "correct": true },
+        { "label": "Transformer une donnée spécifique au provider", "correct": true },
+        { "label": "Découper l'état en plusieurs périmètres", "correct": false },
+        { "label": "Estimer la facture mensuelle", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 2,
+      "subtheme": "Caractéristiques",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sont vraies à propos des provider-defined functions ?",
+      "justification": "Elles sont typées, maintenues par les providers et appelées via la syntaxe provider::nom::fonction(...). Elles ne sont pas écrites par l'utilisateur en HCL et ne remplacent pas HCL.",
+      "remediation": "Provider functions : typées, maintenues par les providers, appelées via provider::nom::fonction. L'utilisateur ne les écrit pas en HCL.",
+      "options": [
+        { "label": "Elles sont typées", "correct": true },
+        { "label": "Elles sont maintenues par les providers", "correct": true },
+        { "label": "Elles s'appellent via provider::nom::fonction(...)", "correct": true },
+        { "label": "Elles sont écrites par l'utilisateur en HCL", "correct": false },
+        { "label": "Elles remplacent le langage HCL", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 3,
+      "subtheme": "Analogie couteau suisse",
+      "type": "MCQ",
+      "prompt": "Dans l'analogie du couteau suisse, à quoi correspondent les provider-defined functions ?",
+      "justification": "Elles correspondent aux lames spécialisées que chaque fabricant peut ajouter, taillées pour son usage, au-delà des lames de base (les fonctions built-in).",
+      "remediation": "Couteau suisse : les built-in sont les lames de base, les provider functions les lames spécialisées ajoutées par chaque provider.",
+      "options": [
+        { "label": "Des lames spécialisées ajoutées par chaque fabricant", "correct": true },
+        { "label": "Les lames de base du couteau", "correct": false },
+        { "label": "Le manche du couteau", "correct": false },
+        { "label": "L'étui de rangement", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 3,
+      "subtheme": "Maturation de l'écosystème",
+      "type": "MCQ",
+      "prompt": "Pourquoi dit-on que ces fonctions signalent une maturation de l'écosystème Terraform ?",
+      "justification": "Elles apportent plus d'expressivité tout en restant déclaratives : l'écosystème gagne en richesse sans renoncer à son paradigme.",
+      "remediation": "Maturation = plus d'expressivité en restant déclaratif. Terraform ne devient pas impératif et n'abandonne pas HCL.",
+      "options": [
+        { "label": "Plus d'expressivité tout en restant déclaratif", "correct": true },
+        { "label": "Terraform devient impératif", "correct": false },
+        { "label": "Terraform abandonne HCL", "correct": false },
+        { "label": "Terraform supprime les providers", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 3,
+      "subtheme": "Avant les provider functions",
+      "type": "MCQ",
+      "prompt": "Avant les provider functions, qu'exigeait l'extraction d'un bout d'ARN ?",
+      "justification": "Avant, il fallait écrire des expressions alambiquées (manipulations manuelles de chaînes, encodage/décodage) pour extraire un bout de texte, faute de fonction dédiée.",
+      "remediation": "Avant arn_parse, on extrayait un morceau d'ARN à coups d'expressions alambiquées. La provider function remplace ce bricolage.",
+      "options": [
+        { "label": "Des expressions alambiquées et manipulations manuelles", "correct": true },
+        { "label": "Une provider function dédiée déjà existante", "correct": false },
+        { "label": "La commande run-all", "correct": false },
+        { "label": "Un deployment HCP", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 3,
+      "subtheme": "Intérêt pour l'expert",
+      "type": "MCQ",
+      "prompt": "Pourquoi un expert suit-il l'arrivée des provider-defined functions ?",
+      "justification": "Parce qu'elles simplifient des transformations autrefois pénibles et signalent que l'écosystème mûrit vers plus d'expressivité.",
+      "remediation": "L'expert les suit car elles simplifient des transformations autrefois pénibles ; elles ne remplacent ni Terragrunt ni le découpage.",
+      "options": [
+        { "label": "Elles simplifient des transformations autrefois pénibles", "correct": true },
+        { "label": "Elles remplacent Terragrunt", "correct": false },
+        { "label": "Elles estiment le coût mensuel", "correct": false },
+        { "label": "Elles découpent l'état", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 3,
+      "subtheme": "Fonctions spécifiques au domaine",
+      "type": "MCQ",
+      "prompt": "Un provider peut-il définir des fonctions spécifiques à son domaine, et comment les appelle-t-on ?",
+      "justification": "Oui : un provider peut exposer ses propres fonctions, spécifiques à son domaine, appelées via la syntaxe provider::nom::fonction(...).",
+      "remediation": "Oui, un provider expose des fonctions de son domaine, appelées via provider::nom::fonction. Ce n'est plus réservé aux built-in.",
+      "options": [
+        { "label": "Oui, exposées via provider::nom::fonction(...)", "correct": true },
+        { "label": "Non, c'est strictement impossible", "correct": false },
+        { "label": "Oui, mais seulement les fonctions built-in", "correct": false },
+        { "label": "Oui, uniquement via Terragrunt", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 3,
+      "subtheme": "Built-in vs provider-defined",
+      "type": "MCQ",
+      "prompt": "Quelle est la différence clé entre une fonction built-in et une provider-defined function ?",
+      "justification": "Les fonctions built-in sont fournies par Terraform (length, join, jsonencode...) ; les provider-defined functions sont exposées par un provider et spécifiques à son domaine.",
+      "remediation": "Built-in = fournies par Terraform. Provider-defined = exposées par un provider, propres à son domaine, appelées via provider::nom::fonction.",
+      "options": [
+        { "label": "Les built-in sont fournies par Terraform, les provider-defined par un provider", "correct": true },
+        { "label": "Il n'y a aucune différence", "correct": false },
+        { "label": "Les deux sont écrites par l'utilisateur", "correct": false },
+        { "label": "Les built-in ne sont pas typées", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 3,
+      "subtheme": "Qui fournit les fonctions",
+      "type": "TRUE_FALSE",
+      "prompt": "Les provider-defined functions permettent enfin à l'utilisateur d'écrire ses propres fonctions directement en HCL.",
+      "justification": "Faux : ce sont les providers qui fournissent ces fonctions. HCL ne permet toujours pas à l'utilisateur de définir ses propres fonctions ; il ne fait que les appeler.",
+      "remediation": "Les provider functions viennent du provider, pas de l'utilisateur en HCL. HCL reste sans définition de fonctions utilisateur.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 3,
+      "subtheme": "Paradigme déclaratif",
+      "type": "TRUE_FALSE",
+      "prompt": "Les provider-defined functions restent dans un paradigme déclaratif.",
+      "justification": "Vrai : elles étendent l'expressivité tout en restant déclaratives ; Terraform ne bascule pas vers l'impératif.",
+      "remediation": "Même enrichi de provider functions, Terraform reste déclaratif. L'expressivité augmente sans changer de paradigme.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 3,
+      "subtheme": "Bénéfices",
+      "type": "MULTI",
+      "prompt": "Quels sont les bénéfices des provider-defined functions ?",
+      "justification": "Elles apportent un typage vérifié, une maintenance par les providers, la fin des bricolages JSON et un catalogue de fonctions étendu. Elles ne réduisent pas le blast radius et n'estiment pas le coût FinOps.",
+      "remediation": "Bénéfices : typage vérifié, maintenance par les providers, fin des bricolages JSON, catalogue étendu. Blast radius et coût sont d'autres sujets.",
+      "options": [
+        { "label": "Un typage vérifié des entrées/sorties", "correct": true },
+        { "label": "Une maintenance assurée par les providers", "correct": true },
+        { "label": "La fin des bricolages d'encodage JSON", "correct": true },
+        { "label": "La réduction du blast radius de l'état", "correct": false },
+        { "label": "L'estimation FinOps du coût", "correct": false }
+      ]
+    },
+    {
+      "competency": "provider-defined-functions",
+      "difficulty": 3,
+      "subtheme": "Synthèse",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations résument correctement l'état des fonctions dans Terraform ?",
+      "justification": "HCL n'autorise pas les fonctions définies par l'utilisateur, des fonctions built-in existent (length, join...) et les provider-defined functions comblent le manque côté provider. L'utilisateur n'écrit pas ses fonctions en HCL et les fonctions ne sont pas impératives.",
+      "remediation": "Synthèse : pas de fonctions utilisateur en HCL, des built-in existent, les provider functions complètent côté provider. Rien d'impératif ni d'écrit par l'utilisateur en HCL.",
+      "options": [
+        { "label": "HCL n'autorise pas les fonctions définies par l'utilisateur", "correct": true },
+        { "label": "Des fonctions built-in existent (length, join...)", "correct": true },
+        { "label": "Les provider functions comblent le manque côté provider", "correct": true },
+        { "label": "L'utilisateur écrit désormais ses fonctions en HCL", "correct": false },
+        { "label": "Les fonctions deviennent impératives", "correct": false }
+      ]
+    }
+  ]
+}
