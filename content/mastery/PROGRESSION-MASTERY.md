@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (53/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (62/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -62,15 +62,15 @@
 - [x] aws/well-architected
 
 ## backend-performance (18)
-- [ ] backend-performance/measure-first
-- [ ] backend-performance/profiling
-- [ ] backend-performance/benchmarking
-- [ ] backend-performance/latency-throughput
-- [ ] backend-performance/db-indexes
-- [ ] backend-performance/n-plus-one
-- [ ] backend-performance/query-optimization
-- [ ] backend-performance/pagination-batching
-- [ ] backend-performance/db-scaling
+- [x] backend-performance/measure-first
+- [x] backend-performance/profiling
+- [x] backend-performance/benchmarking
+- [x] backend-performance/latency-throughput
+- [x] backend-performance/db-indexes
+- [x] backend-performance/n-plus-one
+- [x] backend-performance/query-optimization
+- [x] backend-performance/pagination-batching
+- [x] backend-performance/db-scaling
 - [ ] backend-performance/caching-perf
 - [ ] backend-performance/async-reactive
 - [ ] backend-performance/serialization

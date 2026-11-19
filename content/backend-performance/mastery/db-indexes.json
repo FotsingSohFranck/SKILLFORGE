@@ -1,0 +1,3090 @@
+{
+  "ref": "mastery-db-indexes",
+  "node": "db-indexes",
+  "title": "Épreuve de maîtrise — Index & plans d'exécution",
+  "objective": "Valider la maîtrise des index et plans d'exécution PostgreSQL : lire un plan (EXPLAIN ANALYZE), comprendre le fonctionnement d'un index B-tree, choisir les colonnes à indexer et arbitrer le compromis coût/bénéfice d'un index.",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    {
+      "key": "plans-execution",
+      "label": "Lecture des plans d'exécution",
+      "weight": 25
+    },
+    {
+      "key": "fonctionnement-index",
+      "label": "Fonctionnement des index",
+      "weight": 25
+    },
+    {
+      "key": "choix-colonnes-indexer",
+      "label": "Choix des colonnes à indexer",
+      "weight": 25
+    },
+    {
+      "key": "cout-compromis-index",
+      "label": "Coût et compromis des index",
+      "weight": 25
+    }
+  ],
+  "questions": [
+    {
+      "competency": "plans-execution",
+      "difficulty": 1,
+      "subtheme": "Commande EXPLAIN",
+      "type": "MCQ",
+      "prompt": "Quelle commande SQL permet d'afficher le plan d'exécution choisi par PostgreSQL pour une requête ?",
+      "justification": "EXPLAIN affiche le plan d'exécution que le planificateur a retenu, sans exécuter réellement la requête. C'est l'outil de base pour diagnostiquer les performances.",
+      "remediation": "Retenez EXPLAIN pour inspecter le plan d'une requête.",
+      "options": [
+        {
+          "label": "EXPLAIN",
+          "correct": true
+        },
+        {
+          "label": "DESCRIBE",
+          "correct": false
+        },
+        {
+          "label": "SHOW PLAN",
+          "correct": false
+        },
+        {
+          "label": "ANALYZE TABLE",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 1,
+      "subtheme": "Seq Scan",
+      "type": "MCQ",
+      "prompt": "Dans un plan d'exécution, que signifie la présence d'un « Seq Scan » ?",
+      "justification": "« Seq Scan » (sequential scan) indique que la base lit la table entière ligne par ligne, sans utiliser d'index. Sur une grande table filtrée, c'est le signe d'un index manquant.",
+      "remediation": "Un « Seq Scan » = balayage complet de la table, souvent à corriger par un index.",
+      "options": [
+        {
+          "label": "La base balaie toute la table ligne par ligne",
+          "correct": true
+        },
+        {
+          "label": "La base utilise un index pour l'accès",
+          "correct": false
+        },
+        {
+          "label": "La table est verrouillée en écriture",
+          "correct": false
+        },
+        {
+          "label": "La requête a été mise en cache",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 1,
+      "subtheme": "Index Scan",
+      "type": "MCQ",
+      "prompt": "Que signifie « Index Scan » dans un plan d'exécution ?",
+      "justification": "« Index Scan » indique que la base utilise un index pour localiser directement les lignes recherchées, au lieu de parcourir toute la table.",
+      "remediation": "« Index Scan » = l'index est utilisé pour l'accès, signe généralement souhaitable.",
+      "options": [
+        {
+          "label": "L'index est utilisé pour accéder aux lignes",
+          "correct": true
+        },
+        {
+          "label": "La table est parcourue entièrement",
+          "correct": false
+        },
+        {
+          "label": "L'index est en cours de reconstruction",
+          "correct": false
+        },
+        {
+          "label": "Aucune ligne n'a été trouvée",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 1,
+      "subtheme": "EXPLAIN ANALYZE",
+      "type": "MCQ",
+      "prompt": "Quelle est la différence entre EXPLAIN et EXPLAIN ANALYZE ?",
+      "justification": "EXPLAIN estime le plan sans exécuter la requête ; EXPLAIN ANALYZE l'exécute réellement et affiche les temps et nombres de lignes mesurés. ANALYZE donne donc des chiffres réels, pas seulement des estimations.",
+      "remediation": "EXPLAIN = estimation sans exécution ; EXPLAIN ANALYZE = exécution réelle avec mesures.",
+      "options": [
+        {
+          "label": "EXPLAIN ANALYZE exécute réellement la requête et mesure les temps",
+          "correct": true
+        },
+        {
+          "label": "EXPLAIN ANALYZE est plus rapide car il ignore les index",
+          "correct": false
+        },
+        {
+          "label": "EXPLAIN ANALYZE ne fonctionne que sur les vues",
+          "correct": false
+        },
+        {
+          "label": "Il n'y a aucune différence pratique",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 1,
+      "subtheme": "But du plan",
+      "type": "MCQ",
+      "prompt": "À quoi sert principalement la lecture du plan d'exécution d'une requête ?",
+      "justification": "Le plan révèle comment la base compte accéder aux données (scan de table, scan d'index, jointure…), ce qui permet d'identifier pourquoi une requête est lente et quoi corriger.",
+      "remediation": "Le plan d'exécution sert à comprendre et diagnostiquer la stratégie d'accès de la base.",
+      "options": [
+        {
+          "label": "Comprendre comment la base accède aux données et diagnostiquer la lenteur",
+          "correct": true
+        },
+        {
+          "label": "Modifier automatiquement le schéma de la table",
+          "correct": false
+        },
+        {
+          "label": "Chiffrer les résultats de la requête",
+          "correct": false
+        },
+        {
+          "label": "Créer une sauvegarde de la table",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 1,
+      "subtheme": "Effet attendu d'un index",
+      "type": "MCQ",
+      "prompt": "Après avoir créé un index adapté, quel changement espère-t-on voir dans le plan d'exécution ?",
+      "justification": "L'objectif est de faire passer la requête d'un « Seq Scan » coûteux à un « Index Scan » qui accède directement aux lignes concernées.",
+      "remediation": "On vise à remplacer un « Seq Scan » par un « Index Scan » dans le plan.",
+      "options": [
+        {
+          "label": "Le passage d'un « Seq Scan » à un « Index Scan »",
+          "correct": true
+        },
+        {
+          "label": "Le passage d'un « Index Scan » à un « Seq Scan »",
+          "correct": false
+        },
+        {
+          "label": "La disparition totale de la clause WHERE",
+          "correct": false
+        },
+        {
+          "label": "Le doublement du nombre de lignes retournées",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 1,
+      "subtheme": "Exécution réelle",
+      "type": "TRUE_FALSE",
+      "prompt": "EXPLAIN ANALYZE exécute réellement la requête pour mesurer son temps d'exécution.",
+      "justification": "Vrai : contrairement à EXPLAIN seul, EXPLAIN ANALYZE lance effectivement la requête et rapporte les durées et nombres de lignes observés.",
+      "remediation": "EXPLAIN ANALYZE exécute vraiment la requête ; attention sur des requêtes d'écriture.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 1,
+      "subtheme": "Seq Scan jamais utile",
+      "type": "TRUE_FALSE",
+      "prompt": "Un « Seq Scan » est toujours un défaut à corriger, quelle que soit la table.",
+      "justification": "Faux : sur une petite table, ou quand une requête ramène une grande partie des lignes, un « Seq Scan » peut être le choix le plus efficace. Il n'est problématique que sur de grandes tables filtrées finement.",
+      "remediation": "Un « Seq Scan » n'est pas toujours un défaut : il est optimal sur les petites tables ou les requêtes peu sélectives.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 1,
+      "subtheme": "Informations du plan",
+      "type": "MULTI",
+      "prompt": "Quelles informations peut-on typiquement lire dans un plan d'exécution PostgreSQL ?",
+      "justification": "Le type d'opération (Seq Scan, Index Scan…), le coût estimé et, avec ANALYZE, le temps réel et le nombre de lignes sont dans le plan. Le mot de passe de l'utilisateur ou la charge CPU de l'OS n'y figurent pas.",
+      "remediation": "Un plan montre le type d'accès, le coût estimé et (avec ANALYZE) les mesures réelles.",
+      "options": [
+        {
+          "label": "Le type d'opération, par exemple Seq Scan ou Index Scan",
+          "correct": true
+        },
+        {
+          "label": "Le coût estimé des nœuds du plan",
+          "correct": true
+        },
+        {
+          "label": "Le nombre de lignes et le temps réel avec ANALYZE",
+          "correct": true
+        },
+        {
+          "label": "Le mot de passe de connexion de l'utilisateur",
+          "correct": false
+        },
+        {
+          "label": "La température du processeur de la machine",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 1,
+      "subtheme": "Diagnostic de lenteur",
+      "type": "MULTI",
+      "prompt": "Quels éléments d'un plan d'exécution aident à diagnostiquer une requête lente ?",
+      "justification": "Un « Seq Scan » sur une grande table, un écart important entre lignes estimées et réelles, et un nœud au temps d'exécution dominant sont des signaux utiles. Le nom de la base ou la version du serveur n'aident pas au diagnostic de cette requête.",
+      "remediation": "Cherchez les Seq Scan coûteux, les écarts estimé/réel et les nœuds au temps dominant.",
+      "options": [
+        {
+          "label": "Un Seq Scan sur une table volumineuse",
+          "correct": true
+        },
+        {
+          "label": "Un écart important entre lignes estimées et réelles",
+          "correct": true
+        },
+        {
+          "label": "Le nœud qui concentre le temps d'exécution",
+          "correct": true
+        },
+        {
+          "label": "Le nom de la base de données",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 2,
+      "subtheme": "Index Only Scan",
+      "type": "MCQ",
+      "prompt": "Que signifie un « Index Only Scan » dans un plan PostgreSQL ?",
+      "justification": "Un « Index Only Scan » répond à la requête uniquement à partir de l'index, sans aller lire la table (heap), parce que toutes les colonnes demandées sont présentes dans l'index. C'est le mode le plus efficace quand il s'applique.",
+      "remediation": "Index Only Scan = réponse servie depuis l'index seul, sans accès à la table.",
+      "options": [
+        {
+          "label": "La requête est servie depuis l'index seul, sans lire la table",
+          "correct": true
+        },
+        {
+          "label": "L'index est lu puis la table entière est balayée",
+          "correct": false
+        },
+        {
+          "label": "Seule une partie de l'index est valide",
+          "correct": false
+        },
+        {
+          "label": "L'index est reconstruit à la volée",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 2,
+      "subtheme": "Bitmap Heap Scan",
+      "type": "MCQ",
+      "prompt": "Dans quel cas PostgreSQL utilise-t-il typiquement un « Bitmap Heap Scan » ?",
+      "justification": "Le Bitmap Heap Scan est choisi quand l'index identifie de nombreuses lignes dispersées : la base construit d'abord une bitmap des blocs à lire via l'index, puis lit la table de façon ordonnée. C'est un intermédiaire entre Index Scan ponctuel et Seq Scan complet.",
+      "remediation": "Bitmap Heap Scan = index renvoyant beaucoup de lignes dispersées, lues ensuite par blocs.",
+      "options": [
+        {
+          "label": "Quand l'index renvoie de nombreuses lignes dispersées dans la table",
+          "correct": true
+        },
+        {
+          "label": "Quand la requête ne renvoie qu'une seule ligne",
+          "correct": false
+        },
+        {
+          "label": "Quand la table n'a aucun index",
+          "correct": false
+        },
+        {
+          "label": "Quand la requête est une insertion",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 2,
+      "subtheme": "cost=",
+      "type": "MCQ",
+      "prompt": "Dans un plan EXPLAIN, que représente la valeur « cost=0.00..431.00 » affichée sur un nœud ?",
+      "justification": "Les deux nombres sont un coût estimé en unités arbitraires : le premier est le coût pour obtenir la première ligne, le second le coût pour obtenir toutes les lignes. Ce n'est ni des millisecondes ni un nombre de lignes.",
+      "remediation": "« cost » = estimation (coût première ligne .. coût total) en unités internes, pas des ms.",
+      "options": [
+        {
+          "label": "Un coût estimé : première ligne .. toutes les lignes, en unités internes",
+          "correct": true
+        },
+        {
+          "label": "Le temps en millisecondes de la requête",
+          "correct": false
+        },
+        {
+          "label": "Le nombre de lignes lues",
+          "correct": false
+        },
+        {
+          "label": "La taille de la table en mégaoctets",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 2,
+      "subtheme": "rows estimé vs réel",
+      "type": "MCQ",
+      "prompt": "Dans EXPLAIN ANALYZE, un gros écart entre « rows » estimé et « actual rows » indique le plus souvent quoi ?",
+      "justification": "Un écart important entre lignes estimées et réelles trahit des statistiques périmées ou insuffisantes : le planificateur a mal estimé la sélectivité et peut avoir choisi un plan sous-optimal. On corrige souvent par ANALYZE (mise à jour des stats).",
+      "remediation": "Écart estimé/réel = statistiques à rafraîchir via ANALYZE pour de meilleurs plans.",
+      "options": [
+        {
+          "label": "Des statistiques périmées faussant les estimations du planificateur",
+          "correct": true
+        },
+        {
+          "label": "Que l'index est corrompu",
+          "correct": false
+        },
+        {
+          "label": "Que la requête a échoué",
+          "correct": false
+        },
+        {
+          "label": "Que la table est vide",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 2,
+      "subtheme": "Planning vs Execution time",
+      "type": "MCQ",
+      "prompt": "À la fin d'un EXPLAIN ANALYZE, que distingue « Planning Time » de « Execution Time » ?",
+      "justification": "« Planning Time » est le temps passé par le planificateur à choisir le plan ; « Execution Time » est le temps d'exécution réel du plan retenu. Sur des requêtes simples et fréquentes, un planning long peut devenir significatif.",
+      "remediation": "Planning Time = choix du plan ; Execution Time = exécution effective.",
+      "options": [
+        {
+          "label": "Le temps de choix du plan vs le temps d'exécution réel",
+          "correct": true
+        },
+        {
+          "label": "Le temps réseau vs le temps disque",
+          "correct": false
+        },
+        {
+          "label": "Le temps du client vs le temps du serveur",
+          "correct": false
+        },
+        {
+          "label": "Le temps de compilation vs le temps de cache",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 2,
+      "subtheme": "loops",
+      "type": "MCQ",
+      "prompt": "Dans un nœud EXPLAIN ANALYZE, que signifie « loops=1000 » ?",
+      "justification": "« loops » indique combien de fois le nœud a été exécuté, typiquement dans une boucle de jointure (nested loop). Le temps et les lignes affichés sont par itération ; il faut les multiplier par loops pour le total.",
+      "remediation": "« loops » = nombre d'exécutions du nœud ; multipliez temps et lignes par loops.",
+      "options": [
+        {
+          "label": "Le nœud a été exécuté 1000 fois, souvent dans une jointure imbriquée",
+          "correct": true
+        },
+        {
+          "label": "1000 lignes ont été retournées au total",
+          "correct": false
+        },
+        {
+          "label": "La requête a été relancée 1000 fois par le client",
+          "correct": false
+        },
+        {
+          "label": "1000 index ont été consultés",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 2,
+      "subtheme": "EXPLAIN n'exécute pas",
+      "type": "TRUE_FALSE",
+      "prompt": "EXPLAIN (sans ANALYZE) n'exécute pas la requête et ne modifie donc pas les données.",
+      "justification": "Vrai : EXPLAIN seul se contente d'estimer le plan sans l'exécuter, il est donc sûr même sur un UPDATE ou DELETE, contrairement à EXPLAIN ANALYZE.",
+      "remediation": "EXPLAIN seul est sûr sur les requêtes d'écriture ; EXPLAIN ANALYZE les exécute vraiment.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 2,
+      "subtheme": "Index Only Scan et heap",
+      "type": "TRUE_FALSE",
+      "prompt": "Un « Index Only Scan » peut tout de même devoir consulter la table si la visibilité des lignes n'est pas garantie par la visibility map.",
+      "justification": "Vrai : PostgreSQL vérifie la visibilité des lignes ; si la visibility map ne garantit pas qu'un bloc est entièrement visible, il doit aller lire le heap, ce qui apparaît dans « Heap Fetches ».",
+      "remediation": "Un Index Only Scan peut faire des Heap Fetches si la visibility map ne couvre pas les blocs.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 2,
+      "subtheme": "Types de scan par index",
+      "type": "MULTI",
+      "prompt": "Parmi ces opérations de plan, lesquelles exploitent un index ?",
+      "justification": "Index Scan, Index Only Scan et Bitmap Index Scan reposent tous sur un index. Le Seq Scan, lui, parcourt la table sans index.",
+      "remediation": "Index Scan, Index Only Scan et Bitmap Index Scan utilisent un index ; le Seq Scan non.",
+      "options": [
+        {
+          "label": "Index Scan",
+          "correct": true
+        },
+        {
+          "label": "Index Only Scan",
+          "correct": true
+        },
+        {
+          "label": "Bitmap Index Scan",
+          "correct": true
+        },
+        {
+          "label": "Seq Scan",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 2,
+      "subtheme": "Lire EXPLAIN ANALYZE",
+      "type": "MULTI",
+      "prompt": "Quelles bonnes pratiques facilitent la lecture d'un EXPLAIN ANALYZE ?",
+      "justification": "Lire le plan de l'intérieur (nœuds les plus indentés) vers l'extérieur, repérer le nœud au temps dominant et comparer lignes estimées et réelles sont utiles. Supposer que la première ligne du plan est l'opération exécutée en premier est faux : l'exécution part des feuilles.",
+      "remediation": "Lisez des nœuds internes vers l'externe, ciblez le temps dominant et comparez estimé/réel.",
+      "options": [
+        {
+          "label": "Lire des nœuds les plus internes vers les plus externes",
+          "correct": true
+        },
+        {
+          "label": "Repérer le nœud qui concentre le temps d'exécution",
+          "correct": true
+        },
+        {
+          "label": "Comparer lignes estimées et lignes réelles",
+          "correct": true
+        },
+        {
+          "label": "Supposer que la ligne du haut est exécutée en premier",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 3,
+      "subtheme": "EXPLAIN BUFFERS",
+      "type": "MCQ",
+      "prompt": "Que révèle l'option « BUFFERS » de EXPLAIN (ANALYZE, BUFFERS) ?",
+      "justification": "BUFFERS affiche les accès aux blocs : « shared hit » (blocs trouvés en cache partagé) et « read » (blocs lus depuis le disque). Un fort ratio de reads signale que les données ne tiennent pas en cache, ce qui pèse sur la latence.",
+      "remediation": "BUFFERS montre hits (cache) et reads (disque) par nœud, utile pour voir l'empreinte I/O.",
+      "options": [
+        {
+          "label": "Les blocs lus en cache (hit) et depuis le disque (read) par nœud",
+          "correct": true
+        },
+        {
+          "label": "Le nombre de lignes verrouillées",
+          "correct": false
+        },
+        {
+          "label": "La taille du journal WAL généré",
+          "correct": false
+        },
+        {
+          "label": "Le nombre de connexions ouvertes",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 3,
+      "subtheme": "Rows Removed by Filter",
+      "type": "MCQ",
+      "prompt": "Dans un Index Scan, une forte valeur de « Rows Removed by Filter » signifie quoi ?",
+      "justification": "L'index a localisé des lignes, mais une condition supplémentaire (filtre non couvert par l'index) en a écarté beaucoup après lecture. C'est le signe qu'un index composite incluant la colonne de filtre, ou un index plus sélectif, améliorerait la requête.",
+      "remediation": "Rows Removed by Filter élevé = l'index ramène trop de lignes rejetées ensuite ; affinez l'index.",
+      "options": [
+        {
+          "label": "L'index a ramené des lignes ensuite rejetées par un filtre non indexé",
+          "correct": true
+        },
+        {
+          "label": "L'index est invalide",
+          "correct": false
+        },
+        {
+          "label": "Les lignes ont été supprimées de la table",
+          "correct": false
+        },
+        {
+          "label": "Le filtre a échoué faute de droits",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 3,
+      "subtheme": "Nested Loop vs Hash Join",
+      "type": "MCQ",
+      "prompt": "Pourquoi le planificateur peut-il préférer un « Nested Loop » plutôt qu'un « Hash Join » pour une jointure ?",
+      "justification": "Le Nested Loop est avantageux quand le côté externe renvoie peu de lignes et que le côté interne dispose d'un index sur la clé de jointure : chaque ligne externe fait un accès index rapide. Sur de gros volumes des deux côtés, le Hash Join devient préférable.",
+      "remediation": "Nested Loop = bon quand peu de lignes externes + index sur la clé interne ; sinon Hash Join.",
+      "options": [
+        {
+          "label": "Quand peu de lignes externes et un index existe sur la clé de jointure interne",
+          "correct": true
+        },
+        {
+          "label": "Quand les deux tables sont très volumineuses",
+          "correct": false
+        },
+        {
+          "label": "Quand aucun index n'existe sur aucune table",
+          "correct": false
+        },
+        {
+          "label": "Quand la jointure est un produit cartésien complet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 3,
+      "subtheme": "Statistiques et ANALYZE",
+      "type": "MCQ",
+      "prompt": "Le planificateur choisit un mauvais plan après un chargement massif de données. Quelle action corrige le plus directement le problème ?",
+      "justification": "Après une grosse modification, les statistiques de distribution sont périmées ; lancer ANALYZE (ou laisser l'autovacuum le faire) les rafraîchit, ce qui permet au planificateur de ré-estimer correctement la sélectivité et de choisir un meilleur plan.",
+      "remediation": "Rafraîchir les statistiques avec ANALYZE après un chargement massif réaligne les plans.",
+      "options": [
+        {
+          "label": "Exécuter ANALYZE pour rafraîchir les statistiques de la table",
+          "correct": true
+        },
+        {
+          "label": "Supprimer tous les index de la table",
+          "correct": false
+        },
+        {
+          "label": "Augmenter la taille du mot de passe",
+          "correct": false
+        },
+        {
+          "label": "Désactiver EXPLAIN",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 3,
+      "subtheme": "enable_seqscan",
+      "type": "MCQ",
+      "prompt": "Que fait réellement « SET enable_seqscan = off » lors d'un diagnostic ?",
+      "justification": "Ce paramètre ne supprime pas la capacité de Seq Scan : il lui attribue un coût très élevé pour inciter le planificateur à l'éviter. C'est un outil de diagnostic pour forcer l'usage d'un index et comparer, pas un réglage de production.",
+      "remediation": "enable_seqscan=off pénalise fortement le Seq Scan pour le test, sans l'interdire totalement.",
+      "options": [
+        {
+          "label": "Il pénalise fortement le Seq Scan pour favoriser un autre plan, à des fins de test",
+          "correct": true
+        },
+        {
+          "label": "Il supprime définitivement tous les Seq Scan possibles",
+          "correct": false
+        },
+        {
+          "label": "Il reconstruit les index de la base",
+          "correct": false
+        },
+        {
+          "label": "Il vide le cache des plans",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 3,
+      "subtheme": "Bitmap And",
+      "type": "MCQ",
+      "prompt": "Dans un plan, un « BitmapAnd » combinant deux « Bitmap Index Scan » traduit quelle stratégie ?",
+      "justification": "Le planificateur a utilisé deux index séparés, construit une bitmap pour chacun, puis les a combinées par intersection (BitmapAnd) avant de lire la table. C'est une alternative à un index composite quand deux conditions indépendantes sont filtrantes.",
+      "remediation": "BitmapAnd = intersection de deux index distincts, alternative à un index composite.",
+      "options": [
+        {
+          "label": "Deux index sont combinés par intersection avant la lecture de la table",
+          "correct": true
+        },
+        {
+          "label": "Un seul index est lu deux fois de suite",
+          "correct": false
+        },
+        {
+          "label": "La table est jointe avec elle-même",
+          "correct": false
+        },
+        {
+          "label": "Deux tables sont fusionnées sans index",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 3,
+      "subtheme": "Coût et temps",
+      "type": "TRUE_FALSE",
+      "prompt": "Les valeurs de « cost » d'un plan sont exprimées dans la même unité que l'« actual time » en millisecondes.",
+      "justification": "Faux : le « cost » est une estimation dans une unité interne arbitraire (calibrée sur le coût d'une page séquentielle), sans correspondance directe avec les millisecondes de l'« actual time ».",
+      "remediation": "Le « cost » est une unité abstraite interne, pas des millisecondes comme l'« actual time ».",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 3,
+      "subtheme": "ANALYZE sur écriture",
+      "type": "TRUE_FALSE",
+      "prompt": "Faire EXPLAIN ANALYZE sur un DELETE applique réellement la suppression des lignes.",
+      "justification": "Vrai : EXPLAIN ANALYZE exécute la requête pour la mesurer, y compris les écritures ; sur un DELETE, les lignes sont réellement supprimées. On l'encadre dans une transaction annulable (ROLLBACK) si on veut l'éviter.",
+      "remediation": "EXPLAIN ANALYZE exécute vraiment les écritures ; protégez-vous avec une transaction/ROLLBACK.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 3,
+      "subtheme": "Signaux d'index manquant",
+      "type": "MULTI",
+      "prompt": "Quels signaux dans un EXPLAIN ANALYZE suggèrent un index manquant ou mal choisi ?",
+      "justification": "Un Seq Scan sur grande table avec peu de lignes retournées, un « Rows Removed by Filter » élevé et un nœud de scan dominant le temps sont des indices d'index manquant. Un « Index Only Scan » rapide est au contraire un bon signe.",
+      "remediation": "Seq Scan peu sélectif, Rows Removed by Filter élevé et scan au temps dominant = index à revoir.",
+      "options": [
+        {
+          "label": "Un Seq Scan sur grande table ne retournant que peu de lignes",
+          "correct": true
+        },
+        {
+          "label": "Un « Rows Removed by Filter » élevé",
+          "correct": true
+        },
+        {
+          "label": "Un nœud de scan qui domine le temps d'exécution",
+          "correct": true
+        },
+        {
+          "label": "Un « Index Only Scan » très rapide",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plans-execution",
+      "difficulty": 3,
+      "subtheme": "Options utiles d'EXPLAIN",
+      "type": "MULTI",
+      "prompt": "Quelles options d'EXPLAIN sont utiles pour une analyse approfondie des I/O et du plan ?",
+      "justification": "ANALYZE (mesures réelles), BUFFERS (accès blocs cache/disque) et FORMAT JSON (plan structuré exploitable par des outils) sont pertinents. « COMMIT » n'est pas une option d'EXPLAIN.",
+      "remediation": "Combinez ANALYZE, BUFFERS et FORMAT JSON pour une analyse fine ; COMMIT n'existe pas ici.",
+      "options": [
+        {
+          "label": "ANALYZE pour les mesures réelles",
+          "correct": true
+        },
+        {
+          "label": "BUFFERS pour les accès cache/disque",
+          "correct": true
+        },
+        {
+          "label": "FORMAT JSON pour un plan structuré",
+          "correct": true
+        },
+        {
+          "label": "COMMIT pour valider le plan",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 1,
+      "subtheme": "Rôle de l'index",
+      "type": "MCQ",
+      "prompt": "Quel est le rôle principal d'un index de base de données ?",
+      "justification": "Un index est une structure de données auxiliaire qui permet de localiser rapidement des lignes sans parcourir toute la table, transformant un balayage complet en accès ciblé.",
+      "remediation": "Un index accélère la localisation des lignes sans balayer toute la table.",
+      "options": [
+        {
+          "label": "Accélérer la localisation de lignes sans balayer toute la table",
+          "correct": true
+        },
+        {
+          "label": "Stocker une copie chiffrée des données",
+          "correct": false
+        },
+        {
+          "label": "Empêcher les doublons sur toutes les colonnes",
+          "correct": false
+        },
+        {
+          "label": "Compresser automatiquement la table",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 1,
+      "subtheme": "Analogie",
+      "type": "MCQ",
+      "prompt": "À quoi peut-on comparer un index de base de données dans la vie courante ?",
+      "justification": "Un index de base se compare à l'index alphabétique à la fin d'un livre : plutôt que de lire toutes les pages, on va directement à l'entrée voulue qui pointe vers la bonne page.",
+      "remediation": "Pensez à l'index d'un livre : il pointe directement vers la page voulue.",
+      "options": [
+        {
+          "label": "À l'index alphabétique à la fin d'un livre",
+          "correct": true
+        },
+        {
+          "label": "À la couverture du livre",
+          "correct": false
+        },
+        {
+          "label": "Au nombre total de pages",
+          "correct": false
+        },
+        {
+          "label": "À la table des illustrations décorative",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 1,
+      "subtheme": "Structure par défaut",
+      "type": "MCQ",
+      "prompt": "Quel type d'index PostgreSQL crée par défaut avec CREATE INDEX ?",
+      "justification": "Par défaut, CREATE INDEX crée un index B-tree (arbre équilibré), adapté aux comparaisons d'égalité et d'ordre (=, <, >, BETWEEN, ORDER BY). D'autres types (GIN, GiST, Hash) existent pour des besoins spécifiques.",
+      "remediation": "Par défaut, un index PostgreSQL est un B-tree, idéal pour égalité et plages.",
+      "options": [
+        {
+          "label": "Un index B-tree",
+          "correct": true
+        },
+        {
+          "label": "Un index GIN",
+          "correct": false
+        },
+        {
+          "label": "Un index Hash",
+          "correct": false
+        },
+        {
+          "label": "Un index full-text",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 1,
+      "subtheme": "Accès direct",
+      "type": "MCQ",
+      "prompt": "Grâce à un index, comment la base retrouve-t-elle une ligne au lieu de balayer toute la table ?",
+      "justification": "L'index, trié, permet de descendre rapidement jusqu'à l'entrée recherchée, qui pointe vers l'emplacement de la ligne dans la table. On passe d'un parcours linéaire à un accès quasi direct.",
+      "remediation": "L'index trié mène directement à l'entrée, qui pointe vers la ligne.",
+      "options": [
+        {
+          "label": "Il navigue dans une structure triée qui pointe vers la ligne",
+          "correct": true
+        },
+        {
+          "label": "Il devine la position au hasard",
+          "correct": false
+        },
+        {
+          "label": "Il recharge toute la table en mémoire d'abord",
+          "correct": false
+        },
+        {
+          "label": "Il interroge un autre serveur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 1,
+      "subtheme": "Index et tri",
+      "type": "MCQ",
+      "prompt": "Pourquoi un index peut-il aussi accélérer une clause ORDER BY ?",
+      "justification": "Un index B-tree stocke les valeurs déjà triées ; si l'ORDER BY correspond à l'ordre de l'index, la base peut lire les lignes dans l'ordre sans étape de tri supplémentaire.",
+      "remediation": "Un B-tree est déjà trié : un ORDER BY aligné évite une étape de tri.",
+      "options": [
+        {
+          "label": "Parce que l'index B-tree stocke déjà les valeurs dans l'ordre",
+          "correct": true
+        },
+        {
+          "label": "Parce que l'index supprime la clause ORDER BY",
+          "correct": false
+        },
+        {
+          "label": "Parce que l'index met les résultats en cache",
+          "correct": false
+        },
+        {
+          "label": "Parce que l'index compresse les lignes",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 1,
+      "subtheme": "Index séparé",
+      "type": "MCQ",
+      "prompt": "Un index est-il stocké à l'intérieur de la table qu'il indexe ?",
+      "justification": "Un index est une structure de données distincte, stockée séparément de la table, qui contient les valeurs indexées et des pointeurs vers les lignes. C'est pourquoi il occupe de l'espace disque supplémentaire.",
+      "remediation": "Un index est une structure distincte stockée à part de la table.",
+      "options": [
+        {
+          "label": "Non, c'est une structure distincte stockée séparément",
+          "correct": true
+        },
+        {
+          "label": "Oui, il est fusionné dans chaque ligne",
+          "correct": false
+        },
+        {
+          "label": "Oui, il remplace la table d'origine",
+          "correct": false
+        },
+        {
+          "label": "Non, il n'existe qu'en mémoire volatile",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 1,
+      "subtheme": "Pointeurs vers lignes",
+      "type": "TRUE_FALSE",
+      "prompt": "Un index contient des pointeurs vers l'emplacement des lignes dans la table.",
+      "justification": "Vrai : les entrées d'index associent une valeur de clé à un pointeur (identifiant physique de ligne) permettant de retrouver la ligne complète dans la table.",
+      "remediation": "Les entrées d'index pointent vers l'emplacement physique des lignes.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 1,
+      "subtheme": "Index = copie de la table",
+      "type": "TRUE_FALSE",
+      "prompt": "Un index est simplement une copie intégrale de la table triée différemment.",
+      "justification": "Faux : un index ne stocke généralement que les colonnes indexées plus un pointeur vers la ligne, pas toutes les colonnes de la table. Ce n'est pas une copie complète.",
+      "remediation": "Un index ne copie pas toute la table : seulement les colonnes clés et un pointeur.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 1,
+      "subtheme": "Ce qu'un index accélère",
+      "type": "MULTI",
+      "prompt": "Quelles opérations un index bien choisi peut-il accélérer ?",
+      "justification": "Un index accélère les filtres (WHERE), les jointures (JOIN) et les tris (ORDER BY) sur les colonnes indexées. Il n'accélère pas la compression de la table, qui est un autre mécanisme.",
+      "remediation": "Un index aide les filtres, les jointures et les tris sur ses colonnes.",
+      "options": [
+        {
+          "label": "La recherche par WHERE sur la colonne indexée",
+          "correct": true
+        },
+        {
+          "label": "Les jointures sur la colonne indexée",
+          "correct": true
+        },
+        {
+          "label": "Le tri ORDER BY aligné sur l'index",
+          "correct": true
+        },
+        {
+          "label": "La compression des données de la table",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 1,
+      "subtheme": "Caractéristiques d'un index",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur un index B-tree sont correctes ?",
+      "justification": "Un B-tree est trié, stocké séparément de la table et occupe de l'espace disque. Il n'est pas chiffré par défaut ni limité à une seule ligne.",
+      "remediation": "Un B-tree est trié, stocké à part et consomme de l'espace disque.",
+      "options": [
+        {
+          "label": "Il maintient les valeurs triées",
+          "correct": true
+        },
+        {
+          "label": "Il est stocké séparément de la table",
+          "correct": true
+        },
+        {
+          "label": "Il occupe de l'espace disque supplémentaire",
+          "correct": true
+        },
+        {
+          "label": "Il chiffre automatiquement les données",
+          "correct": false
+        },
+        {
+          "label": "Il ne peut indexer qu'une seule ligne",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 2,
+      "subtheme": "Complexité",
+      "type": "MCQ",
+      "prompt": "Quelle complexité de recherche un index B-tree offre-t-il, face au balayage complet d'une table ?",
+      "justification": "Un B-tree permet une recherche en O(log n) (descente dans l'arbre), alors qu'un balayage séquentiel est en O(n). L'écart devient énorme sur de grandes tables.",
+      "remediation": "B-tree = O(log n) ; Seq Scan = O(n). L'écart explose avec la taille.",
+      "options": [
+        {
+          "label": "O(log n) contre O(n) pour le balayage complet",
+          "correct": true
+        },
+        {
+          "label": "O(1) contre O(log n)",
+          "correct": false
+        },
+        {
+          "label": "O(n) contre O(n²)",
+          "correct": false
+        },
+        {
+          "label": "O(n log n) contre O(1)",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 2,
+      "subtheme": "Feuilles du B-tree",
+      "type": "MCQ",
+      "prompt": "Dans un index B-tree PostgreSQL, où se trouvent les pointeurs vers les lignes de la table ?",
+      "justification": "Dans un B-tree, ce sont les nœuds feuilles (niveau le plus bas) qui contiennent les valeurs de clé et les pointeurs vers les lignes ; les nœuds internes ne servent qu'à la navigation.",
+      "remediation": "Les pointeurs vers les lignes sont dans les feuilles du B-tree.",
+      "options": [
+        {
+          "label": "Dans les nœuds feuilles de l'arbre",
+          "correct": true
+        },
+        {
+          "label": "Dans le nœud racine uniquement",
+          "correct": false
+        },
+        {
+          "label": "Dans les nœuds internes de navigation",
+          "correct": false
+        },
+        {
+          "label": "Dans un fichier séparé du B-tree",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 2,
+      "subtheme": "Index unique",
+      "type": "MCQ",
+      "prompt": "Que garantit en plus un index UNIQUE par rapport à un index ordinaire ?",
+      "justification": "Un index UNIQUE accélère les recherches comme un index normal, mais garantit aussi qu'aucune valeur en double ne peut être insérée sur la ou les colonnes concernées : il impose une contrainte d'unicité.",
+      "remediation": "Un index UNIQUE accélère et interdit les doublons sur ses colonnes.",
+      "options": [
+        {
+          "label": "L'interdiction des valeurs en double sur les colonnes indexées",
+          "correct": true
+        },
+        {
+          "label": "Un chiffrement des valeurs indexées",
+          "correct": false
+        },
+        {
+          "label": "Une mise à jour automatique des autres tables",
+          "correct": false
+        },
+        {
+          "label": "Une sauvegarde incrémentale des lignes",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 2,
+      "subtheme": "Égalité et plage",
+      "type": "MCQ",
+      "prompt": "Quels types de conditions un index B-tree sait-il exploiter efficacement ?",
+      "justification": "Le B-tree gère l'égalité (=), les inégalités et les plages (<, >, BETWEEN) ainsi que les préfixes (LIKE 'abc%'), car il est trié. Il n'aide pas pour un LIKE '%abc' (préfixe inconnu).",
+      "remediation": "B-tree = égalité, plages et préfixes ; inefficace sur un motif commençant par %.",
+      "options": [
+        {
+          "label": "L'égalité, les plages et les préfixes de chaîne",
+          "correct": true
+        },
+        {
+          "label": "Uniquement l'égalité stricte",
+          "correct": false
+        },
+        {
+          "label": "Uniquement les recherches plein texte",
+          "correct": false
+        },
+        {
+          "label": "Uniquement les comparaisons sur des booléens",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 2,
+      "subtheme": "Index partiel",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un index partiel en PostgreSQL ?",
+      "justification": "Un index partiel (CREATE INDEX … WHERE condition) n'indexe qu'un sous-ensemble des lignes satisfaisant une condition. Il est plus petit et plus efficace quand les requêtes ne ciblent que ce sous-ensemble (ex. lignes actives).",
+      "remediation": "Un index partiel n'indexe que les lignes validant une condition WHERE.",
+      "options": [
+        {
+          "label": "Un index qui ne couvre que les lignes satisfaisant une condition",
+          "correct": true
+        },
+        {
+          "label": "Un index qui ne couvre qu'une partie d'une colonne texte",
+          "correct": false
+        },
+        {
+          "label": "Un index reconstruit à moitié",
+          "correct": false
+        },
+        {
+          "label": "Un index réparti sur plusieurs tables",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 2,
+      "subtheme": "Index composite ordre",
+      "type": "MCQ",
+      "prompt": "Dans un index composite sur (a, b), sur quelle(s) colonne(s) l'ordre de tri s'applique-t-il en premier ?",
+      "justification": "Un index composite (a, b) trie d'abord par a, puis par b à a égal. L'ordre des colonnes est donc significatif : il privilégie les requêtes filtrant d'abord sur a.",
+      "remediation": "Un index (a, b) trie d'abord par a, puis par b : l'ordre des colonnes compte.",
+      "options": [
+        {
+          "label": "D'abord par a, puis par b à valeur de a égale",
+          "correct": true
+        },
+        {
+          "label": "D'abord par b, puis par a",
+          "correct": false
+        },
+        {
+          "label": "Par a et b simultanément sans ordre",
+          "correct": false
+        },
+        {
+          "label": "Par la colonne la plus courte en premier",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 2,
+      "subtheme": "Hash index égalité",
+      "type": "TRUE_FALSE",
+      "prompt": "Un index de type Hash ne sert qu'aux comparaisons d'égalité, pas aux plages.",
+      "justification": "Vrai : un index Hash est optimisé pour l'égalité (=) et ne sait pas répondre aux conditions de plage ou de tri, contrairement au B-tree.",
+      "remediation": "Un index Hash ne gère que l'égalité ; pour les plages et le tri, utilisez un B-tree.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 2,
+      "subtheme": "LIKE préfixe %",
+      "type": "TRUE_FALSE",
+      "prompt": "Un index B-tree standard accélère une recherche LIKE '%terme' commençant par un joker.",
+      "justification": "Faux : comme le début de la chaîne est inconnu, le B-tree trié ne peut pas localiser les entrées ; un LIKE '%terme' provoque généralement un balayage. Un LIKE 'terme%' (préfixe connu), lui, peut l'utiliser.",
+      "remediation": "Un LIKE commençant par % ne profite pas d'un B-tree ; seul un préfixe connu l'exploite.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 2,
+      "subtheme": "Types d'index spécialisés",
+      "type": "MULTI",
+      "prompt": "Quels types d'index PostgreSQL sont adaptés à des besoins particuliers ?",
+      "justification": "GIN convient aux données composites (tableaux, jsonb, recherche plein texte), GiST à des données géométriques/plages, et BRIN aux très grandes tables naturellement ordonnées. Le type « SEQ » n'existe pas comme index.",
+      "remediation": "GIN, GiST et BRIN répondent à des besoins spécialisés ; « SEQ » n'est pas un index.",
+      "options": [
+        {
+          "label": "GIN pour jsonb, tableaux et plein texte",
+          "correct": true
+        },
+        {
+          "label": "GiST pour données géométriques et plages",
+          "correct": true
+        },
+        {
+          "label": "BRIN pour très grandes tables ordonnées",
+          "correct": true
+        },
+        {
+          "label": "SEQ pour l'égalité simple",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 2,
+      "subtheme": "Avantages de l'Index Only Scan",
+      "type": "MULTI",
+      "prompt": "Quelles conditions permettent un Index Only Scan efficace ?",
+      "justification": "Il faut que toutes les colonnes demandées soient dans l'index (index couvrant) et que la visibility map couvre les blocs concernés pour éviter les accès au heap. Avoir beaucoup de colonnes hors index ou une table jamais vacuumée l'empêche.",
+      "remediation": "Index Only Scan = index couvrant toutes les colonnes + visibility map à jour (table vacuumée).",
+      "options": [
+        {
+          "label": "Toutes les colonnes demandées sont présentes dans l'index",
+          "correct": true
+        },
+        {
+          "label": "La visibility map couvre les blocs concernés",
+          "correct": true
+        },
+        {
+          "label": "La table a été vacuumée récemment",
+          "correct": true
+        },
+        {
+          "label": "La requête sélectionne des colonnes absentes de l'index",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 3,
+      "subtheme": "Index couvrant INCLUDE",
+      "type": "MCQ",
+      "prompt": "À quoi sert la clause INCLUDE dans CREATE INDEX … (cle) INCLUDE (col) ?",
+      "justification": "INCLUDE ajoute des colonnes « charge utile » stockées dans les feuilles de l'index sans faire partie de la clé de tri. Objectif : rendre l'index couvrant pour permettre un Index Only Scan sans alourdir la clé ni imposer leur ordre.",
+      "remediation": "INCLUDE ajoute des colonnes non-clés pour rendre l'index couvrant (Index Only Scan).",
+      "options": [
+        {
+          "label": "Ajouter des colonnes non-clés pour rendre l'index couvrant",
+          "correct": true
+        },
+        {
+          "label": "Exclure certaines colonnes de l'index",
+          "correct": false
+        },
+        {
+          "label": "Inclure une autre table dans l'index",
+          "correct": false
+        },
+        {
+          "label": "Imposer une contrainte d'unicité supplémentaire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 3,
+      "subtheme": "Préfixe gauche",
+      "type": "MCQ",
+      "prompt": "Pour un index composite (a, b, c), quelle requête peut l'utiliser pour localiser efficacement ?",
+      "justification": "La règle du préfixe gauche : l'index (a, b, c) sert pour un filtre sur a, sur (a, b) ou sur (a, b, c), mais pas pour un filtre portant uniquement sur b ou c sans a, car la navigation commence par a.",
+      "remediation": "Préfixe gauche : (a, b, c) sert pour a, (a,b), (a,b,c) ; pas pour b ou c seuls.",
+      "options": [
+        {
+          "label": "Un filtre WHERE a = ? AND b = ?",
+          "correct": true
+        },
+        {
+          "label": "Un filtre WHERE c = ? uniquement",
+          "correct": false
+        },
+        {
+          "label": "Un filtre WHERE b = ? uniquement",
+          "correct": false
+        },
+        {
+          "label": "Aucun filtre, seulement un COUNT(*)",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 3,
+      "subtheme": "Index sur expression",
+      "type": "MCQ",
+      "prompt": "Pour accélérer WHERE lower(email) = ?, quel type d'index faut-il créer ?",
+      "justification": "Comme la condition applique une fonction à la colonne, un index ordinaire sur email n'est pas utilisable. Il faut un index sur l'expression : CREATE INDEX … ON users (lower(email)), qui indexe la valeur transformée.",
+      "remediation": "Une fonction dans le WHERE exige un index sur expression : ON users (lower(email)).",
+      "options": [
+        {
+          "label": "Un index sur expression : ON users (lower(email))",
+          "correct": true
+        },
+        {
+          "label": "Un index ordinaire sur email suffit",
+          "correct": false
+        },
+        {
+          "label": "Un index Hash sur email",
+          "correct": false
+        },
+        {
+          "label": "Aucun index ne peut aider ici",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 3,
+      "subtheme": "MVCC et index",
+      "type": "MCQ",
+      "prompt": "En PostgreSQL (MVCC), pourquoi une mise à jour d'une colonne non indexée peut-elle tout de même toucher les index ?",
+      "justification": "Un UPDATE crée une nouvelle version de ligne (nouveau tuple) ; sauf optimisation HOT, la nouvelle version a un nouvel emplacement, et chaque index doit pointer vers lui. L'optimisation HOT évite cela uniquement si aucune colonne indexée ne change et qu'il y a de la place dans la page.",
+      "remediation": "Sous MVCC, un UPDATE crée un nouveau tuple ; hors HOT, les index doivent être mis à jour.",
+      "options": [
+        {
+          "label": "Un UPDATE crée une nouvelle version de ligne que les index doivent référencer (hors HOT)",
+          "correct": true
+        },
+        {
+          "label": "Les index sont toujours recréés à chaque requête",
+          "correct": false
+        },
+        {
+          "label": "PostgreSQL verrouille tous les index à chaque lecture",
+          "correct": false
+        },
+        {
+          "label": "Les index sont stockés dans la ligne elle-même",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 3,
+      "subtheme": "Bloat d'index",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le « bloat » d'un index et comment le résorber ?",
+      "justification": "Le bloat est l'espace mort accumulé dans un index à cause des versions de lignes obsolètes (MVCC) ; l'index grossit et ralentit. On le résorbe par REINDEX (ou REINDEX CONCURRENTLY) qui reconstruit l'index compact.",
+      "remediation": "Le bloat = espace mort dans l'index ; REINDEX le reconstruit compact.",
+      "options": [
+        {
+          "label": "De l'espace mort accumulé, résorbé par REINDEX",
+          "correct": true
+        },
+        {
+          "label": "Un index trop petit, résorbé par ANALYZE",
+          "correct": false
+        },
+        {
+          "label": "Un doublon d'index, résorbé par VACUUM",
+          "correct": false
+        },
+        {
+          "label": "Une panne d'index, résorbée par un redémarrage",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 3,
+      "subtheme": "DESC dans l'index",
+      "type": "MCQ",
+      "prompt": "Pourquoi créer un index avec un ordre explicite, par exemple ON events (created_at DESC) ?",
+      "justification": "Préciser DESC fait stocker les entrées dans cet ordre, ce qui permet de servir un ORDER BY created_at DESC (et une pagination par les plus récents) sans étape de tri ni parcours inversé. Utile surtout pour les tris mixtes multi-colonnes.",
+      "remediation": "Un index ordonné DESC sert directement un ORDER BY DESC sans tri supplémentaire.",
+      "options": [
+        {
+          "label": "Servir un ORDER BY created_at DESC sans étape de tri",
+          "correct": true
+        },
+        {
+          "label": "Chiffrer la colonne created_at",
+          "correct": false
+        },
+        {
+          "label": "Empêcher l'insertion de dates futures",
+          "correct": false
+        },
+        {
+          "label": "Réduire de moitié la taille de l'index",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 3,
+      "subtheme": "HOT update",
+      "type": "TRUE_FALSE",
+      "prompt": "L'optimisation HOT (Heap-Only Tuple) peut éviter la mise à jour des index lors d'un UPDATE si aucune colonne indexée n'est modifiée.",
+      "justification": "Vrai : si l'UPDATE ne touche aucune colonne indexée et qu'il reste de la place dans la même page, PostgreSQL chaîne la nouvelle version dans le heap sans toucher les index (HOT).",
+      "remediation": "HOT évite la maintenance des index quand aucune colonne indexée ne change et qu'il reste de la place.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 3,
+      "subtheme": "NULL dans B-tree",
+      "type": "TRUE_FALSE",
+      "prompt": "Un index B-tree PostgreSQL peut indexer des valeurs NULL et servir une recherche IS NULL.",
+      "justification": "Vrai : PostgreSQL stocke les NULL dans les B-tree et peut utiliser l'index pour une condition IS NULL, à la différence de certains autres SGBD historiques.",
+      "remediation": "En PostgreSQL, les NULL sont indexés et IS NULL peut utiliser l'index.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 3,
+      "subtheme": "Rendre un index couvrant",
+      "type": "MULTI",
+      "prompt": "Quelles approches permettent de rendre un index couvrant pour une requête donnée ?",
+      "justification": "Ajouter les colonnes sélectionnées dans la clé composite, ou les ajouter via INCLUDE, rend l'index couvrant et autorise un Index Only Scan. Supprimer la clause WHERE ou chiffrer la colonne ne rend pas l'index couvrant.",
+      "remediation": "Un index devient couvrant en ajoutant les colonnes projetées à la clé ou via INCLUDE.",
+      "options": [
+        {
+          "label": "Ajouter les colonnes projetées à la clé composite",
+          "correct": true
+        },
+        {
+          "label": "Utiliser INCLUDE pour les colonnes non filtrantes",
+          "correct": true
+        },
+        {
+          "label": "Supprimer la clause WHERE de la requête",
+          "correct": false
+        },
+        {
+          "label": "Chiffrer la colonne indexée",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "fonctionnement-index",
+      "difficulty": 3,
+      "subtheme": "Entretien des index",
+      "type": "MULTI",
+      "prompt": "Quelles opérations participent à la santé et à la performance des index ?",
+      "justification": "VACUUM (nettoie les tuples morts et met à jour la visibility map), REINDEX (reconstruit un index gonflé) et ANALYZE (statistiques pour le planificateur) contribuent à la performance. Un TRUNCATE de la table n'est pas une opération d'entretien d'index.",
+      "remediation": "VACUUM, REINDEX et ANALYZE entretiennent index et plans ; TRUNCATE n'est pas de l'entretien.",
+      "options": [
+        {
+          "label": "VACUUM pour nettoyer les tuples morts",
+          "correct": true
+        },
+        {
+          "label": "REINDEX pour reconstruire un index gonflé",
+          "correct": true
+        },
+        {
+          "label": "ANALYZE pour rafraîchir les statistiques",
+          "correct": true
+        },
+        {
+          "label": "TRUNCATE pour entretenir l'index",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 1,
+      "subtheme": "Colonnes prioritaires",
+      "type": "MCQ",
+      "prompt": "Quelles colonnes doit-on indexer en priorité d'après les requêtes réelles ?",
+      "justification": "On indexe en priorité les colonnes utilisées dans les filtres (WHERE), les jointures (JOIN) et les tris (ORDER BY) fréquents, les clés étrangères en tête.",
+      "remediation": "Indexez d'abord les colonnes de filtre, de jointure et de tri fréquentes.",
+      "options": [
+        {
+          "label": "Les colonnes de filtre, de jointure et de tri fréquentes",
+          "correct": true
+        },
+        {
+          "label": "Toutes les colonnes de chaque table systématiquement",
+          "correct": false
+        },
+        {
+          "label": "Uniquement les colonnes de type texte",
+          "correct": false
+        },
+        {
+          "label": "Uniquement la clé primaire, jamais les autres",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 1,
+      "subtheme": "Clés étrangères",
+      "type": "MCQ",
+      "prompt": "Pourquoi indexe-t-on en priorité les clés étrangères ?",
+      "justification": "Les clés étrangères servent constamment aux jointures et aux recherches des lignes liées ; sans index dessus, ces jointures provoquent des balayages complets coûteux.",
+      "remediation": "Les clés étrangères sont très sollicitées par les jointures : indexez-les en priorité.",
+      "options": [
+        {
+          "label": "Parce qu'elles sont très utilisées dans les jointures",
+          "correct": true
+        },
+        {
+          "label": "Parce que PostgreSQL l'exige obligatoirement",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'elles sont toujours uniques",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'elles n'occupent aucun espace",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 1,
+      "subtheme": "Email unique",
+      "type": "MCQ",
+      "prompt": "Pour une colonne email censée être unique et souvent recherchée, quel index est le plus adapté ?",
+      "justification": "Un index UNIQUE sur email accélère les recherches par email et garantit en même temps l'absence de doublons, ce qui correspond exactement au besoin.",
+      "remediation": "Pour un email unique et recherché, un index UNIQUE est idéal.",
+      "options": [
+        {
+          "label": "Un index UNIQUE sur email",
+          "correct": true
+        },
+        {
+          "label": "Aucun index, un balayage suffit",
+          "correct": false
+        },
+        {
+          "label": "Un index sur toutes les colonnes de la table",
+          "correct": false
+        },
+        {
+          "label": "Un index Hash sur la clé primaire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 1,
+      "subtheme": "WHERE non indexé",
+      "type": "MCQ",
+      "prompt": "Un EXPLAIN montre un Seq Scan sur 5 millions de lignes filtrées par une colonne non indexée. Quel correctif principal ?",
+      "justification": "La colonne de filtre n'étant pas indexée, la base balaie tout. Créer un index sur cette colonne fait passer la requête en Index Scan et supprime le balayage complet.",
+      "remediation": "Indexez la colonne de filtre pour remplacer le Seq Scan par un Index Scan.",
+      "options": [
+        {
+          "label": "Créer un index sur la colonne de filtre",
+          "correct": true
+        },
+        {
+          "label": "Supprimer la clause WHERE",
+          "correct": false
+        },
+        {
+          "label": "Augmenter la mémoire du serveur uniquement",
+          "correct": false
+        },
+        {
+          "label": "Convertir la table en vue",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 1,
+      "subtheme": "Ne pas tout indexer",
+      "type": "MCQ",
+      "prompt": "Pourquoi ne crée-t-on pas un index sur chaque colonne de chaque table ?",
+      "justification": "Chaque index a un coût : il ralentit les écritures et consomme de l'espace. On indexe donc seulement ce que les requêtes réelles sollicitent, pas tout par principe.",
+      "remediation": "On n'indexe pas tout : chaque index coûte en écritures et en espace.",
+      "options": [
+        {
+          "label": "Parce que chaque index coûte en écritures et en espace disque",
+          "correct": true
+        },
+        {
+          "label": "Parce que PostgreSQL limite à un index par table",
+          "correct": false
+        },
+        {
+          "label": "Parce que les index ralentissent toujours les lectures",
+          "correct": false
+        },
+        {
+          "label": "Parce que les index sont payants à l'usage",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 1,
+      "subtheme": "Tri fréquent",
+      "type": "MCQ",
+      "prompt": "Une requête trie souvent par une colonne date : faut-il envisager un index dessus ?",
+      "justification": "Oui : un index sur la colonne de tri fréquent permet de servir l'ORDER BY sans étape de tri coûteuse, surtout combiné à de la pagination.",
+      "remediation": "Un tri fréquent sur une colonne justifie d'envisager un index dessus.",
+      "options": [
+        {
+          "label": "Oui, un index sur la colonne de tri aide l'ORDER BY",
+          "correct": true
+        },
+        {
+          "label": "Non, les tris n'utilisent jamais d'index",
+          "correct": false
+        },
+        {
+          "label": "Non, seuls les filtres peuvent être indexés",
+          "correct": false
+        },
+        {
+          "label": "Oui, mais uniquement si la colonne est un entier",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 1,
+      "subtheme": "FK à indexer",
+      "type": "TRUE_FALSE",
+      "prompt": "Il est généralement recommandé d'indexer les colonnes de clé étrangère.",
+      "justification": "Vrai : les clés étrangères sont très sollicitées par les jointures et les recherches de lignes liées ; un index dessus évite des balayages complets.",
+      "remediation": "Indexer les clés étrangères est une recommandation courante pour les jointures.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 1,
+      "subtheme": "Index automatique sur FK",
+      "type": "TRUE_FALSE",
+      "prompt": "En PostgreSQL, déclarer une contrainte de clé étrangère crée automatiquement un index sur la colonne enfant.",
+      "justification": "Faux : PostgreSQL crée un index pour une clé primaire ou une contrainte UNIQUE, mais PAS automatiquement sur la colonne portant une clé étrangère. Il faut le créer soi-même.",
+      "remediation": "PostgreSQL n'indexe pas automatiquement la colonne d'une clé étrangère : créez l'index vous-même.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 1,
+      "subtheme": "Candidats à l'indexation",
+      "type": "MULTI",
+      "prompt": "Quelles colonnes sont de bons candidats à l'indexation ?",
+      "justification": "Les colonnes de filtre WHERE fréquent, de jointure/clé étrangère et de tri ORDER BY fréquent sont de bons candidats. Une colonne jamais utilisée dans les requêtes ne l'est pas.",
+      "remediation": "Bons candidats : filtres, jointures/FK et tris fréquents ; pas les colonnes jamais sollicitées.",
+      "options": [
+        {
+          "label": "Une colonne filtrée souvent par WHERE",
+          "correct": true
+        },
+        {
+          "label": "Une colonne de clé étrangère utilisée en jointure",
+          "correct": true
+        },
+        {
+          "label": "Une colonne de tri ORDER BY fréquent",
+          "correct": true
+        },
+        {
+          "label": "Une colonne jamais référencée par aucune requête",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 1,
+      "subtheme": "Coûts à garder en tête",
+      "type": "MULTI",
+      "prompt": "Quels coûts d'un index faut-il peser avant d'en ajouter un ?",
+      "justification": "Un index ralentit les écritures (INSERT/UPDATE/DELETE) et consomme de l'espace disque ; ce sont les coûts à peser. Il ne chiffre pas les données et n'impose pas de redémarrage du serveur.",
+      "remediation": "Pesez le surcoût en écritures et en espace disque avant d'ajouter un index.",
+      "options": [
+        {
+          "label": "Le ralentissement des écritures",
+          "correct": true
+        },
+        {
+          "label": "La consommation d'espace disque",
+          "correct": true
+        },
+        {
+          "label": "Le chiffrement forcé des données",
+          "correct": false
+        },
+        {
+          "label": "Un redémarrage obligatoire du serveur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 2,
+      "subtheme": "Ordre colonnes composite",
+      "type": "MCQ",
+      "prompt": "Pour un index composite destiné à WHERE tenant_id = ? AND created_at > ?, quel ordre de colonnes privilégier ?",
+      "justification": "On place en tête la colonne d'égalité (tenant_id) puis la colonne de plage (created_at) : (tenant_id, created_at). L'égalité en premier permet de restreindre, puis la plage s'applique sur la portion triée restante.",
+      "remediation": "Index composite : colonne d'égalité d'abord, colonne de plage ensuite.",
+      "options": [
+        {
+          "label": "(tenant_id, created_at) : égalité puis plage",
+          "correct": true
+        },
+        {
+          "label": "(created_at, tenant_id) : plage puis égalité",
+          "correct": false
+        },
+        {
+          "label": "L'ordre n'a aucune importance",
+          "correct": false
+        },
+        {
+          "label": "Deux index séparés sont toujours préférables",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 2,
+      "subtheme": "Sélectivité",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que la sélectivité d'une colonne et pourquoi importe-t-elle pour indexer ?",
+      "justification": "La sélectivité mesure la proportion de lignes distinctes : une colonne très sélective (beaucoup de valeurs distinctes, ex. email) filtre fortement et tire grand parti d'un index. Une colonne peu sélective (ex. booléen) en profite moins.",
+      "remediation": "Haute sélectivité (valeurs distinctes) = index plus utile ; faible sélectivité = gain limité.",
+      "options": [
+        {
+          "label": "La proportion de valeurs distinctes ; plus elle est haute, plus l'index est utile",
+          "correct": true
+        },
+        {
+          "label": "La taille de la colonne ; plus elle est grande, mieux c'est",
+          "correct": false
+        },
+        {
+          "label": "Le nombre de NULL ; plus il y en a, mieux c'est",
+          "correct": false
+        },
+        {
+          "label": "La vitesse d'écriture ; sans lien avec l'index",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 2,
+      "subtheme": "Colonne booléenne",
+      "type": "MCQ",
+      "prompt": "Pourquoi un index B-tree sur une colonne booléenne isolée est-il souvent peu utile ?",
+      "justification": "Un booléen n'a que deux valeurs : l'index est très peu sélectif, chaque valeur couvre environ la moitié des lignes, et le planificateur préférera souvent un Seq Scan. Un index partiel ciblant la valeur rare peut en revanche être pertinent.",
+      "remediation": "Un booléen est peu sélectif : l'index global sert peu ; préférez un index partiel sur la valeur rare.",
+      "options": [
+        {
+          "label": "Parce qu'une colonne à deux valeurs est très peu sélective",
+          "correct": true
+        },
+        {
+          "label": "Parce que PostgreSQL interdit d'indexer un booléen",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'un booléen change à chaque requête",
+          "correct": false
+        },
+        {
+          "label": "Parce que les booléens ne sont pas triables",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 2,
+      "subtheme": "Index pour jointure",
+      "type": "MCQ",
+      "prompt": "Pour accélérer une jointure orders.user_id = users.id, de quel côté l'index est-il déterminant ?",
+      "justification": "La clé primaire users.id est déjà indexée ; c'est la colonne de clé étrangère orders.user_id qui, non indexée, force un balayage. Indexer orders.user_id rend la jointure efficace.",
+      "remediation": "Indexez la colonne de clé étrangère (orders.user_id) ; la PK référencée l'est déjà.",
+      "options": [
+        {
+          "label": "Sur orders.user_id, la clé étrangère non encore indexée",
+          "correct": true
+        },
+        {
+          "label": "Sur users.id uniquement",
+          "correct": false
+        },
+        {
+          "label": "Aucun des deux, la jointure n'utilise pas d'index",
+          "correct": false
+        },
+        {
+          "label": "Sur une troisième table intermédiaire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 2,
+      "subtheme": "Index partiel pertinent",
+      "type": "MCQ",
+      "prompt": "Dans quel cas un index partiel est-il particulièrement adapté au choix des colonnes ?",
+      "justification": "Quand les requêtes ne ciblent qu'un sous-ensemble (ex. commandes au statut 'en_attente' alors que la majorité sont 'livrée'), un index partiel WHERE statut = 'en_attente' reste petit et très efficace sur ces requêtes.",
+      "remediation": "Index partiel idéal quand les requêtes visent un sous-ensemble minoritaire de lignes.",
+      "options": [
+        {
+          "label": "Quand les requêtes ne visent qu'un sous-ensemble minoritaire de lignes",
+          "correct": true
+        },
+        {
+          "label": "Quand toutes les requêtes lisent toute la table",
+          "correct": false
+        },
+        {
+          "label": "Quand la colonne est la clé primaire",
+          "correct": false
+        },
+        {
+          "label": "Quand la table n'a qu'une seule ligne",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 2,
+      "subtheme": "ORDER BY + LIMIT",
+      "type": "MCQ",
+      "prompt": "Pourquoi un index aligné sur ORDER BY created_at DESC LIMIT 20 est-il très rentable ?",
+      "justification": "L'index trié permet de lire directement les 20 premières lignes dans l'ordre voulu et de s'arrêter, sans trier l'ensemble de la table. C'est le cas typique d'une pagination « plus récents d'abord ».",
+      "remediation": "Un index aligné sur ORDER BY + LIMIT lit juste les N premières lignes triées, sans tri global.",
+      "options": [
+        {
+          "label": "Il évite de trier toute la table : il lit directement les 20 premières lignes",
+          "correct": true
+        },
+        {
+          "label": "Il met en cache toutes les lignes de la table",
+          "correct": false
+        },
+        {
+          "label": "Il supprime la clause LIMIT",
+          "correct": false
+        },
+        {
+          "label": "Il convertit le tri en filtre",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 2,
+      "subtheme": "Index composite remplace deux",
+      "type": "TRUE_FALSE",
+      "prompt": "Un index composite (a, b) peut souvent rendre inutile un index séparé sur (a) seul.",
+      "justification": "Vrai : grâce au préfixe gauche, un index (a, b) sert aussi les requêtes filtrant sur a seul, ce qui rend souvent redondant un index supplémentaire sur (a).",
+      "remediation": "Un index (a, b) couvre aussi les requêtes sur a seul (préfixe gauche) : l'index sur (a) devient souvent redondant.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 2,
+      "subtheme": "Deux index pour deux conditions",
+      "type": "TRUE_FALSE",
+      "prompt": "Deux conditions indépendantes dans un WHERE imposent toujours un index composite plutôt que deux index séparés.",
+      "justification": "Faux : PostgreSQL peut combiner deux index distincts via un BitmapAnd. Le choix entre index composite et deux index séparés dépend des requêtes ; ce n'est pas une obligation.",
+      "remediation": "Deux index séparés peuvent être combinés (BitmapAnd) ; l'index composite n'est pas obligatoire.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 2,
+      "subtheme": "Bons réflexes de conception",
+      "type": "MULTI",
+      "prompt": "Quels réflexes guident un bon choix d'index ?",
+      "justification": "Partir des requêtes réelles (plans), placer l'égalité avant la plage dans un composite, et privilégier les colonnes sélectives sont de bons réflexes. Créer un index par colonne « au cas où » est à éviter.",
+      "remediation": "Partez des requêtes réelles, égalité avant plage, colonnes sélectives ; pas d'index « au cas où ».",
+      "options": [
+        {
+          "label": "Partir des requêtes réelles et de leurs plans",
+          "correct": true
+        },
+        {
+          "label": "Mettre l'égalité avant la plage dans un composite",
+          "correct": true
+        },
+        {
+          "label": "Privilégier les colonnes sélectives",
+          "correct": true
+        },
+        {
+          "label": "Créer un index par colonne « au cas où »",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 2,
+      "subtheme": "Index composite bien ordonné",
+      "type": "MULTI",
+      "prompt": "Pour WHERE a = ? AND b = ? ORDER BY c, quelles considérations sur l'ordre des colonnes d'un index sont justes ?",
+      "justification": "Placer les colonnes d'égalité (a, b) en tête, puis la colonne de tri (c), permet un index (a, b, c) servant filtre et tri. L'ordre des colonnes compte ; les mettre au hasard ou ignorer le tri dégrade l'efficacité.",
+      "remediation": "Égalités d'abord, colonne de tri ensuite : (a, b, c) sert filtre + ORDER BY.",
+      "options": [
+        {
+          "label": "Placer a et b (égalités) en tête de l'index",
+          "correct": true
+        },
+        {
+          "label": "Placer c (tri) après les colonnes d'égalité",
+          "correct": true
+        },
+        {
+          "label": "L'ordre des colonnes influence l'efficacité",
+          "correct": true
+        },
+        {
+          "label": "L'ordre des colonnes est indifférent",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 3,
+      "subtheme": "Index pour keyset pagination",
+      "type": "MCQ",
+      "prompt": "Pour une pagination par keyset WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC, quel index est idéal ?",
+      "justification": "Un index composite (created_at DESC, id DESC) correspond exactement à l'ordre et au comparateur de tuple de la pagination keyset : la base localise le point de reprise et lit la page suivante sans tri ni OFFSET.",
+      "remediation": "Pagination keyset : index composite aligné sur l'ordre de tri complet, ex. (created_at DESC, id DESC).",
+      "options": [
+        {
+          "label": "Un index composite (created_at DESC, id DESC)",
+          "correct": true
+        },
+        {
+          "label": "Un index sur id uniquement",
+          "correct": false
+        },
+        {
+          "label": "Un index partiel sur created_at",
+          "correct": false
+        },
+        {
+          "label": "Aucun index, OFFSET suffit",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 3,
+      "subtheme": "Colonne de faible cardinalité en tête",
+      "type": "MCQ",
+      "prompt": "Pourquoi placer en tête d'un index composite une colonne de très faible cardinalité peut-il être pertinent en multi-tenant ?",
+      "justification": "En multi-tenant, mettre tenant_id (faible cardinalité globale mais présent dans presque tous les WHERE) en tête regroupe les lignes d'un même tenant ; combiné aux colonnes suivantes, l'index sert quasiment toutes les requêtes filtrées par tenant. Le critère n'est pas la cardinalité seule mais la présence systématique dans les filtres.",
+      "remediation": "En tête d'index, on met la colonne présente dans quasi tous les WHERE (ex. tenant_id), pas forcément la plus cardinale.",
+      "options": [
+        {
+          "label": "Parce que ce tenant_id est présent dans presque toutes les requêtes filtrées",
+          "correct": true
+        },
+        {
+          "label": "Parce que la faible cardinalité accélère toujours les lectures",
+          "correct": false
+        },
+        {
+          "label": "Parce que PostgreSQL l'impose pour le multi-tenant",
+          "correct": false
+        },
+        {
+          "label": "Parce qu'une colonne peu cardinale occupe moins d'espace",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 3,
+      "subtheme": "Index redondant à supprimer",
+      "type": "MCQ",
+      "prompt": "Vous avez un index (a) et un index (a, b). Lequel est généralement redondant ?",
+      "justification": "L'index (a) seul est souvent redondant car (a, b) le couvre par préfixe gauche pour les requêtes sur a. On peut généralement supprimer (a), sauf cas particuliers (taille, Index Only Scan ciblé) à vérifier.",
+      "remediation": "Un (a) seul est souvent redondant face à (a, b) : supprimez-le après vérification.",
+      "options": [
+        {
+          "label": "L'index (a) seul, couvert par le préfixe gauche de (a, b)",
+          "correct": true
+        },
+        {
+          "label": "L'index (a, b), toujours inutile",
+          "correct": false
+        },
+        {
+          "label": "Les deux sont strictement nécessaires",
+          "correct": false
+        },
+        {
+          "label": "Aucun n'est jamais redondant",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 3,
+      "subtheme": "Index inutilisé",
+      "type": "MCQ",
+      "prompt": "Comment identifier des index inutilisés à retirer pour alléger les écritures ?",
+      "justification": "La vue pg_stat_user_indexes expose idx_scan (nombre d'utilisations) ; un index au compteur durablement à zéro, hors contrainte d'unicité, est candidat à la suppression pour réduire le coût des écritures et l'espace.",
+      "remediation": "pg_stat_user_indexes.idx_scan à zéro durable = index candidat à la suppression (hors unicité).",
+      "options": [
+        {
+          "label": "Consulter pg_stat_user_indexes pour repérer idx_scan durablement à zéro",
+          "correct": true
+        },
+        {
+          "label": "Compter les colonnes de chaque table",
+          "correct": false
+        },
+        {
+          "label": "Mesurer la taille du mot de passe admin",
+          "correct": false
+        },
+        {
+          "label": "Relancer la requête EXPLAIN sans ANALYZE",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 3,
+      "subtheme": "Index sur colonne très mise à jour",
+      "type": "MCQ",
+      "prompt": "Quel compromis faut-il peser avant d'indexer une colonne modifiée très fréquemment ?",
+      "justification": "Indexer une colonne souvent modifiée augmente le coût d'écriture : chaque changement de valeur indexée force la maintenance de l'index (et empêche l'optimisation HOT). On n'indexe que si le gain en lecture justifie ce surcoût d'écriture.",
+      "remediation": "Indexer une colonne très modifiée alourdit les écritures (pas de HOT) ; pesez lecture vs écriture.",
+      "options": [
+        {
+          "label": "Le surcoût d'écriture, car chaque modification maintient l'index et bloque HOT",
+          "correct": true
+        },
+        {
+          "label": "Aucun compromis, c'est toujours gratuit",
+          "correct": false
+        },
+        {
+          "label": "Le risque de chiffrement de la colonne",
+          "correct": false
+        },
+        {
+          "label": "L'obligation de supprimer la clé primaire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 3,
+      "subtheme": "Covering pour éviter le heap",
+      "type": "MCQ",
+      "prompt": "Une requête SELECT status FROM orders WHERE user_id = ? est fréquente. Quel index la rend la plus efficace possible ?",
+      "justification": "Un index (user_id) INCLUDE (status) — ou (user_id, status) — rend l'index couvrant : la base répond par un Index Only Scan sans lire la table, car user_id filtre et status est servi depuis l'index.",
+      "remediation": "Pour SELECT status WHERE user_id, un index couvrant (user_id) INCLUDE (status) permet un Index Only Scan.",
+      "options": [
+        {
+          "label": "Un index (user_id) INCLUDE (status) pour un Index Only Scan",
+          "correct": true
+        },
+        {
+          "label": "Un index sur status uniquement",
+          "correct": false
+        },
+        {
+          "label": "Un index Hash sur user_id",
+          "correct": false
+        },
+        {
+          "label": "Aucun index, la table est petite par hypothèse",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 3,
+      "subtheme": "Trop d'index nuit aux écritures",
+      "type": "TRUE_FALSE",
+      "prompt": "Multiplier les index sur une table dégrade les performances d'écriture de cette table.",
+      "justification": "Vrai : chaque INSERT, UPDATE touchant une colonne indexée ou DELETE doit mettre à jour tous les index concernés ; plus il y a d'index, plus les écritures sont coûteuses.",
+      "remediation": "Chaque index supplémentaire alourdit les écritures : n'en gardez que d'utiles.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 3,
+      "subtheme": "UNIQUE et NULL multiples",
+      "type": "TRUE_FALSE",
+      "prompt": "En PostgreSQL, un index UNIQUE standard interdit toute valeur en double, y compris plusieurs lignes à NULL.",
+      "justification": "Faux : par défaut, un index UNIQUE considère les NULL comme distincts et autorise donc plusieurs lignes à NULL. Depuis PostgreSQL 15, NULLS NOT DISTINCT permet de changer ce comportement.",
+      "remediation": "Un UNIQUE standard autorise plusieurs NULL (NULL distincts) ; NULLS NOT DISTINCT change cela.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 3,
+      "subtheme": "Décider de retirer un index",
+      "type": "MULTI",
+      "prompt": "Quels critères justifient de retirer un index existant ?",
+      "justification": "Un index jamais utilisé (idx_scan à zéro), un index redondant couvert par un préfixe d'un autre, et un index coûtant plus en écritures qu'il ne rapporte en lectures sont candidats au retrait. Un index servant une contrainte d'unicité métier ne doit pas être retiré sans précaution.",
+      "remediation": "Retirez les index inutilisés, redondants ou au bilan écriture/lecture négatif ; gardez ceux qui portent l'unicité.",
+      "options": [
+        {
+          "label": "L'index n'est jamais utilisé (idx_scan = 0)",
+          "correct": true
+        },
+        {
+          "label": "L'index est redondant avec le préfixe d'un autre",
+          "correct": true
+        },
+        {
+          "label": "Son coût d'écriture dépasse le gain en lecture",
+          "correct": true
+        },
+        {
+          "label": "Il garantit une contrainte d'unicité métier",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "choix-colonnes-indexer",
+      "difficulty": 3,
+      "subtheme": "Concevoir un index composite",
+      "type": "MULTI",
+      "prompt": "Pour une requête multi-critères avec filtre d'égalité, plage et tri, quels principes appliquer à l'index composite ?",
+      "justification": "Mettre les colonnes d'égalité en tête, puis la colonne de plage ou de tri, et envisager INCLUDE pour couvrir les colonnes projetées sont de bons principes. Mélanger l'ordre au hasard est à proscrire.",
+      "remediation": "Égalités en tête, puis plage/tri, INCLUDE pour couvrir : l'ordre des colonnes n'est pas aléatoire.",
+      "options": [
+        {
+          "label": "Placer les colonnes d'égalité en tête",
+          "correct": true
+        },
+        {
+          "label": "Placer la plage ou le tri après les égalités",
+          "correct": true
+        },
+        {
+          "label": "Envisager INCLUDE pour couvrir les colonnes projetées",
+          "correct": true
+        },
+        {
+          "label": "Choisir l'ordre des colonnes au hasard",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 1,
+      "subtheme": "Coût principal",
+      "type": "MCQ",
+      "prompt": "Quel est le principal coût d'un index sur les opérations d'écriture ?",
+      "justification": "À chaque INSERT, UPDATE (d'une colonne indexée) ou DELETE, la base doit mettre à jour l'index en plus de la table. Plus il y a d'index, plus les écritures ralentissent.",
+      "remediation": "Un index ralentit les écritures : chaque modification doit aussi maintenir l'index.",
+      "options": [
+        {
+          "label": "Il ralentit les écritures, qui doivent aussi maintenir l'index",
+          "correct": true
+        },
+        {
+          "label": "Il ralentit toutes les lectures de la table",
+          "correct": false
+        },
+        {
+          "label": "Il empêche les transactions",
+          "correct": false
+        },
+        {
+          "label": "Il bloque les sauvegardes",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 1,
+      "subtheme": "Coût espace",
+      "type": "MCQ",
+      "prompt": "Quel autre coût, en dehors des écritures, un index entraîne-t-il ?",
+      "justification": "Un index est une structure stockée séparément : il occupe de l'espace disque supplémentaire, parfois considérable sur de grandes tables ou avec de nombreux index.",
+      "remediation": "Un index consomme de l'espace disque en plus de la table.",
+      "options": [
+        {
+          "label": "Il occupe de l'espace disque supplémentaire",
+          "correct": true
+        },
+        {
+          "label": "Il consomme de la bande passante réseau à chaque lecture",
+          "correct": false
+        },
+        {
+          "label": "Il double le nombre de lignes",
+          "correct": false
+        },
+        {
+          "label": "Il réduit la mémoire vive de moitié",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 1,
+      "subtheme": "Compromis général",
+      "type": "MCQ",
+      "prompt": "Quel est le compromis fondamental d'un index ?",
+      "justification": "L'index accélère les lectures ciblées au prix de lectures plus lourdes à maintenir en écriture et d'espace disque. C'est un arbitrage lecture/écriture à décider selon l'usage réel.",
+      "remediation": "L'index échange une lecture plus rapide contre des écritures plus lentes et de l'espace.",
+      "options": [
+        {
+          "label": "Des lectures plus rapides contre des écritures plus lentes et plus d'espace",
+          "correct": true
+        },
+        {
+          "label": "Plus de sécurité contre moins de lignes",
+          "correct": false
+        },
+        {
+          "label": "Plus de lignes contre moins d'espace",
+          "correct": false
+        },
+        {
+          "label": "Aucun compromis, c'est toujours gagnant",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 1,
+      "subtheme": "Table en écriture intensive",
+      "type": "MCQ",
+      "prompt": "Sur une table où l'on écrit énormément et lit peu, que faut-il surveiller côté index ?",
+      "justification": "Chaque index pèse sur les écritures ; sur une table très sollicitée en écriture, il faut limiter les index au strict nécessaire pour ne pas pénaliser le débit d'insertion.",
+      "remediation": "Sur une table à écriture intensive, limitez les index au strict nécessaire.",
+      "options": [
+        {
+          "label": "Limiter le nombre d'index pour ne pas pénaliser les écritures",
+          "correct": true
+        },
+        {
+          "label": "Ajouter un maximum d'index par précaution",
+          "correct": false
+        },
+        {
+          "label": "Indexer chaque colonne pour équilibrer",
+          "correct": false
+        },
+        {
+          "label": "Supprimer la clé primaire pour accélérer",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 1,
+      "subtheme": "Indexer tout",
+      "type": "MCQ",
+      "prompt": "Pourquoi « indexer toutes les colonnes pour être tranquille » est-il une mauvaise idée ?",
+      "justification": "Multiplier les index inutiles gonfle l'espace disque et ralentit chaque écriture sans bénéfice de lecture, puisque la plupart de ces index ne seront jamais utilisés par les requêtes réelles.",
+      "remediation": "Indexer tout ralentit les écritures et gaspille l'espace sans gain de lecture réel.",
+      "options": [
+        {
+          "label": "Cela ralentit les écritures et gaspille l'espace sans gain réel",
+          "correct": true
+        },
+        {
+          "label": "Cela dépasse la limite de 3 index de PostgreSQL",
+          "correct": false
+        },
+        {
+          "label": "Cela chiffre involontairement les données",
+          "correct": false
+        },
+        {
+          "label": "Cela supprime les autres index existants",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 1,
+      "subtheme": "Index inutile",
+      "type": "MCQ",
+      "prompt": "Que devient un index qu'aucune requête n'utilise jamais ?",
+      "justification": "Un index jamais utilisé n'apporte aucun gain de lecture mais continue de coûter en espace et à chaque écriture : c'est un poids mort à envisager de supprimer.",
+      "remediation": "Un index jamais utilisé est un poids mort : il coûte sans rien rapporter, à supprimer.",
+      "options": [
+        {
+          "label": "Un poids mort qui coûte en écritures et en espace sans rien rapporter",
+          "correct": true
+        },
+        {
+          "label": "Un gain de performance automatique",
+          "correct": false
+        },
+        {
+          "label": "Une sauvegarde de secours utile",
+          "correct": false
+        },
+        {
+          "label": "Un index qui accélère quand même les écritures",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 1,
+      "subtheme": "Index ralentit écritures",
+      "type": "TRUE_FALSE",
+      "prompt": "Ajouter des index peut ralentir les INSERT, UPDATE et DELETE sur une table.",
+      "justification": "Vrai : chaque écriture doit aussi mettre à jour les index concernés, ce qui ajoute un coût proportionnel au nombre d'index.",
+      "remediation": "Les écritures doivent maintenir les index : plus d'index = écritures plus lentes.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 1,
+      "subtheme": "Index gratuit",
+      "type": "TRUE_FALSE",
+      "prompt": "Un index améliore les lectures sans aucun coût par ailleurs.",
+      "justification": "Faux : un index coûte en espace disque et ralentit les écritures. C'est un compromis, jamais un gain gratuit.",
+      "remediation": "Un index n'est jamais gratuit : il coûte en écritures et en espace.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 1,
+      "subtheme": "Coûts d'un index",
+      "type": "MULTI",
+      "prompt": "Quels sont les coûts réels associés à un index ?",
+      "justification": "Un index ralentit les écritures et occupe de l'espace disque ; ce sont ses deux coûts principaux. Il n'augmente pas le nombre de lignes ni ne chiffre les données.",
+      "remediation": "Les coûts d'un index : écritures plus lentes et espace disque consommé.",
+      "options": [
+        {
+          "label": "Un ralentissement des écritures",
+          "correct": true
+        },
+        {
+          "label": "Une consommation d'espace disque",
+          "correct": true
+        },
+        {
+          "label": "Une augmentation du nombre de lignes",
+          "correct": false
+        },
+        {
+          "label": "Un chiffrement des données",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 1,
+      "subtheme": "Quand hésiter à indexer",
+      "type": "MULTI",
+      "prompt": "Dans quels cas faut-il hésiter avant d'ajouter un index ?",
+      "justification": "Sur une table à écriture très intensive, pour une colonne jamais filtrée, ou face à un index qui ferait doublon avec un existant, il faut hésiter. Une colonne souvent filtrée sur une table surtout lue est au contraire un bon cas.",
+      "remediation": "Hésitez si la table écrit beaucoup, si la colonne n'est jamais filtrée, ou si l'index ferait doublon.",
+      "options": [
+        {
+          "label": "Table à écriture très intensive",
+          "correct": true
+        },
+        {
+          "label": "Colonne jamais utilisée dans les requêtes",
+          "correct": true
+        },
+        {
+          "label": "Index faisant doublon avec un existant",
+          "correct": true
+        },
+        {
+          "label": "Colonne souvent filtrée sur une table surtout lue",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 2,
+      "subtheme": "WAL et index",
+      "type": "MCQ",
+      "prompt": "Pourquoi de nombreux index augmentent-ils aussi le volume de journalisation (WAL) ?",
+      "justification": "Chaque modification d'un index est journalisée dans le WAL pour la durabilité et la réplication. Plus il y a d'index maintenus par écriture, plus le volume de WAL généré par transaction croît, impactant disque et réplicas.",
+      "remediation": "Les modifications d'index sont journalisées : plus d'index = plus de WAL par écriture.",
+      "options": [
+        {
+          "label": "Parce que chaque modification d'index est journalisée dans le WAL",
+          "correct": true
+        },
+        {
+          "label": "Parce que le WAL stocke une copie des lectures",
+          "correct": false
+        },
+        {
+          "label": "Parce que les index désactivent le WAL",
+          "correct": false
+        },
+        {
+          "label": "Parce que le WAL indexe lui-même les colonnes",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 2,
+      "subtheme": "Index vs cache",
+      "type": "MCQ",
+      "prompt": "Comparé à l'ajout de mémoire/cache, quand l'index reste-t-il la meilleure réponse ?",
+      "justification": "Quand le problème est une recherche ciblée (quelques lignes parmi des millions), un index résout la sélectivité à la racine, là où plus de cache ne fait qu'accélérer un balayage qui reste en O(n). L'index change la complexité, pas seulement la vitesse.",
+      "remediation": "Pour une recherche ciblée, l'index change la complexité (O(log n)) ; le cache n'accélère qu'un O(n).",
+      "options": [
+        {
+          "label": "Pour une recherche ciblée : l'index change la complexité, le cache non",
+          "correct": true
+        },
+        {
+          "label": "Jamais : plus de cache est toujours préférable",
+          "correct": false
+        },
+        {
+          "label": "Uniquement si la table est vide",
+          "correct": false
+        },
+        {
+          "label": "Uniquement pour chiffrer les colonnes",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 2,
+      "subtheme": "Bulk load",
+      "type": "MCQ",
+      "prompt": "Pourquoi supprime-t-on parfois les index avant un chargement massif, pour les recréer ensuite ?",
+      "justification": "Maintenir les index ligne par ligne pendant un gros INSERT est coûteux ; les supprimer puis les recréer en une passe après le chargement est souvent bien plus rapide, car la construction en masse est optimisée.",
+      "remediation": "Pour un chargement massif, supprimer puis recréer les index est souvent plus rapide.",
+      "options": [
+        {
+          "label": "Parce que reconstruire les index en une passe après le chargement est plus rapide",
+          "correct": true
+        },
+        {
+          "label": "Parce que les index empêchent l'insertion",
+          "correct": false
+        },
+        {
+          "label": "Parce que PostgreSQL l'exige pour tout INSERT",
+          "correct": false
+        },
+        {
+          "label": "Parce que cela chiffre les données chargées",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 2,
+      "subtheme": "Index inutilisé détecté",
+      "type": "MCQ",
+      "prompt": "pg_stat_user_indexes montre idx_scan = 0 depuis des semaines sur un index. Quelle conclusion raisonnable ?",
+      "justification": "Un idx_scan durablement nul indique que le planificateur n'utilise jamais cet index : il coûte en écritures et en espace sans bénéfice. Hors contrainte d'unicité, c'est un candidat à la suppression.",
+      "remediation": "idx_scan nul durable = index non utilisé, candidat à la suppression (sauf unicité).",
+      "options": [
+        {
+          "label": "L'index n'est pas utilisé et peut être envisagé à la suppression",
+          "correct": true
+        },
+        {
+          "label": "L'index est très utilisé et à conserver",
+          "correct": false
+        },
+        {
+          "label": "La table est corrompue",
+          "correct": false
+        },
+        {
+          "label": "Le compteur est toujours faux et à ignorer",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 2,
+      "subtheme": "Index et UPDATE HOT",
+      "type": "MCQ",
+      "prompt": "Quel effet un grand nombre d'index a-t-il sur l'optimisation HOT lors des UPDATE ?",
+      "justification": "HOT n'évite la maintenance des index que si aucune colonne indexée n'est modifiée. Plus il y a d'index couvrant de colonnes, plus la probabilité qu'un UPDATE touche une colonne indexée augmente, réduisant les chances de bénéficier de HOT.",
+      "remediation": "Beaucoup d'index réduisent les chances de HOT, car plus de colonnes modifiées sont indexées.",
+      "options": [
+        {
+          "label": "Il réduit les chances de bénéficier de HOT lors des UPDATE",
+          "correct": true
+        },
+        {
+          "label": "Il garantit toujours un HOT update",
+          "correct": false
+        },
+        {
+          "label": "Il n'a aucun lien avec HOT",
+          "correct": false
+        },
+        {
+          "label": "Il désactive définitivement les UPDATE",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 2,
+      "subtheme": "Mesurer avant d'ajouter",
+      "type": "MCQ",
+      "prompt": "Avant d'ajouter un index pour « au cas où », quelle démarche est la plus saine ?",
+      "justification": "On part des requêtes réelles et de leurs plans (EXPLAIN) : on ajoute un index pour résoudre un problème observé, puis on mesure le gain. Ajouter des index sans preuve d'un besoin alourdit les écritures pour rien.",
+      "remediation": "Mesurez d'abord (EXPLAIN sur requêtes réelles), indexez pour un besoin prouvé, puis revérifiez.",
+      "options": [
+        {
+          "label": "Analyser les requêtes réelles, indexer pour un besoin prouvé, puis mesurer",
+          "correct": true
+        },
+        {
+          "label": "Ajouter l'index immédiatement sans mesure",
+          "correct": false
+        },
+        {
+          "label": "Indexer toutes les colonnes similaires",
+          "correct": false
+        },
+        {
+          "label": "Attendre que la table soit pleine à 100 %",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 2,
+      "subtheme": "Index pèse sur réplicas",
+      "type": "TRUE_FALSE",
+      "prompt": "Un fort volume d'index augmente le WAL et peut donc peser sur la réplication et les sauvegardes.",
+      "justification": "Vrai : les modifications d'index gonflent le WAL, qui est répliqué vers les réplicas et archivé ; davantage d'index augmente donc la charge de réplication et d'archivage.",
+      "remediation": "Plus d'index = plus de WAL à répliquer et archiver : impact sur réplicas et sauvegardes.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 2,
+      "subtheme": "Supprimer un index inutilisé est sans risque total",
+      "type": "TRUE_FALSE",
+      "prompt": "Supprimer un index non utilisé par les requêtes est toujours sans aucune précaution, même s'il porte une contrainte UNIQUE.",
+      "justification": "Faux : un index peut soutenir une contrainte d'unicité ou de clé primaire ; le supprimer briserait la garantie métier. On vérifie toujours le rôle de l'index avant de le retirer.",
+      "remediation": "Vérifiez toujours le rôle d'un index (unicité, PK) avant de le supprimer, même s'il semble inutilisé.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 2,
+      "subtheme": "Effets d'un surplus d'index",
+      "type": "MULTI",
+      "prompt": "Quels effets négatifs un trop grand nombre d'index peut-il provoquer ?",
+      "justification": "Un surplus d'index ralentit les écritures, gonfle l'espace disque et augmente le volume de WAL. Il n'accélère pas magiquement toutes les lectures ni ne réduit la taille de la table.",
+      "remediation": "Trop d'index : écritures plus lentes, plus d'espace et plus de WAL.",
+      "options": [
+        {
+          "label": "Des écritures plus lentes",
+          "correct": true
+        },
+        {
+          "label": "Une consommation d'espace disque accrue",
+          "correct": true
+        },
+        {
+          "label": "Un volume de WAL plus important",
+          "correct": true
+        },
+        {
+          "label": "Une accélération garantie de toutes les lectures",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 2,
+      "subtheme": "Alternatives à peser",
+      "type": "MULTI",
+      "prompt": "Face à une requête lente, quelles alternatives ou compléments à l'ajout d'un index faut-il envisager ?",
+      "justification": "Réécrire la requête, ajuster un index existant plutôt qu'en créer un nouveau, ou mettre en cache des résultats fréquents sont des pistes à peser. Supprimer la clé primaire n'est pas une solution de performance.",
+      "remediation": "Pesez réécriture de requête, ajustement d'un index existant et cache avant de multiplier les index.",
+      "options": [
+        {
+          "label": "Réécrire ou simplifier la requête",
+          "correct": true
+        },
+        {
+          "label": "Ajuster un index existant plutôt que d'en ajouter un",
+          "correct": true
+        },
+        {
+          "label": "Mettre en cache les résultats très fréquents",
+          "correct": true
+        },
+        {
+          "label": "Supprimer la clé primaire de la table",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 3,
+      "subtheme": "Write amplification",
+      "type": "MCQ",
+      "prompt": "Comment qualifie-t-on l'augmentation du coût d'écriture due au maintien de plusieurs index, et comment la limiter ?",
+      "justification": "C'est une forme d'amplification d'écriture : chaque ligne écrite entraîne plusieurs écritures d'index. On la limite en ne conservant que les index réellement utilisés et en fusionnant les index redondants en index composites bien choisis.",
+      "remediation": "Amplification d'écriture : un write touche N index. Limitez-la en élaguant et fusionnant les index.",
+      "options": [
+        {
+          "label": "Une amplification d'écriture, limitée en élaguant et fusionnant les index",
+          "correct": true
+        },
+        {
+          "label": "Une fragmentation de lecture, limitée par plus d'index",
+          "correct": false
+        },
+        {
+          "label": "Un cache miss, limité en désactivant le WAL",
+          "correct": false
+        },
+        {
+          "label": "Une erreur de planification, limitée par ANALYZE",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 3,
+      "subtheme": "fillfactor",
+      "type": "MCQ",
+      "prompt": "En quoi régler le fillfactor d'une table/d'un index peut-il influencer le compromis écriture ?",
+      "justification": "Un fillfactor inférieur à 100 % laisse de l'espace libre dans chaque page, ce qui favorise les HOT updates et réduit le fractionnement de pages d'index lors des écritures, au prix d'un peu plus d'espace. C'est un levier d'arbitrage écriture/espace.",
+      "remediation": "Un fillfactor < 100 % laisse de la place pour HOT et limite les splits, contre un peu d'espace.",
+      "options": [
+        {
+          "label": "Il laisse de l'espace libre par page, favorisant HOT et limitant les splits d'index",
+          "correct": true
+        },
+        {
+          "label": "Il chiffre les pages de l'index",
+          "correct": false
+        },
+        {
+          "label": "Il supprime automatiquement les index inutiles",
+          "correct": false
+        },
+        {
+          "label": "Il force un Seq Scan sur chaque requête",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 3,
+      "subtheme": "CREATE INDEX CONCURRENTLY",
+      "type": "MCQ",
+      "prompt": "Pourquoi utilise-t-on CREATE INDEX CONCURRENTLY en production ?",
+      "justification": "CREATE INDEX pose un verrou bloquant les écritures sur la table le temps de la construction ; CONCURRENTLY construit l'index sans ce verrou lourd, permettant lectures et écritures pendant l'opération, au prix d'une construction plus lente et en deux passes.",
+      "remediation": "CONCURRENTLY évite le verrou bloquant en écriture lors de la création d'index en production.",
+      "options": [
+        {
+          "label": "Pour créer l'index sans verrou bloquant les écritures sur la table",
+          "correct": true
+        },
+        {
+          "label": "Pour chiffrer l'index pendant sa création",
+          "correct": false
+        },
+        {
+          "label": "Pour créer plusieurs index en parallèle sur des serveurs différents",
+          "correct": false
+        },
+        {
+          "label": "Pour supprimer l'ancien index automatiquement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 3,
+      "subtheme": "Index composite vs multiples",
+      "type": "MCQ",
+      "prompt": "Dans quel cas un unique index composite est-il préférable à plusieurs index mono-colonne, du point de vue du coût ?",
+      "justification": "Quand les requêtes filtrent conjointement sur les mêmes colonnes, un seul index composite bien ordonné sert ces requêtes tout en imposant une seule structure à maintenir, réduisant le coût d'écriture par rapport à plusieurs index séparés combinés par BitmapAnd.",
+      "remediation": "Un index composite bien ordonné coûte moins en écriture que plusieurs index combinés, si les filtres sont conjoints.",
+      "options": [
+        {
+          "label": "Quand les requêtes filtrent conjointement sur ces colonnes",
+          "correct": true
+        },
+        {
+          "label": "Quand les colonnes ne sont jamais filtrées ensemble",
+          "correct": false
+        },
+        {
+          "label": "Quand on veut chiffrer les colonnes",
+          "correct": false
+        },
+        {
+          "label": "Quand la table n'a aucune écriture",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 3,
+      "subtheme": "Coût caché de l'Index Only Scan",
+      "type": "MCQ",
+      "prompt": "Un Index Only Scan reste lent malgré l'index couvrant. Quelle cause liée au compromis d'entretien suspecter ?",
+      "justification": "Si la visibility map n'est pas à jour (table peu vacuumée, beaucoup d'écritures récentes), l'Index Only Scan doit multiplier les « Heap Fetches » pour vérifier la visibilité, perdant son avantage. Un VACUUM régulier restaure l'efficacité.",
+      "remediation": "Heap Fetches élevés = visibility map obsolète ; un VACUUM régulier restaure l'Index Only Scan.",
+      "options": [
+        {
+          "label": "Une visibility map obsolète imposant des Heap Fetches, à corriger par VACUUM",
+          "correct": true
+        },
+        {
+          "label": "Un index chiffré trop volumineux",
+          "correct": false
+        },
+        {
+          "label": "Un manque de clés primaires",
+          "correct": false
+        },
+        {
+          "label": "Une absence totale d'index sur la table",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 3,
+      "subtheme": "Arbitrage global",
+      "type": "MCQ",
+      "prompt": "Comment formuler l'arbitrage d'indexation sur une table à la fois lue et écrite intensément ?",
+      "justification": "On cherche l'ensemble minimal d'index qui couvre les requêtes de lecture critiques tout en limitant le surcoût d'écriture : on garde les index à fort gain de lecture, on fusionne les redondants et on supprime les inutilisés, en mesurant l'effet net.",
+      "remediation": "Visez l'ensemble minimal d'index couvrant les lectures critiques, en limitant le surcoût d'écriture.",
+      "options": [
+        {
+          "label": "Garder l'ensemble minimal d'index couvrant les lectures critiques, sans surcharger les écritures",
+          "correct": true
+        },
+        {
+          "label": "Indexer toutes les colonnes pour couvrir tous les cas",
+          "correct": false
+        },
+        {
+          "label": "Supprimer tous les index pour privilégier l'écriture",
+          "correct": false
+        },
+        {
+          "label": "Dupliquer chaque index pour la redondance",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 3,
+      "subtheme": "DROP INDEX CONCURRENTLY",
+      "type": "TRUE_FALSE",
+      "prompt": "PostgreSQL permet aussi de supprimer un index sans verrou lourd via DROP INDEX CONCURRENTLY.",
+      "justification": "Vrai : à l'image de la création, DROP INDEX CONCURRENTLY retire un index sans acquérir le verrou exclusif bloquant, utile pour élaguer des index inutilisés en production sans interruption.",
+      "remediation": "DROP INDEX CONCURRENTLY retire un index sans verrou bloquant, utile en production.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 3,
+      "subtheme": "Plus d'index = lectures toujours plus rapides",
+      "type": "TRUE_FALSE",
+      "prompt": "Ajouter toujours plus d'index garantit des lectures de plus en plus rapides sur la table.",
+      "justification": "Faux : au-delà des index utiles aux requêtes réelles, les index supplémentaires n'accélèrent aucune lecture existante et ne font qu'alourdir écritures, WAL et espace. Le gain de lecture n'est pas cumulatif indéfiniment.",
+      "remediation": "Les lectures ne s'accélèrent qu'avec les index pertinents ; les autres ne font que coûter.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 3,
+      "subtheme": "Réduire le coût d'écriture des index",
+      "type": "MULTI",
+      "prompt": "Quelles techniques réduisent le coût d'écriture lié aux index tout en préservant les lectures utiles ?",
+      "justification": "Fusionner des index redondants en composites, supprimer les index inutilisés (DROP INDEX CONCURRENTLY) et ajuster le fillfactor pour favoriser HOT réduisent le coût d'écriture. Indexer chaque colonne « au cas où » fait l'inverse.",
+      "remediation": "Fusionnez les redondants, élaguez les inutilisés et ajustez le fillfactor ; n'indexez pas tout.",
+      "options": [
+        {
+          "label": "Fusionner des index redondants en un composite",
+          "correct": true
+        },
+        {
+          "label": "Supprimer les index inutilisés",
+          "correct": true
+        },
+        {
+          "label": "Ajuster le fillfactor pour favoriser HOT",
+          "correct": true
+        },
+        {
+          "label": "Indexer chaque colonne par précaution",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "cout-compromis-index",
+      "difficulty": 3,
+      "subtheme": "Opérations en ligne à faible verrou",
+      "type": "MULTI",
+      "prompt": "Quelles opérations d'indexation PostgreSQL limitent le verrouillage en production ?",
+      "justification": "CREATE INDEX CONCURRENTLY, DROP INDEX CONCURRENTLY et REINDEX CONCURRENTLY sont conçues pour limiter les verrous bloquants en production. Un TRUNCATE de la table n'est pas une opération d'indexation à faible verrou.",
+      "remediation": "Les variantes CONCURRENTLY (CREATE/DROP/REINDEX) limitent les verrous en production.",
+      "options": [
+        {
+          "label": "CREATE INDEX CONCURRENTLY",
+          "correct": true
+        },
+        {
+          "label": "DROP INDEX CONCURRENTLY",
+          "correct": true
+        },
+        {
+          "label": "REINDEX INDEX CONCURRENTLY",
+          "correct": true
+        },
+        {
+          "label": "TRUNCATE de la table",
+          "correct": false
+        }
+      ]
+    }
+  ]
+}
