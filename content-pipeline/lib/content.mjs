@@ -17,6 +17,7 @@ const validators = {
   quiz: ajv.compile(loadSchema('quiz.schema.json')),
   challenge: ajv.compile(loadSchema('challenge.schema.json')),
   finalChallenge: ajv.compile(loadSchema('final-challenge.schema.json')),
+  mastery: ajv.compile(loadSchema('mastery.schema.json')),
   exam: ajv.compile(loadSchema('exam.schema.json')),
   practical: ajv.compile(loadSchema('practical.schema.json')),
 }
@@ -127,6 +128,43 @@ export function validateFinalChallengeGraph(d) {
   return errs
 }
 
+/**
+ * Contrôles métier d'une épreuve de maîtrise (SF-95), miroir des règles du moteur `evaluation` :
+ * poids des compétences = 100, chaque question référence une compétence déclarée, options
+ * cohérentes (≥1 correcte ; MULTI autorise plusieurs), couverture compétence × difficulté,
+ * et banque assez fournie pour le passTarget visé.
+ */
+export function validateMasteryGraph(d) {
+  const errs = []
+  const comps = d.competencies ?? []
+  const keys = comps.map((c) => c.key)
+  for (const k of dup(keys)) errs.push(`clé de compétence dupliquée : « ${k} »`)
+  const sum = comps.reduce((s, c) => s + (c.weight ?? 0), 0)
+  if (sum !== 100) errs.push(`la somme des poids de compétences doit valoir 100 (actuel : ${sum})`)
+  const keySet = new Set(keys)
+  const perComp = new Map(keys.map((k) => [k, new Set()]))
+  const questions = d.questions ?? []
+  questions.forEach((q, i) => {
+    const at = `question #${i}`
+    if (!keySet.has(q.competency)) errs.push(`${at} : compétence inconnue « ${q.competency} »`)
+    else perComp.get(q.competency).add(q.difficulty)
+    const correct = (q.options ?? []).filter((o) => o.correct).length
+    if (correct < 1) errs.push(`${at} : aucune option correcte`)
+    if (q.type !== 'MULTI' && q.type !== 'ORDERING' && correct > 1) {
+      errs.push(`${at} : type ${q.type} mais ${correct} options correctes (une seule attendue)`)
+    }
+  })
+  // Couverture : chaque compétence déclarée doit avoir au moins une question.
+  for (const k of keySet) {
+    if (!perComp.get(k) || perComp.get(k).size === 0) errs.push(`compétence « ${k} » sans aucune question`)
+  }
+  // Banque suffisante : au moins autant de questions que l'objectif de maîtrise.
+  if (questions.length < (d.passTarget ?? 0)) {
+    errs.push(`banque trop petite : ${questions.length} questions pour un passTarget de ${d.passTarget}`)
+  }
+  return errs
+}
+
 /** Charge les documents d'un parcours (sans valider). Lève sur JSON invalide. */
 export function loadParcoursDocs(dir) {
   const roadmap = readJson(join(dir, 'roadmap.json'))
@@ -134,9 +172,10 @@ export function loadParcoursDocs(dir) {
   const quizzes = listJson(join(dir, 'quizzes')).map((file) => ({ file, data: readJson(file) }))
   const challenges = listJson(join(dir, 'challenges')).map((file) => ({ file, data: readJson(file) }))
   const finalChallenges = listJson(join(dir, 'final-challenge')).map((file) => ({ file, data: readJson(file) }))
+  const masteryTests = listJson(join(dir, 'mastery')).map((file) => ({ file, data: readJson(file) }))
   const exams = listJson(join(dir, 'exams')).map((file) => ({ file, data: readJson(file) }))
   const practicals = listJson(join(dir, 'practical')).map((file) => ({ file, data: readJson(file) }))
-  return { slug: basename(dir), roadmap, contents, quizzes, challenges, finalChallenges, exams, practicals }
+  return { slug: basename(dir), roadmap, contents, quizzes, challenges, finalChallenges, masteryTests, exams, practicals }
 }
 
 /** Valide un parcours (structure ajv + cohérence inter-fichiers). Renvoie la liste d'erreurs. */
@@ -246,6 +285,19 @@ export function validateParcoursDir(dir) {
   }
   for (const n of dup(fcNodes)) fail(dir, `plusieurs Final Challenges pour le nœud « ${n} »`)
   for (const k of dup(fcKeys)) fail(dir, `scenarioKey de Final Challenge dupliquée : « ${k} »`)
+
+  const masteryNodes = []
+  const masteryRefs = []
+  for (const file of listJson(join(dir, 'mastery'))) {
+    const mt = readOr(file)
+    if (!mt || !structural(file, mt, validators.mastery)) continue
+    masteryNodes.push(mt.node)
+    masteryRefs.push(mt.ref)
+    if (!nodeSlugs.has(mt.node)) fail(file, `nœud inconnu « ${mt.node} »`)
+    for (const msg of validateMasteryGraph(mt)) fail(file, msg)
+  }
+  for (const n of dup(masteryNodes)) fail(dir, `plusieurs épreuves de maîtrise pour le nœud « ${n} »`)
+  for (const r of dup(masteryRefs)) fail(dir, `ref d'épreuve de maîtrise dupliquée : « ${r} »`)
 
   for (const file of listJson(join(dir, 'exams'))) {
     const exam = readOr(file)

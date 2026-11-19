@@ -1800,6 +1800,28 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
     Décision à acter : où stocker `introConcept` (au `ScenarioDefinition`, non notant) — à confirmer
     avant 93a.
 
+- 🚧 **SF-95 — Épic : épreuve de maîtrise adaptative par nœud (évaluation finale profonde)**
+  - **But** (validé avec le PO) : l'évaluation finale d'un nœud devient une **épreuve de maîtrise**
+    longue et adaptative. ~**100-150 bonnes réponses** (chemin « tout juste ») pour valider ; chaque
+    erreur ouvre des **branches de remédiation** → **400-600** questions vues pour qui se trompe.
+    Objectif : compréhension profonde, pas un mini-scénario (l'actuel = 3 décisions, trop court).
+  - **Modèle (validé)** : **banque de questions par nœud** taguées *compétence + difficulté (1-3) +
+    sous-thème*, + **moteur adaptatif** (juste → on avance ; faux → remédiation sur la sous-compétence) ;
+    réussite = maîtrise de toutes les compétences (difficulté croissante). S'appuie sur le **contexte
+    `evaluation`** (Question/Option/attempt) en **UX immersive** (salle d'épreuve). Tous formats
+    (QCM, multi, mise en ordre, diagnostic, code) + **explication/remédiation par question**.
+  - **Découpage (pilote sur `caching` d'abord)** :
+    - 🔄 **SF-95a — Fondation contenu** : format pivot `content/<parcours>/mastery/<node>.json` + schéma
+      + validation pipeline (compétences/poids, difficulté, couverture, clés de réponse).
+    - ⬜ **SF-95b — Backend** : modèle (test/banque/attempt), migration Flyway, import, **moteur adaptatif**
+      (sélection, remédiation, règle de maîtrise, score par compétence), API start/answer/état/résultat.
+    - ⬜ **SF-95c — Contenu pilote** : ~100-150 questions `caching` + remédiations (agents + validation dure).
+    - ⬜ **SF-95d — Frontend immersif** : runner une-question-à-la-fois (feedback + explication immédiate),
+      barre de progression de maîtrise, écran de résultat par compétence. Démo live.
+    - ⬜ **SF-95e — Déploiement** : généraliser aux 311 nœuds par vagues une fois le pilote validé.
+  - **Notes** : échelle énorme (100×311 ≈ 31k min, 100-150k avec branches) ⇒ pipeline de génération +
+    pilote avant tout déroulé. Remplace/complète le Final Challenge court (SF-94) comme évaluation finale.
+
 - ✅ **SF-94 — Épic : un Final Challenge (exercice de fin de nœud) + intro pour TOUS les nœuds** (311/311 ; décision gating en attente)
   - **But** : couvrir chaque nœud de chaque parcours (~311) par un scénario de décisions scoré,
     précédé de son intro (briefing). Généré par agents parallèles, ancré dans le contenu du nœud.
