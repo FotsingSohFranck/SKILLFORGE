@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (71/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (80/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -82,15 +82,15 @@
 - [x] backend-performance/load-resilience
 
 ## prompt-engineering (18)
-- [ ] prompt-engineering/how-llms-work
-- [ ] prompt-engineering/anatomy
-- [ ] prompt-engineering/tokens-context
-- [ ] prompt-engineering/roles-system
-- [ ] prompt-engineering/few-shot
-- [ ] prompt-engineering/chain-of-thought
-- [ ] prompt-engineering/role-persona
-- [ ] prompt-engineering/decomposition
-- [ ] prompt-engineering/self-consistency
+- [x] prompt-engineering/how-llms-work
+- [x] prompt-engineering/anatomy
+- [x] prompt-engineering/tokens-context
+- [x] prompt-engineering/roles-system
+- [x] prompt-engineering/few-shot
+- [x] prompt-engineering/chain-of-thought
+- [x] prompt-engineering/role-persona
+- [x] prompt-engineering/decomposition
+- [x] prompt-engineering/self-consistency
 - [ ] prompt-engineering/structured-output
 - [ ] prompt-engineering/rag
 - [ ] prompt-engineering/prompt-templates
