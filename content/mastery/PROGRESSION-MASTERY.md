@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (118/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (128/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -133,16 +133,16 @@
 - [x] dapr/state-management
 - [x] dapr/pubsub-messaging
 - [x] dapr/bindings
-- [ ] dapr/actors
-- [ ] dapr/secrets-management
-- [ ] dapr/configuration-api
-- [ ] dapr/workflow
-- [ ] dapr/resiliency
-- [ ] dapr/security
-- [ ] dapr/observability
-- [ ] dapr/dapr-on-kubernetes
-- [ ] dapr/deployment-production
-- [ ] dapr/patterns-ecosystem
+- [x] dapr/actors
+- [x] dapr/secrets-management
+- [x] dapr/configuration-api
+- [x] dapr/workflow
+- [x] dapr/resiliency
+- [x] dapr/security
+- [x] dapr/observability
+- [x] dapr/dapr-on-kubernetes
+- [x] dapr/deployment-production
+- [x] dapr/patterns-ecosystem
 
 ## kubernetes (20)
 - [ ] kubernetes/what-is-kubernetes
