@@ -18,10 +18,14 @@ export type IntroConceptComponent =
 const CONCEPTS: Record<string, IntroConceptComponent> = {
   // Cinématique « riche » sur-mesure (photos étalonnées), réservée au nœud caching.
   'dossier-enquete': lazy(() => import('./concepts/dossier/DossierEnqueteIntro')),
-  // Cinématiques « par famille » (SF-93c) : un moteur commun décliné par parcours.
-  // Pur CSS/SVG (aucun asset) ⇒ inutile de les charger en lazy.
+  // Cinématiques « par famille » (SF-93c), rendu photographique : vraies photos Pexels
+  // étalonnées, chargées en lazy pour ne pas peser sur le bundle initial.
+  'fc-orchestration': lazy(() => import('./concepts/family/orchestration/OrchestrationIntro')),
+  // Familles encore en rendu icônes (CSS/SVG), migrées vers la photo au fil de l'eau.
   ...Object.fromEntries(
-    Object.keys(FAMILIES).map((slug) => [slug, makeFamilyIntro(slug as keyof typeof FAMILIES)]),
+    Object.keys(FAMILIES)
+      .filter((slug) => slug !== 'fc-orchestration')
+      .map((slug) => [slug, makeFamilyIntro(slug as keyof typeof FAMILIES)]),
   ),
 }
 
