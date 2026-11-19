@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (62/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (71/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -71,15 +71,15 @@
 - [x] backend-performance/query-optimization
 - [x] backend-performance/pagination-batching
 - [x] backend-performance/db-scaling
-- [ ] backend-performance/caching-perf
-- [ ] backend-performance/async-reactive
-- [ ] backend-performance/serialization
-- [ ] backend-performance/compression-http
-- [ ] backend-performance/memory-gc
-- [ ] backend-performance/pooling
-- [ ] backend-performance/circuit-breaker
-- [ ] backend-performance/horizontal-scaling
-- [ ] backend-performance/load-resilience
+- [x] backend-performance/caching-perf
+- [x] backend-performance/async-reactive
+- [x] backend-performance/serialization
+- [x] backend-performance/compression-http
+- [x] backend-performance/memory-gc
+- [x] backend-performance/pooling
+- [x] backend-performance/circuit-breaker
+- [x] backend-performance/horizontal-scaling
+- [x] backend-performance/load-resilience
 
 ## prompt-engineering (18)
 - [ ] prompt-engineering/how-llms-work

@@ -1,0 +1,1794 @@
+{
+  "ref": "mastery-circuit-breaker",
+  "node": "circuit-breaker",
+  "title": "Épreuve de maîtrise — Timeouts, retries & circuit breaker",
+  "objective": "Valider la maîtrise des mécanismes de résilience des appels distants : timeouts, retries à backoff et jitter, idempotence face aux tempêtes de retries, et disjoncteur (états, fail fast, fallback).",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    { "key": "timeouts", "label": "Timeouts sur appels distants", "weight": 25 },
+    { "key": "retries-backoff", "label": "Retries, backoff exponentiel & jitter", "weight": 25 },
+    { "key": "idempotence-tempete", "label": "Idempotence & tempête de retries", "weight": 25 },
+    { "key": "circuit-breaker", "label": "Disjoncteur : états, fail fast & fallback", "weight": 25 }
+  ],
+  "questions": [
+    {
+      "competency": "timeouts",
+      "difficulty": 1,
+      "subtheme": "Définition du timeout",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un timeout sur un appel distant ?",
+      "justification": "Un timeout est une limite de temps : « si je n'ai rien reçu au bout de N millisecondes, j'abandonne cet appel ». Il n'a rien à voir avec un nombre de tentatives ou une attente minimale.",
+      "remediation": "Revoir « Pourquoi un appel distant doit toujours avoir un timeout » : le timeout borne la durée d'attente d'une réponse.",
+      "options": [
+        { "label": "Une limite de temps au-delà de laquelle on abandonne l'appel", "correct": true },
+        { "label": "Une limite du nombre de tentatives autorisées", "correct": false },
+        { "label": "Une durée minimale d'attente obligatoire avant de répondre", "correct": false },
+        { "label": "Le temps de réponse moyen du service distant", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 1,
+      "subtheme": "Appel distant",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un « appel distant » ?",
+      "justification": "Un appel distant est un appel que ton service fait vers un autre service par le réseau (une API, une base, un service de paiement), par opposition à un appel local en mémoire.",
+      "remediation": "Revoir la définition d'un appel distant : il traverse le réseau et peut donc être lent ou muet.",
+      "options": [
+        { "label": "Un appel que ton service fait vers un autre service via le réseau", "correct": true },
+        { "label": "Un appel à une méthode locale dans le même processus", "correct": false },
+        { "label": "Un appel qu'une fonction se fait à elle-même (récursif)", "correct": false },
+        { "label": "Un appel déclenché par un planificateur interne", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 1,
+      "subtheme": "Absence de timeout",
+      "type": "MCQ",
+      "prompt": "Que se passe-t-il si un appel distant n'a aucun timeout et que le service ne répond pas ?",
+      "justification": "Sans limite de temps, le code attend la réponse indéfiniment ; rien ne vient l'interrompre tant que le service reste muet.",
+      "remediation": "Revoir : sans timeout, l'attente est illimitée et la ressource reste occupée.",
+      "options": [
+        { "label": "Le code attend la réponse indéfiniment", "correct": true },
+        { "label": "L'appel échoue immédiatement", "correct": false },
+        { "label": "Le code renvoie null après 1 seconde", "correct": false },
+        { "label": "Un retry se déclenche automatiquement", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 1,
+      "subtheme": "Ressource occupée",
+      "type": "MCQ",
+      "prompt": "Qu'occupe un appel bloqué sans timeout ?",
+      "justification": "Chaque appel bloqué garde occupée une ressource : un thread, une connexion. C'est cette rétention qui finit par saturer le service.",
+      "remediation": "Revoir : un appel sans fin immobilise une ressource (thread, connexion).",
+      "options": [
+        { "label": "Une ressource (thread, connexion)", "correct": true },
+        { "label": "Uniquement de l'espace disque", "correct": false },
+        { "label": "Rien du tout tant qu'il attend", "correct": false },
+        { "label": "Seulement du CPU en continu", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 1,
+      "subtheme": "Première règle",
+      "type": "MCQ",
+      "prompt": "Pourquoi dit-on que le timeout est la « première règle » des appels distants ?",
+      "justification": "Parce que l'on pose toujours un timeout sur un appel distant : c'est la protection de base contre l'attente infinie et la saturation.",
+      "remediation": "Revoir la conclusion de la section : « on pose toujours un timeout sur un appel distant ».",
+      "options": [
+        { "label": "On pose toujours un timeout sur un appel distant", "correct": true },
+        { "label": "Parce qu'il remplace le retry", "correct": false },
+        { "label": "Parce qu'il garantit une réponse du service", "correct": false },
+        { "label": "Parce qu'il accélère le réseau", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 1,
+      "subtheme": "API réactive",
+      "type": "MCQ",
+      "prompt": "En Java réactif, quel opérateur impose une limite de temps à un Mono ?",
+      "justification": "`.timeout(Duration...)` applique la limite de temps au flux réactif ; `.retryWhen` gère les retries, `.block()` attend bloquant, `.delayElement` décale l'émission.",
+      "remediation": "Revoir le code d'exemple : `.timeout(Duration.ofSeconds(2))`.",
+      "options": [
+        { "label": ".timeout(Duration.ofSeconds(2))", "correct": true },
+        { "label": ".retryWhen(...)", "correct": false },
+        { "label": ".block()", "correct": false },
+        { "label": ".delayElement(...)", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 1,
+      "subtheme": "Effet d'empilement",
+      "type": "TRUE_FALSE",
+      "prompt": "Sans timeout, les appels bloqués peuvent s'empiler jusqu'à ce que ton service ne réponde plus à personne.",
+      "justification": "Vrai : quand le service distant ralentit, chaque appel bloqué retient une ressource ; les ressources s'épuisent et le service propre devient indisponible.",
+      "remediation": "Revoir l'effet d'empilement décrit dans la première section.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 1,
+      "subtheme": "Idée reçue",
+      "type": "TRUE_FALSE",
+      "prompt": "Un timeout garantit que le service distant répondra plus vite.",
+      "justification": "Faux : le timeout n'agit pas sur le service distant ; il décide seulement quand ton appelant cesse d'attendre.",
+      "remediation": "Revoir : le timeout protège l'appelant, il ne change rien à la vitesse du distant.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 1,
+      "subtheme": "Rôle du timeout",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le timeout sont correctes ?",
+      "justification": "Le timeout fixe une limite à un appel distant, évite qu'un appel bloque une ressource indéfiniment et protège d'une saturation. Il n'agit ni sur la latence réseau du distant, ni ne remplace la gestion d'erreurs.",
+      "remediation": "Revoir le rôle du timeout : borner l'attente, protéger les ressources.",
+      "options": [
+        { "label": "Il fixe une limite de temps à un appel distant", "correct": true },
+        { "label": "Sans lui, un appel peut bloquer une ressource indéfiniment", "correct": true },
+        { "label": "Il protège ton service d'une saturation de ressources", "correct": true },
+        { "label": "Il réduit la latence réseau du service distant", "correct": false },
+        { "label": "Il remplace le besoin de gérer les erreurs", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 1,
+      "subtheme": "Ressources monopolisées",
+      "type": "MULTI",
+      "prompt": "Quelles ressources un appel distant bloqué peut-il monopoliser ?",
+      "justification": "Un appel bloqué retient un thread et une connexion. La clé d'idempotence, le disjoncteur et le jitter ne sont pas des ressources monopolisées par l'attente.",
+      "remediation": "Revoir : un appel sans fin immobilise thread et connexion.",
+      "options": [
+        { "label": "Un thread", "correct": true },
+        { "label": "Une connexion", "correct": true },
+        { "label": "Une clé d'idempotence", "correct": false },
+        { "label": "Un disjoncteur", "correct": false },
+        { "label": "Un jitter", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 2,
+      "subtheme": "Ralentissement en cascade",
+      "type": "MCQ",
+      "prompt": "Un service distant ralentit fortement. Sans timeout, quel est l'enchaînement le plus probable ?",
+      "justification": "Les appels s'empilent, toutes les ressources finissent prises, et ton propre service ne répond plus. C'est la cascade de saturation décrite dans la leçon.",
+      "remediation": "Revoir l'enchaînement : empilement des appels → ressources épuisées → indisponibilité.",
+      "options": [
+        { "label": "Les appels s'empilent, les ressources se saturent, ton service ne répond plus", "correct": true },
+        { "label": "Les appels échouent vite et libèrent les ressources", "correct": false },
+        { "label": "Le service distant récupère tout seul", "correct": false },
+        { "label": "Le retry compense automatiquement la lenteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 2,
+      "subtheme": "Timeout trop long",
+      "type": "MCQ",
+      "prompt": "Pourquoi un timeout trop long est-il presque aussi problématique qu'une absence de timeout ?",
+      "justification": "Un timeout très long laisse les ressources occupées pendant toute la lenteur, reproduisant en grande partie le problème de l'attente illimitée.",
+      "remediation": "Revoir le compromis : un timeout doit être assez court pour libérer la ressource à temps.",
+      "options": [
+        { "label": "Il laisse quand même les ressources occupées longtemps pendant la lenteur", "correct": true },
+        { "label": "Il déclenche trop de retries", "correct": false },
+        { "label": "Il ouvre le disjoncteur à chaque appel", "correct": false },
+        { "label": "Il augmente la latence réseau du distant", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 2,
+      "subtheme": "timeout(2s) en pratique",
+      "type": "MCQ",
+      "prompt": "Dans le code `appel.timeout(Duration.ofSeconds(2))`, que se passe-t-il à 2 secondes sans réponse ?",
+      "justification": "Le Mono émet une erreur de timeout : l'appel est abandonné, ce qui permet de libérer la ressource et éventuellement de replier ou retenter.",
+      "remediation": "Revoir le code d'exemple : à l'échéance, `.timeout` émet une erreur.",
+      "options": [
+        { "label": "Le Mono émet une erreur de timeout et l'appel est abandonné", "correct": true },
+        { "label": "L'appel continue en arrière-plan jusqu'à la réponse", "correct": false },
+        { "label": "Il renvoie automatiquement une valeur par défaut", "correct": false },
+        { "label": "Il bloque le thread 2 secondes de plus", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 2,
+      "subtheme": "Pool partagé",
+      "type": "MCQ",
+      "prompt": "Pourquoi le timeout est-il particulièrement critique quand plusieurs appels partagent un pool limité ?",
+      "justification": "Chaque appel bloqué retient une ressource du pool ; sans timeout, le pool finit épuisé et plus aucun appel ne peut partir.",
+      "remediation": "Revoir : un pool borné est vite saturé par des appels sans timeout.",
+      "options": [
+        { "label": "Chaque appel bloqué retient une ressource du pool, qui finit épuisé", "correct": true },
+        { "label": "Le pool double automatiquement de taille", "correct": false },
+        { "label": "Les timeouts des appels se cumulent en un seul", "correct": false },
+        { "label": "Le pool ignore de lui-même les appels lents", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 2,
+      "subtheme": "Latence vs timeout",
+      "type": "MCQ",
+      "prompt": "Quelle est la différence entre la latence normale et le timeout ?",
+      "justification": "La latence est le temps de réponse habituel ; le timeout est la limite au-delà de laquelle on cesse d'attendre. On choisit le timeout au-dessus de la latence attendue.",
+      "remediation": "Revoir la distinction : latence = temps observé, timeout = seuil d'abandon.",
+      "options": [
+        { "label": "La latence est le temps de réponse habituel, le timeout la limite au-delà de laquelle on abandonne", "correct": true },
+        { "label": "Ce sont deux noms pour la même chose", "correct": false },
+        { "label": "La latence est toujours plus grande que le timeout", "correct": false },
+        { "label": "Le timeout mesure le débit du service", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 2,
+      "subtheme": "Timeout non bloquant",
+      "type": "MCQ",
+      "prompt": "En réactif, pourquoi poser un timeout ne « bloque »-t-il pas un thread ?",
+      "justification": "L'attente est non bloquante : le thread n'est pas immobilisé, et à l'échéance le pipeline émet l'erreur de timeout sans avoir occupé un thread à dormir.",
+      "remediation": "Revoir le principe réactif : pas d'I/O bloquante, l'échéance est gérée par le pipeline.",
+      "options": [
+        { "label": "L'attente est non bloquante, le thread est libéré et l'erreur est émise à l'échéance", "correct": true },
+        { "label": "Parce que le timeout crée un nouveau thread dédié", "correct": false },
+        { "label": "Parce que le Mono est mis en cache", "correct": false },
+        { "label": "Parce que le thread dort activement jusqu'à l'échéance", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 2,
+      "subtheme": "Choix de valeur",
+      "type": "TRUE_FALSE",
+      "prompt": "Choisir la valeur d'un timeout revient à arbitrer entre laisser une chance à l'appel et libérer vite la ressource.",
+      "justification": "Vrai : trop court, on abandonne des appels qui auraient abouti ; trop long, on garde les ressources occupées. La bonne valeur est un compromis.",
+      "remediation": "Revoir le compromis de calibrage du timeout.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 2,
+      "subtheme": "Idée reçue",
+      "type": "TRUE_FALSE",
+      "prompt": "Un timeout de 2 secondes signifie que le service distant met toujours 2 secondes à répondre.",
+      "justification": "Faux : 2 secondes est la limite maximale d'attente, pas le temps de réponse réel, qui est généralement bien plus court.",
+      "remediation": "Revoir : le timeout est un plafond, pas une mesure de latence.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 2,
+      "subtheme": "Effets d'un distant lent",
+      "type": "MULTI",
+      "prompt": "Quels effets un service distant lent provoque-t-il en l'absence de timeout ?",
+      "justification": "Sans timeout, les appels s'empilent, les ressources se saturent et ton propre service devient indisponible. Cela n'ouvre pas de disjoncteur automatiquement et n'accélère pas le distant.",
+      "remediation": "Revoir la cascade de saturation provoquée par un distant lent sans timeout.",
+      "options": [
+        { "label": "Empilement des appels en attente", "correct": true },
+        { "label": "Saturation progressive des ressources", "correct": true },
+        { "label": "Ton propre service devient indisponible", "correct": true },
+        { "label": "Ouverture automatique d'un disjoncteur", "correct": false },
+        { "label": "Accélération du service distant", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 2,
+      "subtheme": "Bien choisir la valeur",
+      "type": "MULTI",
+      "prompt": "Comment bien choisir une valeur de timeout ?",
+      "justification": "On cale le timeout sur la latence attendue plutôt que sur le pire cas absolu, on tient compte de la criticité et du caractère bloquant de l'appel, et on évite une valeur trop longue qui garde les ressources occupées.",
+      "remediation": "Revoir les critères de calibrage du timeout (latence attendue, criticité).",
+      "options": [
+        { "label": "La caler sur la latence attendue plutôt que sur le pire cas absolu", "correct": true },
+        { "label": "Tenir compte de la criticité et du caractère bloquant de l'appel", "correct": true },
+        { "label": "Éviter une valeur trop longue qui garde les ressources occupées", "correct": true },
+        { "label": "Toujours la fixer au maximum possible pour ne jamais échouer", "correct": false },
+        { "label": "La supprimer pour les appels critiques", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 3,
+      "subtheme": "Réactif sans timeout",
+      "type": "MCQ",
+      "prompt": "Un appel non bloquant mais sans timeout dans un pipeline réactif : quel risque subsiste ?",
+      "justification": "Même non bloquante, l'opération peut ne jamais se terminer et retenir indéfiniment la souscription et les ressources sous-jacentes (connexion). Le réactif ne pose pas de timeout à ta place.",
+      "remediation": "Revoir : le non-bloquant ne dispense pas de timeout ; il faut le poser explicitement.",
+      "options": [
+        { "label": "L'opération peut ne jamais se terminer et retenir indéfiniment la souscription/ressource", "correct": true },
+        { "label": "Aucun, le réactif gère seul l'échéance", "correct": false },
+        { "label": "Le thread courant est définitivement bloqué", "correct": false },
+        { "label": "Le ramasse-miettes libère l'appel automatiquement", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 3,
+      "subtheme": "Appel non critique",
+      "type": "MCQ",
+      "prompt": "Pour un appel non bloquant et non critique (ex. enrichissement), quelle stratégie de timeout est la plus pertinente ?",
+      "justification": "Un timeout court permet d'abandonner vite sans dégrader l'expérience principale : l'enrichissement est secondaire, inutile d'attendre longtemps.",
+      "remediation": "Revoir l'exercice : pour un appel non bloquant, on privilégie un timeout court.",
+      "options": [
+        { "label": "Un timeout court pour abandonner vite sans dégrader l'expérience principale", "correct": true },
+        { "label": "Un timeout très long pour maximiser la chance de succès", "correct": false },
+        { "label": "Pas de timeout puisque l'appel n'est pas critique", "correct": false },
+        { "label": "Un timeout égal au pire cas observé", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 3,
+      "subtheme": "Timeouts en cascade",
+      "type": "MCQ",
+      "prompt": "Pourquoi aligner le timeout d'un appelant sur le timeout de l'appel distant qu'il déclenche (timeouts en cascade) est-il important ?",
+      "justification": "Des timeouts incohérents font qu'un appelant peut abandonner alors que l'appelé finit par répondre (ou l'inverse), gaspillant le travail déjà effectué en aval.",
+      "remediation": "Revoir la cohérence des timeouts dans une chaîne d'appels.",
+      "options": [
+        { "label": "Pour éviter qu'un niveau abandonne avant que l'aval ait fini, gaspillant du travail", "correct": true },
+        { "label": "Pour accélérer physiquement le réseau", "correct": false },
+        { "label": "Pour éviter d'avoir à faire des retries", "correct": false },
+        { "label": "Pour ouvrir le disjoncteur plus tôt", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 3,
+      "subtheme": "Timeout trop court",
+      "type": "MCQ",
+      "prompt": "Quel est le danger de timeouts trop courts face à une latence normalement variable ?",
+      "justification": "Des timeouts trop courts abandonnent des appels qui auraient abouti, déclenchant des retries et donc de la charge supplémentaire inutile.",
+      "remediation": "Revoir : un timeout trop serré génère des faux échecs et de la charge.",
+      "options": [
+        { "label": "Déclencher des abandons et des retries sur des appels qui auraient abouti, ajoutant de la charge", "correct": true },
+        { "label": "Bloquer définitivement les threads", "correct": false },
+        { "label": "Désactiver le disjoncteur", "correct": false },
+        { "label": "Supprimer le jitter des retries", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 3,
+      "subtheme": "Pool borné",
+      "type": "MCQ",
+      "prompt": "Dans un système avec pool de connexions borné, pourquoi le timeout protège-t-il la disponibilité globale ?",
+      "justification": "Le timeout garantit qu'une connexion lente est rendue au pool à l'échéance au lieu d'être retenue indéfiniment, ce qui préserve la capacité à servir les autres requêtes.",
+      "remediation": "Revoir : le timeout rend la ressource au pool et évite l'épuisement.",
+      "options": [
+        { "label": "Il garantit qu'une connexion lente est rendue au pool au lieu d'être retenue indéfiniment", "correct": true },
+        { "label": "Il augmente automatiquement la taille du pool", "correct": false },
+        { "label": "Il met les connexions lentes en cache", "correct": false },
+        { "label": "Il désactive les appels lents définitivement", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 3,
+      "subtheme": "Réponse hors délai",
+      "type": "MCQ",
+      "prompt": "Un service distant répond correctement mais au bout de 8 s, alors que le timeout est à 2 s. Côté appelant, que vaut-il mieux faire ?",
+      "justification": "Il vaut mieux traiter l'appel comme échoué à 2 s (fail fast) et éventuellement replier : attendre 8 s réintroduit la saturation que le timeout cherche à éviter.",
+      "remediation": "Revoir le lien timeout / fail fast : on abandonne à l'échéance, on ne rallonge pas l'attente.",
+      "options": [
+        { "label": "Traiter l'appel comme échoué à 2 s (fail fast) et éventuellement replier", "correct": true },
+        { "label": "Ignorer le timeout et attendre la réponse", "correct": false },
+        { "label": "Rallonger le timeout à 10 s systématiquement", "correct": false },
+        { "label": "Retenter immédiatement sans aucun délai", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 3,
+      "subtheme": "Cascade mal calibrée",
+      "type": "TRUE_FALSE",
+      "prompt": "Dans une chaîne de services, un timeout mal calibré en cascade peut faire qu'un service abandonne alors que l'appel aval finira par réussir, gaspillant le travail déjà fait.",
+      "justification": "Vrai : si l'appelant coupe trop tôt par rapport à l'aval, le travail en cours en aval est perdu. D'où l'importance de timeouts cohérents de bout en bout.",
+      "remediation": "Revoir la cohérence des timeouts en cascade.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 3,
+      "subtheme": "Idée reçue réactive",
+      "type": "TRUE_FALSE",
+      "prompt": "En réactif, comme rien ne bloque de thread, un timeout devient inutile.",
+      "justification": "Faux : même sans blocage de thread, une opération sans timeout peut ne jamais se terminer et retenir des ressources (connexion, souscription). Le timeout reste nécessaire.",
+      "remediation": "Revoir : le non-bloquant ne supprime pas le besoin de timeout.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 3,
+      "subtheme": "Calibrage en chaîne",
+      "type": "MULTI",
+      "prompt": "Quels sont de bons principes pour calibrer des timeouts dans une chaîne d'appels ?",
+      "justification": "On dimensionne selon la latence observée (percentiles) plutôt que la moyenne seule, on garde des timeouts cohérents en cascade, et on raccourcit le timeout d'un appel secondaire et non bloquant. Un timeout unique et très long partout, ou supprimé pour les appels critiques, sont de mauvaises pratiques.",
+      "remediation": "Revoir les principes de calibrage : percentiles, cohérence en cascade, criticité.",
+      "options": [
+        { "label": "Dimensionner selon la latence observée (percentiles) plutôt que la moyenne seule", "correct": true },
+        { "label": "Garder des timeouts cohérents en cascade entre appelant et appelé", "correct": true },
+        { "label": "Timeout plus court pour un appel non bloquant et secondaire", "correct": true },
+        { "label": "Un timeout unique et très long partout", "correct": false },
+        { "label": "Supprimer le timeout dès qu'un appel est critique", "correct": false }
+      ]
+    },
+    {
+      "competency": "timeouts",
+      "difficulty": 3,
+      "subtheme": "Timeout et résilience",
+      "type": "MULTI",
+      "prompt": "Pourquoi un timeout bien choisi contribue-t-il à la résilience globale ?",
+      "justification": "Il libère les ressources à temps pour servir les autres requêtes, permet de basculer vite vers un repli (fail fast) et évite l'empilement qui propage la panne. Il n'accélère pas le distant et ne supprime pas le besoin d'idempotence.",
+      "remediation": "Revoir le rôle du timeout dans la résilience : libérer, replier vite, éviter l'empilement.",
+      "options": [
+        { "label": "Il libère les ressources à temps pour servir les autres requêtes", "correct": true },
+        { "label": "Il permet de basculer vite vers un repli (fail fast)", "correct": true },
+        { "label": "Il évite l'effet d'empilement qui propage la panne", "correct": true },
+        { "label": "Il accélère le service distant défaillant", "correct": false },
+        { "label": "Il supprime le besoin d'idempotence", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 1,
+      "subtheme": "Définition du retry",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un retry ?",
+      "justification": "Un retry consiste à refaire un appel qui a échoué, dans l'espoir que l'erreur était passagère (pic réseau, redémarrage court).",
+      "remediation": "Revoir « Retry, backoff et jitter » : le retry rejoue un appel échoué.",
+      "options": [
+        { "label": "Refaire un appel qui a échoué, en espérant que l'erreur était passagère", "correct": true },
+        { "label": "Abandonner définitivement l'appel", "correct": false },
+        { "label": "Mettre l'appel dans une file d'attente", "correct": false },
+        { "label": "Augmenter le timeout de l'appel", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 1,
+      "subtheme": "Backoff exponentiel",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le backoff exponentiel ?",
+      "justification": "Le backoff exponentiel consiste à attendre de plus en plus longtemps entre chaque tentative (par ex. 100 ms, puis 200 ms, puis 400 ms), pour laisser le temps au service de se remettre.",
+      "remediation": "Revoir le backoff exponentiel : délai croissant entre tentatives.",
+      "options": [
+        { "label": "Attendre de plus en plus longtemps entre chaque tentative", "correct": true },
+        { "label": "Réduire le délai à chaque tentative", "correct": false },
+        { "label": "Retenter sans aucun délai", "correct": false },
+        { "label": "Doubler le timeout à chaque tentative", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 1,
+      "subtheme": "Jitter",
+      "type": "MCQ",
+      "prompt": "À quoi sert le jitter dans les retries ?",
+      "justification": "Le jitter ajoute un petit délai aléatoire pour étaler les tentatives dans le temps, afin que des clients ayant échoué en même temps ne retentent pas tous au même instant.",
+      "remediation": "Revoir le jitter : délai aléatoire qui désynchronise les tentatives.",
+      "options": [
+        { "label": "Ajouter un délai aléatoire pour étaler les tentatives dans le temps", "correct": true },
+        { "label": "Réduire le nombre de tentatives", "correct": false },
+        { "label": "Allonger le timeout", "correct": false },
+        { "label": "Forcer l'idempotence de l'appel", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 1,
+      "subtheme": "Limite de tentatives",
+      "type": "MCQ",
+      "prompt": "Pourquoi limite-t-on le nombre de tentatives (ex. 3) ?",
+      "justification": "On limite le nombre de tentatives pour ne pas retenter à l'infini, ce qui épuiserait les ressources et aggraverait la panne.",
+      "remediation": "Revoir : on borne le nombre de tentatives, on ne retente pas sans fin.",
+      "options": [
+        { "label": "Pour ne pas retenter à l'infini", "correct": true },
+        { "label": "Pour accélérer le réseau", "correct": false },
+        { "label": "Pour garantir le succès de l'appel", "correct": false },
+        { "label": "Pour ouvrir le disjoncteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 1,
+      "subtheme": "Exemple de backoff",
+      "type": "MCQ",
+      "prompt": "Un backoff exponentiel typique pourrait ressembler à :",
+      "justification": "Avec un délai de base qui double, on obtient 100 ms, puis 200 ms, puis 400 ms : le délai croît à chaque tentative.",
+      "remediation": "Revoir l'exemple de backoff exponentiel donné dans la leçon.",
+      "options": [
+        { "label": "100 ms, puis 200 ms, puis 400 ms", "correct": true },
+        { "label": "400 ms, puis 200 ms, puis 100 ms", "correct": false },
+        { "label": "100 ms, puis 100 ms, puis 100 ms", "correct": false },
+        { "label": "0 ms, puis 0 ms, puis 0 ms", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 1,
+      "subtheme": "API Retry.backoff",
+      "type": "MCQ",
+      "prompt": "Dans le code, quel appel configure 3 tentatives avec backoff et un délai de base de 100 ms ?",
+      "justification": "`Retry.backoff(3, Duration.ofMillis(100))` configure jusqu'à 3 tentatives avec un délai de base de 100 ms qui double à chaque fois.",
+      "remediation": "Revoir le code d'exemple : `Retry.backoff(3, Duration.ofMillis(100)).jitter(0.5)`.",
+      "options": [
+        { "label": "Retry.backoff(3, Duration.ofMillis(100))", "correct": true },
+        { "label": "Retry.fixedDelay(100)", "correct": false },
+        { "label": "timeout(Duration.ofMillis(100))", "correct": false },
+        { "label": "retry(3) sans délai", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 1,
+      "subtheme": "Nature du jitter",
+      "type": "TRUE_FALSE",
+      "prompt": "Le jitter est un petit délai aléatoire ajouté entre les tentatives.",
+      "justification": "Vrai : le jitter est un petit délai aléatoire en plus, qui étale les tentatives dans le temps.",
+      "remediation": "Revoir la définition du jitter.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 1,
+      "subtheme": "Sens du backoff",
+      "type": "TRUE_FALSE",
+      "prompt": "Avec le backoff exponentiel, on attend de moins en moins entre chaque tentative.",
+      "justification": "Faux : avec le backoff exponentiel, on attend de plus en plus longtemps entre chaque tentative.",
+      "remediation": "Revoir : le backoff exponentiel augmente le délai, il ne le réduit pas.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 1,
+      "subtheme": "Stratégie de retry",
+      "type": "MULTI",
+      "prompt": "Quels éléments composent une stratégie de retry raisonnable ?",
+      "justification": "Une stratégie raisonnable combine un backoff exponentiel, du jitter et une limite du nombre de tentatives. Un nombre illimité ou un délai nul sont au contraire dangereux.",
+      "remediation": "Revoir les trois ingrédients : backoff, jitter, limite de tentatives.",
+      "options": [
+        { "label": "Un backoff exponentiel", "correct": true },
+        { "label": "Du jitter", "correct": true },
+        { "label": "Une limite du nombre de tentatives", "correct": true },
+        { "label": "Un nombre de tentatives illimité", "correct": false },
+        { "label": "Un délai nul entre tentatives", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 1,
+      "subtheme": "Rôle de backoff et jitter",
+      "type": "MULTI",
+      "prompt": "À quoi servent le backoff et le jitter ?",
+      "justification": "Le backoff laisse le temps au service distant de se remettre, et le jitter étale les tentatives de plusieurs clients pour éviter de frapper le service en rafale. Ils ne garantissent pas le succès et ne remplacent pas le timeout.",
+      "remediation": "Revoir l'objectif : espacer et étaler les tentatives sans frapper en rafale.",
+      "options": [
+        { "label": "Laisser le temps au service distant de se remettre", "correct": true },
+        { "label": "Étaler les tentatives de plusieurs clients", "correct": true },
+        { "label": "Éviter de frapper le service en rafale", "correct": true },
+        { "label": "Garantir que l'appel réussira", "correct": false },
+        { "label": "Supprimer le besoin de timeout", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 2,
+      "subtheme": "Danger du retry immédiat",
+      "type": "MCQ",
+      "prompt": "Pourquoi retenter immédiatement et en boucle est-il dangereux ?",
+      "justification": "Retenter tout de suite en boucle frappe le service distant en rafale, sans lui laisser le temps de récupérer : c'est exactement ce que le backoff cherche à éviter.",
+      "remediation": "Revoir : retenter sans délai frappe le service en rafale.",
+      "options": [
+        { "label": "Cela frappe le service distant en rafale sans lui laisser le temps de récupérer", "correct": true },
+        { "label": "Cela consomme trop d'espace disque", "correct": false },
+        { "label": "Cela désactive le timeout", "correct": false },
+        { "label": "Cela rend l'appel idempotent", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 2,
+      "subtheme": "Clients synchronisés",
+      "type": "MCQ",
+      "prompt": "Sans jitter, que font cent clients qui échouent au même instant ?",
+      "justification": "Sans jitter, ils retentent tous exactement au même moment et frappent le service ensemble, ce qui peut l'achever.",
+      "remediation": "Revoir : sans jitter, les tentatives des clients se synchronisent.",
+      "options": [
+        { "label": "Ils retentent tous exactement au même moment et frappent le service ensemble", "correct": true },
+        { "label": "Ils retentent chacun à un moment aléatoirement différent", "correct": false },
+        { "label": "Ils abandonnent tous immédiatement", "correct": false },
+        { "label": "Ils ouvrent chacun leur disjoncteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 2,
+      "subtheme": "jitter(0.5)",
+      "type": "MCQ",
+      "prompt": "Dans `Retry.backoff(3, Duration.ofMillis(100)).jitter(0.5)`, que signifie `jitter(0.5)` ?",
+      "justification": "`jitter(0.5)` ajoute une part aléatoire allant jusqu'à 50 % du délai calculé, afin d'étaler les tentatives entre clients.",
+      "remediation": "Revoir le code d'exemple : `.jitter(0.5)` = jusqu'à 50 % de variation aléatoire.",
+      "options": [
+        { "label": "On ajoute une part aléatoire allant jusqu'à 50 % du délai", "correct": true },
+        { "label": "On multiplie systématiquement le délai par 0,5", "correct": false },
+        { "label": "On limite à 0,5 tentative", "correct": false },
+        { "label": "On fixe le délai à 500 ms", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 2,
+      "subtheme": "Ordre des délais",
+      "type": "MCQ",
+      "prompt": "Avec un backoff de base 100 ms qui double, quel est l'ordre des délais des trois attentes (hors jitter) ?",
+      "justification": "Le délai double à chaque tentative : environ 100 ms, puis 200 ms, puis 400 ms, auxquels le jitter ajoute une variation.",
+      "remediation": "Revoir l'exemple de backoff : 100, 200, 400 ms.",
+      "options": [
+        { "label": "~100 ms, ~200 ms, ~400 ms (plus jitter)", "correct": true },
+        { "label": "~400 ms, ~200 ms, ~100 ms", "correct": false },
+        { "label": "~100 ms, ~100 ms, ~100 ms", "correct": false },
+        { "label": "~50 ms, ~25 ms, ~12 ms", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 2,
+      "subtheme": "Backoff et jitter ensemble",
+      "type": "MCQ",
+      "prompt": "Pourquoi associer backoff ET jitter plutôt que backoff seul ?",
+      "justification": "Le backoff espace les tentatives d'un même client, tandis que le jitter désynchronise celles de plusieurs clients ; les deux combinés évitent à la fois l'acharnement et la synchronisation.",
+      "remediation": "Revoir le rôle complémentaire de backoff (espacer) et jitter (désynchroniser).",
+      "options": [
+        { "label": "Le backoff espace les tentatives d'un client, le jitter désynchronise celles de plusieurs clients", "correct": true },
+        { "label": "Le jitter remplace totalement le backoff", "correct": false },
+        { "label": "Le backoff seul suffit toujours", "correct": false },
+        { "label": "Le jitter réduit le nombre de tentatives", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 2,
+      "subtheme": "Erreur permanente",
+      "type": "MCQ",
+      "prompt": "Un appel échoue de façon permanente (erreur 400, mauvaise requête). Retenter est-il utile ?",
+      "justification": "Non : retenter une erreur non passagère ne corrige rien et ne fait qu'ajouter de la charge inutile. Le retry vise les erreurs transitoires.",
+      "remediation": "Revoir : on retente les erreurs passagères, pas les erreurs permanentes.",
+      "options": [
+        { "label": "Non, retenter une erreur non passagère ne fait qu'ajouter de la charge inutile", "correct": true },
+        { "label": "Oui, il faut toujours retenter 3 fois", "correct": false },
+        { "label": "Oui, cela corrige la requête", "correct": false },
+        { "label": "Oui, cela ouvre le disjoncteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 2,
+      "subtheme": "Rôle du jitter",
+      "type": "TRUE_FALSE",
+      "prompt": "Le jitter sert à désynchroniser les tentatives de plusieurs clients qui ont échoué en même temps.",
+      "justification": "Vrai : sans jitter les clients retentent ensemble ; le jitter étale ces tentatives et évite les rafales synchronisées.",
+      "remediation": "Revoir le rôle du jitter : désynchroniser les tentatives.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 2,
+      "subtheme": "Idée reçue",
+      "type": "TRUE_FALSE",
+      "prompt": "Il est recommandé de retenter indéfiniment tant que l'appel échoue.",
+      "justification": "Faux : on limite le nombre de tentatives (par ex. 3). Retenter sans fin épuise les ressources et aggrave la panne.",
+      "remediation": "Revoir : on borne toujours le nombre de tentatives.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 2,
+      "subtheme": "Retry sans précaution",
+      "type": "MULTI",
+      "prompt": "Pourquoi retenter sans précaution peut-il aggraver une panne ?",
+      "justification": "On frappe en rafale un service déjà fragile, les clients synchronisés retentent au même instant faute de jitter, et la charge ajoutée peut empêcher la récupération. Cela ne réduit pas la latence ni ne rend l'opération idempotente.",
+      "remediation": "Revoir : un retry naïf frappe en rafale et amplifie la charge.",
+      "options": [
+        { "label": "On frappe en rafale un service déjà fragile", "correct": true },
+        { "label": "Les clients synchronisés retentent au même instant sans jitter", "correct": true },
+        { "label": "La charge ajoutée peut empêcher le service de récupérer", "correct": true },
+        { "label": "Cela réduit mécaniquement la latence", "correct": false },
+        { "label": "Cela rend l'opération idempotente", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 2,
+      "subtheme": "Paramètres d'une politique",
+      "type": "MULTI",
+      "prompt": "Que paramètre-t-on dans une politique de retry réactive ?",
+      "justification": "On paramètre le nombre maximal de tentatives, le délai de base du backoff et le facteur de jitter. Le seuil du disjoncteur et la taille du pool de threads relèvent d'autres mécanismes.",
+      "remediation": "Revoir les paramètres de `Retry.backoff(...).jitter(...)`.",
+      "options": [
+        { "label": "Le nombre maximal de tentatives", "correct": true },
+        { "label": "Le délai de base du backoff", "correct": true },
+        { "label": "Le facteur de jitter", "correct": true },
+        { "label": "Le seuil d'ouverture du disjoncteur", "correct": false },
+        { "label": "La taille du pool de threads", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 3,
+      "subtheme": "Erreur retentable",
+      "type": "MCQ",
+      "prompt": "Quel type d'erreur justifie typiquement un retry automatique ?",
+      "justification": "Une erreur transitoire (pic réseau, redémarrage court, 503 temporaire) peut se résoudre d'elle-même ; les erreurs 400/401/404 sont permanentes et retenter n'y change rien.",
+      "remediation": "Revoir : le retry cible les erreurs transitoires, pas les erreurs définitives.",
+      "options": [
+        { "label": "Une erreur transitoire (pic réseau, redémarrage court, 503 temporaire)", "correct": true },
+        { "label": "Une erreur de validation 400", "correct": false },
+        { "label": "Une erreur d'authentification 401", "correct": false },
+        { "label": "Une ressource introuvable 404", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 3,
+      "subtheme": "Jitter fort",
+      "type": "MCQ",
+      "prompt": "Pourquoi un jitter élevé (proche de 100 % du délai) peut-il être préférable lors d'incidents massifs ?",
+      "justification": "Un jitter élevé désynchronise plus fortement les clients et aplatit mieux les pics de retry, réduisant les rafales synchronisées qui achèvent un service.",
+      "remediation": "Revoir l'objectif du jitter : plus il est large, plus les tentatives sont étalées.",
+      "options": [
+        { "label": "Il désynchronise plus fortement les clients et aplatit mieux les pics de retry", "correct": true },
+        { "label": "Il réduit le nombre de tentatives", "correct": false },
+        { "label": "Il raccourcit toujours le délai", "correct": false },
+        { "label": "Il garantit le succès de l'appel", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 3,
+      "subtheme": "Budget de temps",
+      "type": "MCQ",
+      "prompt": "Combiné à un timeout, le backoff doit tenir compte de quoi pour ne pas dépasser un budget de temps global ?",
+      "justification": "La somme des délais d'attente du backoff plus la durée des tentatives peut excéder le délai acceptable côté utilisateur : il faut borner tentatives et délais pour rester dans le budget.",
+      "remediation": "Revoir : additionner backoff + durées de tentatives pour rester dans le budget de temps.",
+      "options": [
+        { "label": "La somme des délais d'attente plus la durée des tentatives peut excéder le délai acceptable", "correct": true },
+        { "label": "La taille du pool de connexions uniquement", "correct": false },
+        { "label": "Le seuil du disjoncteur uniquement", "correct": false },
+        { "label": "Le nombre de CPU disponibles", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 3,
+      "subtheme": "Retry et disjoncteur",
+      "type": "MCQ",
+      "prompt": "Pourquoi le retry et le circuit breaker sont-ils complémentaires ?",
+      "justification": "Le retry absorbe les échecs transitoires, tandis que le disjoncteur coupe les appels quand les échecs deviennent systématiques : l'un gère l'exception passagère, l'autre la panne durable.",
+      "remediation": "Revoir l'articulation retry (transitoire) / disjoncteur (systématique).",
+      "options": [
+        { "label": "Le retry absorbe les échecs transitoires, le disjoncteur coupe quand les échecs deviennent systématiques", "correct": true },
+        { "label": "Ils font exactement la même chose", "correct": false },
+        { "label": "Le retry remplace entièrement le disjoncteur", "correct": false },
+        { "label": "Le disjoncteur empêche tout retry", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 3,
+      "subtheme": "Retry sur service saturé",
+      "type": "MCQ",
+      "prompt": "Un retry agressif placé devant un service déjà saturé produit quoi ?",
+      "justification": "Il produit une amplification de charge (tempête de retries) qui peut achever le service : c'est précisément le piège contre lequel backoff, jitter et limites protègent.",
+      "remediation": "Revoir « Tempête de retries et idempotence » : les retries amplifient la panne.",
+      "options": [
+        { "label": "Une amplification de charge (tempête de retries) qui peut achever le service", "correct": true },
+        { "label": "Une réduction de la latence", "correct": false },
+        { "label": "Une impossibilité d'ouvrir le disjoncteur", "correct": false },
+        { "label": "Une baisse de la charge", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 3,
+      "subtheme": "Variabilité des délais",
+      "type": "MCQ",
+      "prompt": "Avec `Retry.backoff(3, ofMillis(100)).jitter(0.5)`, pourquoi les délais réels varient-ils d'une exécution à l'autre ?",
+      "justification": "Le jitter ajoute une composante aléatoire bornée à chaque délai calculé par le backoff : le délai de base est déterministe, mais le jitter le rend variable.",
+      "remediation": "Revoir : le jitter introduit une part aléatoire dans chaque délai.",
+      "options": [
+        { "label": "Le jitter ajoute une composante aléatoire bornée à chaque délai calculé", "correct": true },
+        { "label": "Le backoff est non déterministe par nature", "correct": false },
+        { "label": "Le timeout change le délai à chaque fois", "correct": false },
+        { "label": "Le disjoncteur modifie les délais", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 3,
+      "subtheme": "Erreur non transitoire",
+      "type": "TRUE_FALSE",
+      "prompt": "Retenter une erreur clairement non transitoire (ex. 400 de validation) n'apporte rien et ajoute de la charge.",
+      "justification": "Vrai : une erreur de validation ne se résoudra pas en rejouant la même requête ; retenter ajoute seulement de la charge inutile.",
+      "remediation": "Revoir : ne pas retenter les erreurs permanentes.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 3,
+      "subtheme": "Budget et backoff",
+      "type": "TRUE_FALSE",
+      "prompt": "Un budget de temps global n'a pas à inclure les délais de backoff entre tentatives.",
+      "justification": "Faux : les délais de backoff s'additionnent au temps des tentatives ; ils comptent pleinement dans le temps total perçu et doivent rester dans le budget.",
+      "remediation": "Revoir : le backoff consomme du temps qui compte dans le budget global.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 3,
+      "subtheme": "Critères de retry",
+      "type": "MULTI",
+      "prompt": "Quels critères déterminent si un retry est approprié ?",
+      "justification": "On retente si l'erreur est transitoire, si l'opération est idempotente et si le budget de temps restant le permet. La couleur de l'état du disjoncteur ou la présence d'un cache ne sont pas des critères.",
+      "remediation": "Revoir les conditions d'un retry sûr : transitoire, idempotent, dans le budget.",
+      "options": [
+        { "label": "La nature transitoire de l'erreur", "correct": true },
+        { "label": "L'idempotence de l'opération", "correct": true },
+        { "label": "Le budget de temps restant côté appelant", "correct": true },
+        { "label": "La couleur de l'état du disjoncteur", "correct": false },
+        { "label": "La présence d'un cache local obligatoire", "correct": false }
+      ]
+    },
+    {
+      "competency": "retries-backoff",
+      "difficulty": 3,
+      "subtheme": "Éviter l'aggravation",
+      "type": "MULTI",
+      "prompt": "Comment éviter qu'une politique de retry n'aggrave un incident ?",
+      "justification": "On borne le nombre de tentatives, on utilise backoff exponentiel et jitter, et on combine avec un disjoncteur qui coupe les échecs systématiques. Retenter sans délai ou sans limite aggrave au contraire l'incident.",
+      "remediation": "Revoir les garde-fous du retry : limites, backoff/jitter, disjoncteur.",
+      "options": [
+        { "label": "Borner le nombre de tentatives", "correct": true },
+        { "label": "Utiliser backoff exponentiel et jitter", "correct": true },
+        { "label": "Combiner avec un disjoncteur qui coupe les échecs systématiques", "correct": true },
+        { "label": "Retenter sans délai pour aller plus vite", "correct": false },
+        { "label": "Augmenter indéfiniment le nombre de tentatives", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 1,
+      "subtheme": "Tempête de retries",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'une tempête de retries (retry storm) ?",
+      "justification": "Une tempête de retries est l'amplification de la charge quand tous les appels sont retentés sur un service déjà saturé, ce qui peut l'achever.",
+      "remediation": "Revoir « Tempête de retries et idempotence ».",
+      "options": [
+        { "label": "Une amplification de la charge quand tous les appels sont retentés sur un service déjà saturé", "correct": true },
+        { "label": "Une panne du réseau électrique", "correct": false },
+        { "label": "Une rafale de timeouts côté client uniquement", "correct": false },
+        { "label": "Un pic de latence sans conséquence", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 1,
+      "subtheme": "Définition idempotence",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'une opération idempotente ?",
+      "justification": "Une opération est idempotente si l'exécuter plusieurs fois donne le même résultat qu'une seule fois (lire une donnée, par exemple).",
+      "remediation": "Revoir la définition de l'idempotence.",
+      "options": [
+        { "label": "Une opération qui donne le même résultat qu'on l'exécute une ou plusieurs fois", "correct": true },
+        { "label": "Une opération qui échoue toujours", "correct": false },
+        { "label": "Une opération qui s'exécute en moins d'une seconde", "correct": false },
+        { "label": "Une opération qui ne peut pas être retentée", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 1,
+      "subtheme": "Exemple idempotent",
+      "type": "MCQ",
+      "prompt": "Quel exemple est typiquement idempotent ?",
+      "justification": "Lire une donnée est idempotent : relire ne change pas l'état. Débiter, envoyer un e-mail unique ou incrémenter un compteur modifient l'état à chaque exécution.",
+      "remediation": "Revoir : une lecture est l'exemple type d'opération idempotente.",
+      "options": [
+        { "label": "Lire une donnée", "correct": true },
+        { "label": "Débiter 50 euros", "correct": false },
+        { "label": "Envoyer un e-mail unique", "correct": false },
+        { "label": "Incrémenter un compteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 1,
+      "subtheme": "Débit non idempotent",
+      "type": "MCQ",
+      "prompt": "Pourquoi retenter « débiter 50 euros » est-il risqué ?",
+      "justification": "Le débit pourrait être appliqué deux fois si le premier appel avait en fait réussi sans qu'on reçoive la réponse : l'opération n'est pas idempotente.",
+      "remediation": "Revoir l'exemple du débit : un retry naïf peut dupliquer l'effet.",
+      "options": [
+        { "label": "Le débit pourrait être appliqué deux fois si le premier appel avait réussi sans réponse reçue", "correct": true },
+        { "label": "Parce que c'est trop lent", "correct": false },
+        { "label": "Parce que c'est idempotent", "correct": false },
+        { "label": "Parce que le timeout l'interdit", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 1,
+      "subtheme": "Clé d'idempotence",
+      "type": "MCQ",
+      "prompt": "À quoi sert une clé d'idempotence ?",
+      "justification": "Une clé d'idempotence est un identifiant unique qui permet au service distant de reconnaître et d'ignorer un doublon, rendant sûr le retry d'une opération sensible.",
+      "remediation": "Revoir la clé d'idempotence : identifiant unique pour détecter les doublons.",
+      "options": [
+        { "label": "Permettre au service distant de reconnaître et ignorer un doublon", "correct": true },
+        { "label": "Chiffrer la requête", "correct": false },
+        { "label": "Accélérer l'appel", "correct": false },
+        { "label": "Ouvrir le disjoncteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 1,
+      "subtheme": "Remèdes",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qui aide à éviter une tempête de retries ?",
+      "justification": "Le backoff, le jitter et la limite de tentatives servent justement à éviter la tempête de retries en espaçant, étalant et bornant les tentatives.",
+      "remediation": "Revoir : backoff + jitter + limite préviennent la tempête de retries.",
+      "options": [
+        { "label": "Le backoff, le jitter et la limite de tentatives", "correct": true },
+        { "label": "Retenter plus vite", "correct": false },
+        { "label": "Supprimer les timeouts", "correct": false },
+        { "label": "Augmenter le nombre de tentatives", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 1,
+      "subtheme": "Condition du retry",
+      "type": "TRUE_FALSE",
+      "prompt": "On ne retente automatiquement que des opérations idempotentes, ou on ajoute une clé d'idempotence.",
+      "justification": "Vrai : c'est la condition de sûreté énoncée dans la leçon pour éviter les effets de bord dupliqués.",
+      "remediation": "Revoir la règle : retry automatique seulement si idempotent ou avec clé d'idempotence.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 1,
+      "subtheme": "Idée reçue",
+      "type": "TRUE_FALSE",
+      "prompt": "Retenter trois fois chaque appel vers un service déjà saturé l'aide à récupérer.",
+      "justification": "Faux : cela triple la charge et l'achève (tempête de retries). Un service saturé a besoin qu'on allège la charge, pas qu'on la multiplie.",
+      "remediation": "Revoir : retenter en masse un service saturé l'aggrave.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 1,
+      "subtheme": "Opérations idempotentes",
+      "type": "MULTI",
+      "prompt": "Quelles opérations sont naturellement idempotentes ?",
+      "justification": "Lire une donnée, remplacer une ressource par la même valeur (PUT identique) et consulter un statut sont idempotentes. Débiter à chaque appel ou créer une commande sans clé modifient l'état à chaque exécution.",
+      "remediation": "Revoir : lectures et remplacements identiques sont idempotents.",
+      "options": [
+        { "label": "Lire une donnée", "correct": true },
+        { "label": "Remplacer une ressource par la même valeur (PUT identique)", "correct": true },
+        { "label": "Consulter un statut", "correct": true },
+        { "label": "Débiter un compte à chaque appel", "correct": false },
+        { "label": "Créer une nouvelle commande sans clé", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 1,
+      "subtheme": "Limiter la tempête",
+      "type": "MULTI",
+      "prompt": "Qu'est-ce qui limite une tempête de retries ?",
+      "justification": "Le backoff exponentiel, le jitter et une limite du nombre de tentatives limitent la tempête de retries. Retenter sans délai ou supprimer les timeouts l'aggravent.",
+      "remediation": "Revoir les trois garde-fous : backoff, jitter, limite.",
+      "options": [
+        { "label": "Le backoff exponentiel", "correct": true },
+        { "label": "Le jitter", "correct": true },
+        { "label": "Une limite du nombre de tentatives", "correct": true },
+        { "label": "Retenter sans délai", "correct": false },
+        { "label": "Supprimer les timeouts", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 2,
+      "subtheme": "Amplification",
+      "type": "MCQ",
+      "prompt": "Pourquoi les retries peuvent-ils amplifier une panne ?",
+      "justification": "Renvoyer trois fois chaque appel vers un service déjà saturé triple la charge et l'achève : les retries amplifient la panne au lieu de la résorber.",
+      "remediation": "Revoir : les retries multiplient la charge sur un service saturé.",
+      "options": [
+        { "label": "Renvoyer trois fois chaque appel vers un service saturé triple la charge et l'achève", "correct": true },
+        { "label": "Ils réduisent la charge du service", "correct": false },
+        { "label": "Ils accélèrent la récupération", "correct": false },
+        { "label": "Ils libèrent des connexions", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 2,
+      "subtheme": "Réponse perdue",
+      "type": "MCQ",
+      "prompt": "Un appel « débiter » réussit côté serveur mais la réponse se perd. Que risque un retry naïf ?",
+      "justification": "Un double débit : le client croit que le premier appel a échoué et rejoue l'opération, alors qu'elle avait réussi. D'où la nécessité d'une clé d'idempotence.",
+      "remediation": "Revoir le scénario de la réponse perdue sur une opération non idempotente.",
+      "options": [
+        { "label": "Un double débit, car le client croit que le premier appel a échoué", "correct": true },
+        { "label": "Aucun risque, c'est idempotent", "correct": false },
+        { "label": "Une erreur de validation", "correct": false },
+        { "label": "L'ouverture du disjoncteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 2,
+      "subtheme": "Sécuriser un retry",
+      "type": "MCQ",
+      "prompt": "Comment rendre sûr un retry sur une opération non idempotente ?",
+      "justification": "On ajoute une clé d'idempotence que le service utilise pour reconnaître et ignorer les doublons ; augmenter le timeout ou retenter plus vite ne protège pas du double effet.",
+      "remediation": "Revoir : la clé d'idempotence sécurise le retry d'une opération à effet de bord.",
+      "options": [
+        { "label": "Ajouter une clé d'idempotence que le service utilise pour ignorer les doublons", "correct": true },
+        { "label": "Augmenter le timeout", "correct": false },
+        { "label": "Retenter plus vite", "correct": false },
+        { "label": "Désactiver le backoff", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 2,
+      "subtheme": "Condition du retry auto",
+      "type": "MCQ",
+      "prompt": "Pourquoi l'idempotence est-elle une condition du retry automatique ?",
+      "justification": "Parce que retenter une opération non idempotente peut produire des effets de bord dupliqués (double débit, double envoi) ; l'idempotence garantit que rejouer est sans danger.",
+      "remediation": "Revoir : l'idempotence est la condition de sûreté du retry automatique.",
+      "options": [
+        { "label": "Car retenter une opération non idempotente peut produire des effets de bord dupliqués", "correct": true },
+        { "label": "Car elle accélère l'appel", "correct": false },
+        { "label": "Car elle supprime les timeouts", "correct": false },
+        { "label": "Car elle ouvre le disjoncteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 2,
+      "subtheme": "Jitter et tempête",
+      "type": "MCQ",
+      "prompt": "En quoi le jitter contribue-t-il à éviter la tempête de retries ?",
+      "justification": "Le jitter étale dans le temps les tentatives des clients au lieu qu'elles arrivent toutes ensemble, cassant les rafales synchronisées qui saturent le service.",
+      "remediation": "Revoir le rôle du jitter dans la prévention des rafales.",
+      "options": [
+        { "label": "Il étale dans le temps les tentatives des clients au lieu qu'elles arrivent ensemble", "correct": true },
+        { "label": "Il réduit le nombre de clients", "correct": false },
+        { "label": "Il supprime les erreurs", "correct": false },
+        { "label": "Il augmente la charge", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 2,
+      "subtheme": "GET retenté",
+      "type": "MCQ",
+      "prompt": "Un GET renvoyant la même ressource est-il sûr à retenter ?",
+      "justification": "Oui : une lecture est idempotente, la retenter ne change pas l'état de la ressource. Aucune clé d'idempotence n'est nécessaire pour un effet de bord nul.",
+      "remediation": "Revoir : les lectures sont sûres à retenter car idempotentes.",
+      "options": [
+        { "label": "Oui, une lecture est idempotente, la retenter ne change pas l'état", "correct": true },
+        { "label": "Non, cela modifie la donnée", "correct": false },
+        { "label": "Non, cela crée un doublon", "correct": false },
+        { "label": "Seulement avec une clé d'idempotence", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 2,
+      "subtheme": "Nature de la clé",
+      "type": "TRUE_FALSE",
+      "prompt": "Une clé d'idempotence est un identifiant unique permettant au service distant de détecter un doublon.",
+      "justification": "Vrai : c'est un identifiant unique rattaché à l'opération, que le service utilise pour reconnaître qu'une tentative répétée correspond à la même action.",
+      "remediation": "Revoir la définition de la clé d'idempotence.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 2,
+      "subtheme": "Idée reçue",
+      "type": "TRUE_FALSE",
+      "prompt": "Toutes les opérations peuvent être retentées automatiquement sans précaution.",
+      "justification": "Faux : seules les opérations idempotentes (ou protégées par une clé d'idempotence) peuvent l'être. Sinon, le retry risque de dupliquer un effet de bord.",
+      "remediation": "Revoir : le retry automatique exige l'idempotence ou une clé.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 2,
+      "subtheme": "Retry sur opération sensible",
+      "type": "MULTI",
+      "prompt": "Quelles précautions rendent un retry sûr sur une opération sensible ?",
+      "justification": "On vérifie l'idempotence, on utilise une clé d'idempotence côté service, et on borne les tentatives avec backoff et jitter. Retenter sans limite ou supprimer la clé introduit au contraire des risques.",
+      "remediation": "Revoir les précautions : idempotence, clé, limites.",
+      "options": [
+        { "label": "Vérifier l'idempotence de l'opération", "correct": true },
+        { "label": "Utiliser une clé d'idempotence côté service distant", "correct": true },
+        { "label": "Borner les tentatives avec backoff et jitter", "correct": true },
+        { "label": "Retenter sans limite pour garantir le succès", "correct": false },
+        { "label": "Supprimer la clé d'idempotence pour aller plus vite", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 2,
+      "subtheme": "Dangers de la tempête",
+      "type": "MULTI",
+      "prompt": "Pourquoi une tempête de retries est-elle dangereuse ?",
+      "justification": "Elle multiplie la charge sur un service déjà fragile, peut empêcher sa récupération et propage la panne par amplification. Elle ne réduit pas la latence et ne rend pas les opérations idempotentes.",
+      "remediation": "Revoir les effets d'une tempête de retries.",
+      "options": [
+        { "label": "Elle multiplie la charge sur un service déjà fragile", "correct": true },
+        { "label": "Elle peut empêcher le service de se rétablir", "correct": true },
+        { "label": "Elle propage la panne par effet d'amplification", "correct": true },
+        { "label": "Elle réduit la latence globale", "correct": false },
+        { "label": "Elle rend les opérations idempotentes", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 3,
+      "subtheme": "Retries multicouches",
+      "type": "MCQ",
+      "prompt": "Pourquoi un retry côté client ET côté passerelle peut-il être particulièrement dangereux ?",
+      "justification": "Les retries se multiplient à chaque couche : si chaque niveau retente 3 fois, la charge sur le service final est amplifiée de façon combinatoire, aggravant la tempête.",
+      "remediation": "Revoir : empiler des retries à plusieurs couches multiplie la charge.",
+      "options": [
+        { "label": "Les retries se multiplient à chaque couche, amplifiant fortement la charge", "correct": true },
+        { "label": "Ils s'annulent entre eux", "correct": false },
+        { "label": "Ils garantissent l'idempotence", "correct": false },
+        { "label": "Ils réduisent le nombre total d'appels", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 3,
+      "subtheme": "Création de commande",
+      "type": "MCQ",
+      "prompt": "Pour une opération « créer une commande », quelle approche évite les doublons lors d'un retry ?",
+      "justification": "Soumettre une clé d'idempotence unique par opération logique, réutilisée lors des retries, permet au service de reconnaître qu'il s'agit de la même commande et d'ignorer les doublons.",
+      "remediation": "Revoir : une clé d'idempotence stable par opération évite les créations en double.",
+      "options": [
+        { "label": "Soumettre une clé d'idempotence unique par opération logique, réutilisée lors des retries", "correct": true },
+        { "label": "Générer une nouvelle clé à chaque tentative", "correct": false },
+        { "label": "Ne jamais retenter mais augmenter le timeout", "correct": false },
+        { "label": "Retenter sans clé mais plus lentement", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 3,
+      "subtheme": "Clé stable",
+      "type": "MCQ",
+      "prompt": "Pourquoi une clé d'idempotence doit-elle rester identique entre la tentative initiale et ses retries ?",
+      "justification": "Pour que le service reconnaisse qu'il s'agit de la même opération et ignore le doublon. Une clé qui change à chaque tentative serait vue comme une nouvelle opération et provoquerait des doublons.",
+      "remediation": "Revoir : la clé d'idempotence doit être stable sur toute la série de retries.",
+      "options": [
+        { "label": "Pour que le service reconnaisse la même opération et ignore le doublon", "correct": true },
+        { "label": "Pour accélérer l'appel", "correct": false },
+        { "label": "Pour changer le résultat à chaque fois", "correct": false },
+        { "label": "Pour ouvrir le disjoncteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 3,
+      "subtheme": "Couper la tempête",
+      "type": "MCQ",
+      "prompt": "Quel mécanisme complète backoff/jitter/limite pour casser une tempête de retries systémique ?",
+      "justification": "Un circuit breaker coupe les appels quand les échecs deviennent massifs, interrompant la boucle de retries qui entretient la saturation, là où backoff et limites ne font que l'atténuer.",
+      "remediation": "Revoir l'articulation retries / disjoncteur contre la tempête systémique.",
+      "options": [
+        { "label": "Un circuit breaker qui coupe les appels quand les échecs deviennent massifs", "correct": true },
+        { "label": "Un timeout plus long", "correct": false },
+        { "label": "Une clé d'idempotence", "correct": false },
+        { "label": "Un pool de threads plus grand", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 3,
+      "subtheme": "Lecture et charge",
+      "type": "MCQ",
+      "prompt": "Une opération de lecture pure peut-elle provoquer une tempête de retries ?",
+      "justification": "Oui : même idempotente, une lecture retentée en masse surcharge le service. L'idempotence protège l'exactitude des données, pas la charge réseau générée.",
+      "remediation": "Revoir : l'idempotence couvre l'exactitude, pas la charge d'une tempête.",
+      "options": [
+        { "label": "Oui, même idempotente, une lecture retentée en masse surcharge le service", "correct": true },
+        { "label": "Non, une lecture ne surcharge jamais", "correct": false },
+        { "label": "Non, les lectures ne se retentent pas", "correct": false },
+        { "label": "Oui, mais seulement si elle n'est pas idempotente", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 3,
+      "subtheme": "Service en 500",
+      "type": "MCQ",
+      "prompt": "Un service renvoie des 500 sous forte charge. Quel comportement de retry est le moins nuisible ?",
+      "justification": "Peu de tentatives, un long backoff avec jitter, voire un disjoncteur ouvert pour laisser respirer le service : on allège la charge au lieu de l'amplifier.",
+      "remediation": "Revoir : face à un service surchargé, on réduit la pression (peu de retries, disjoncteur).",
+      "options": [
+        { "label": "Peu de tentatives, long backoff avec jitter, voire disjoncteur ouvert", "correct": true },
+        { "label": "Beaucoup de tentatives rapprochées pour maximiser les succès", "correct": false },
+        { "label": "Retry immédiat sans délai", "correct": false },
+        { "label": "Retry infini jusqu'au rétablissement", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 3,
+      "subtheme": "Idempotence et charge",
+      "type": "TRUE_FALSE",
+      "prompt": "L'idempotence garantit l'exactitude en cas de doublon mais ne protège pas, à elle seule, contre la surcharge d'une tempête de retries.",
+      "justification": "Vrai : l'idempotence empêche les effets dupliqués, mais la maîtrise de la charge passe par les limites, le backoff, le jitter et le disjoncteur.",
+      "remediation": "Revoir la distinction exactitude (idempotence) / charge (limites et disjoncteur).",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 3,
+      "subtheme": "Retries empilés",
+      "type": "TRUE_FALSE",
+      "prompt": "Empiler des retries à plusieurs couches (client, passerelle, service) est sans danger car ils se compensent.",
+      "justification": "Faux : les retries de chaque couche se multiplient au lieu de se compenser, amplifiant la charge de façon combinatoire sur le service final.",
+      "remediation": "Revoir : des retries à chaque couche se multiplient, ils ne se compensent pas.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 3,
+      "subtheme": "Retries sûrs de bout en bout",
+      "type": "MULTI",
+      "prompt": "Comment concevoir des retries sûrs de bout en bout ?",
+      "justification": "On évite d'empiler des retries à chaque couche, on utilise des clés d'idempotence stables pour les opérations à effet de bord, et on combine limites, backoff/jitter et disjoncteur. Multiplier les tentatives par couche ou régénérer la clé à chaque fois est contre-productif.",
+      "remediation": "Revoir la conception de retries sûrs : pas d'empilement, clés stables, garde-fous.",
+      "options": [
+        { "label": "Éviter d'empiler des retries à chaque couche", "correct": true },
+        { "label": "Utiliser des clés d'idempotence stables pour les opérations à effet de bord", "correct": true },
+        { "label": "Combiner limites, backoff/jitter et disjoncteur", "correct": true },
+        { "label": "Multiplier les tentatives à chaque couche", "correct": false },
+        { "label": "Régénérer la clé d'idempotence à chaque tentative", "correct": false }
+      ]
+    },
+    {
+      "competency": "idempotence-tempete",
+      "difficulty": 3,
+      "subtheme": "Idempotence vs charge",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur idempotence et charge sont exactes ?",
+      "justification": "L'idempotence protège l'exactitude face aux doublons mais ne réduit pas à elle seule la charge des retries ; la maîtrise de la charge passe par limites, backoff, jitter et disjoncteur. Elle ne rend pas un service immunisé contre la surcharge et ne remplace pas le backoff.",
+      "remediation": "Revoir : idempotence = exactitude ; limites/backoff/jitter/disjoncteur = charge.",
+      "options": [
+        { "label": "L'idempotence protège l'exactitude face aux doublons", "correct": true },
+        { "label": "Elle ne réduit pas à elle seule la charge générée par les retries", "correct": true },
+        { "label": "La maîtrise de la charge passe par limites, backoff, jitter et disjoncteur", "correct": true },
+        { "label": "Une opération idempotente ne peut jamais surcharger un service", "correct": false },
+        { "label": "L'idempotence remplace le besoin de backoff", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 1,
+      "subtheme": "Rôle du disjoncteur",
+      "type": "MCQ",
+      "prompt": "À quoi sert le patron circuit breaker ?",
+      "justification": "Le circuit breaker coupe les appels vers une dépendance en panne pour protéger ton service de l'épuisement de ses ressources.",
+      "remediation": "Revoir « Le patron circuit breaker ».",
+      "options": [
+        { "label": "Couper les appels vers une dépendance en panne pour protéger ton service", "correct": true },
+        { "label": "Accélérer les appels réseau", "correct": false },
+        { "label": "Chiffrer les appels", "correct": false },
+        { "label": "Répartir la charge entre plusieurs serveurs", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 1,
+      "subtheme": "Analogie",
+      "type": "MCQ",
+      "prompt": "De quoi le circuit breaker s'inspire-t-il ?",
+      "justification": "Il s'inspire d'un disjoncteur électrique qui coupe le courant pour protéger l'installation ; ici il coupe les appels pour protéger le service.",
+      "remediation": "Revoir l'analogie électrique du disjoncteur.",
+      "options": [
+        { "label": "D'un disjoncteur électrique qui coupe le courant pour protéger l'installation", "correct": true },
+        { "label": "D'un routeur réseau", "correct": false },
+        { "label": "D'un cache mémoire", "correct": false },
+        { "label": "D'un répartiteur de charge", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 1,
+      "subtheme": "Trois états",
+      "type": "MCQ",
+      "prompt": "Quels sont les trois états d'un disjoncteur ?",
+      "justification": "Les trois états sont : fermé (closed), ouvert (open) et demi-ouvert (half-open).",
+      "remediation": "Revoir les trois états du disjoncteur.",
+      "options": [
+        { "label": "Fermé, ouvert, demi-ouvert", "correct": true },
+        { "label": "Actif, passif, neutre", "correct": false },
+        { "label": "Lent, rapide, bloqué", "correct": false },
+        { "label": "Vert, orange, rouge", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 1,
+      "subtheme": "État fermé",
+      "type": "MCQ",
+      "prompt": "Dans l'état fermé, que fait le disjoncteur ?",
+      "justification": "En état fermé, tout va bien : les appels passent normalement et le disjoncteur compte les échecs.",
+      "remediation": "Revoir l'état fermé : appels normaux, comptage des échecs.",
+      "options": [
+        { "label": "Il laisse passer les appels et compte les échecs", "correct": true },
+        { "label": "Il refuse tous les appels", "correct": false },
+        { "label": "Il teste quelques appels d'essai", "correct": false },
+        { "label": "Il renvoie toujours un fallback", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 1,
+      "subtheme": "État ouvert",
+      "type": "MCQ",
+      "prompt": "Dans l'état ouvert, que fait le disjoncteur ?",
+      "justification": "En état ouvert, trop d'échecs ont été constatés : les appels sont refusés immédiatement, sans même tenter le réseau.",
+      "remediation": "Revoir l'état ouvert : refus immédiat des appels.",
+      "options": [
+        { "label": "Il refuse immédiatement les appels sans tenter le réseau", "correct": true },
+        { "label": "Il laisse tout passer", "correct": false },
+        { "label": "Il double les tentatives", "correct": false },
+        { "label": "Il allonge le timeout", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 1,
+      "subtheme": "Fail fast",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le principe « fail fast » ?",
+      "justification": "Fail fast, c'est échouer vite plutôt que d'attendre un timeout à chaque appel ; cela libère les ressources pour le reste de l'application.",
+      "remediation": "Revoir « Fail fast, fallback et backpressure ».",
+      "options": [
+        { "label": "Échouer vite plutôt que d'attendre un timeout à chaque appel", "correct": true },
+        { "label": "Réessayer très vite", "correct": false },
+        { "label": "Répondre très vite avec le cache", "correct": false },
+        { "label": "Ouvrir le disjoncteur lentement", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 1,
+      "subtheme": "Demi-ouvert",
+      "type": "TRUE_FALSE",
+      "prompt": "En état demi-ouvert, le disjoncteur laisse passer quelques appels d'essai pour voir si le service est revenu.",
+      "justification": "Vrai : après un délai, le disjoncteur passe en demi-ouvert et laisse passer quelques appels d'essai ; s'ils réussissent il se referme, sinon il se rouvre.",
+      "remediation": "Revoir l'état demi-ouvert : appels d'essai pour sonder le service.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 1,
+      "subtheme": "Idée reçue",
+      "type": "TRUE_FALSE",
+      "prompt": "En état ouvert, les appels passent normalement vers le service distant.",
+      "justification": "Faux : en état ouvert, les appels sont refusés immédiatement sans tenter le réseau. C'est en état fermé que les appels passent.",
+      "remediation": "Revoir : ouvert = appels refusés ; fermé = appels passent.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 1,
+      "subtheme": "États et rôles",
+      "type": "MULTI",
+      "prompt": "Quels énoncés décrivent correctement les trois états du disjoncteur ?",
+      "justification": "Fermé : les appels passent et on compte les échecs ; ouvert : les appels sont refusés vite ; demi-ouvert : quelques appels d'essai. « Saturé » et « neutre » ne sont pas des états du disjoncteur.",
+      "remediation": "Revoir le diagramme des trois états.",
+      "options": [
+        { "label": "Fermé : les appels passent, on compte les échecs", "correct": true },
+        { "label": "Ouvert : les appels sont refusés vite", "correct": true },
+        { "label": "Demi-ouvert : quelques appels d'essai", "correct": true },
+        { "label": "Saturé : le pool est plein", "correct": false },
+        { "label": "Neutre : aucun appel n'est compté", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 1,
+      "subtheme": "Fallback",
+      "type": "MULTI",
+      "prompt": "Qu'est-ce qu'un fallback (repli) ?",
+      "justification": "Un fallback est une réponse de secours quand l'appel ne peut aboutir : une valeur par défaut, une donnée en cache, ou un message « service momentanément indisponible ». Ce n'est ni une nouvelle tentative ni une augmentation du timeout.",
+      "remediation": "Revoir la notion de fallback (repli).",
+      "options": [
+        { "label": "Une réponse de secours quand l'appel ne peut aboutir", "correct": true },
+        { "label": "Par exemple une valeur par défaut ou une donnée en cache", "correct": true },
+        { "label": "Un message « service momentanément indisponible »", "correct": true },
+        { "label": "Une nouvelle tentative immédiate", "correct": false },
+        { "label": "Une augmentation du timeout", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 2,
+      "subtheme": "Fail fast ouvert",
+      "type": "MCQ",
+      "prompt": "Pourquoi le disjoncteur ouvert applique-t-il le « fail fast » ?",
+      "justification": "Refuser tout de suite un appel voué à l'échec libère les ressources pour que le reste de l'application continue de répondre, au lieu de subir un timeout à chaque appel.",
+      "remediation": "Revoir : en ouvert, le fail fast libère les ressources.",
+      "options": [
+        { "label": "Refuser tout de suite un appel voué à l'échec libère les ressources pour le reste de l'application", "correct": true },
+        { "label": "Pour retenter plus vite", "correct": false },
+        { "label": "Pour allonger le timeout", "correct": false },
+        { "label": "Pour charger davantage le service distant", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 2,
+      "subtheme": "Transition ouvert",
+      "type": "MCQ",
+      "prompt": "Quelle transition suit l'état ouvert après le délai d'attente ?",
+      "justification": "Après le délai d'attente, le disjoncteur passe d'ouvert à demi-ouvert pour laisser passer quelques appels d'essai.",
+      "remediation": "Revoir le diagramme : ouvert → demi-ouvert après le délai.",
+      "options": [
+        { "label": "Ouvert → demi-ouvert", "correct": true },
+        { "label": "Ouvert → fermé directement", "correct": false },
+        { "label": "Ouvert reste ouvert pour toujours", "correct": false },
+        { "label": "Ouvert → saturé", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 2,
+      "subtheme": "Essais réussis",
+      "type": "MCQ",
+      "prompt": "En demi-ouvert, que se passe-t-il si les appels d'essai réussissent ?",
+      "justification": "Si les appels d'essai réussissent, le service semble revenu : le disjoncteur se referme et repasse en état fermé.",
+      "remediation": "Revoir : demi-ouvert → fermé si les essais réussissent.",
+      "options": [
+        { "label": "Le disjoncteur se referme (état fermé)", "correct": true },
+        { "label": "Il reste demi-ouvert indéfiniment", "correct": false },
+        { "label": "Il se rouvre", "correct": false },
+        { "label": "Il déclenche un retry infini", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 2,
+      "subtheme": "Essai échoué",
+      "type": "MCQ",
+      "prompt": "En demi-ouvert, que se passe-t-il si un appel d'essai échoue ?",
+      "justification": "Si un appel d'essai échoue, le service n'est pas rétabli : le disjoncteur se rouvre (état ouvert) et attend de nouveau avant de retester.",
+      "remediation": "Revoir : demi-ouvert → ouvert si un essai échoue.",
+      "options": [
+        { "label": "Le disjoncteur se rouvre (état ouvert)", "correct": true },
+        { "label": "Il se referme quand même", "correct": false },
+        { "label": "Il ignore l'échec", "correct": false },
+        { "label": "Il double le timeout", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 2,
+      "subtheme": "Backpressure",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le backpressure (contre-pression) ?",
+      "justification": "Le backpressure est la capacité d'un système à dire « je suis saturé, ralentis » plutôt que d'accepter plus de travail qu'il ne peut en traiter.",
+      "remediation": "Revoir la définition du backpressure.",
+      "options": [
+        { "label": "La capacité d'un système à signaler qu'il est saturé et à ralentir plutôt qu'accepter trop de travail", "correct": true },
+        { "label": "La pression réseau mesurée en millisecondes", "correct": false },
+        { "label": "Le délai de backoff entre tentatives", "correct": false },
+        { "label": "Le nombre de retries effectués", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 2,
+      "subtheme": "Disjoncteur et contre-pression",
+      "type": "MCQ",
+      "prompt": "En quoi le disjoncteur est-il une forme de contre-pression ?",
+      "justification": "En coupant les appels vers une dépendance malade, le disjoncteur empêche la panne de se propager à tout le système : c'est une forme de contre-pression.",
+      "remediation": "Revoir le lien disjoncteur / backpressure.",
+      "options": [
+        { "label": "En coupant les appels vers une dépendance malade, il empêche la panne de se propager", "correct": true },
+        { "label": "En augmentant la charge du service malade", "correct": false },
+        { "label": "En supprimant les timeouts", "correct": false },
+        { "label": "En forçant les retries", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 2,
+      "subtheme": "Rôle du fallback",
+      "type": "TRUE_FALSE",
+      "prompt": "Un fallback permet de renvoyer une réponse de secours au lieu d'une erreur brutale.",
+      "justification": "Vrai : échouer n'est pas forcément planter ; le fallback fournit une valeur par défaut, une donnée en cache ou un message, au lieu d'une erreur brutale.",
+      "remediation": "Revoir le rôle du fallback.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 2,
+      "subtheme": "Idée reçue transition",
+      "type": "TRUE_FALSE",
+      "prompt": "Depuis l'état demi-ouvert, un échec d'appel d'essai referme le disjoncteur.",
+      "justification": "Faux : depuis demi-ouvert, un échec d'appel d'essai rouvre le disjoncteur (retour à ouvert). C'est la réussite des essais qui le referme.",
+      "remediation": "Revoir : en demi-ouvert, un échec rouvre, une réussite referme.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 2,
+      "subtheme": "Transitions valides",
+      "type": "MULTI",
+      "prompt": "Quelles transitions d'état sont correctes ?",
+      "justification": "Fermé → ouvert quand le seuil d'échecs est dépassé, ouvert → demi-ouvert après le délai, demi-ouvert → fermé si les essais réussissent. Il n'y a pas de passage de fermé à demi-ouvert sans échec, ni d'ouvert à fermé sans passer par demi-ouvert.",
+      "remediation": "Revoir le diagramme des transitions.",
+      "options": [
+        { "label": "Fermé → ouvert quand le seuil d'échecs est dépassé", "correct": true },
+        { "label": "Ouvert → demi-ouvert après le délai d'attente", "correct": true },
+        { "label": "Demi-ouvert → fermé si les essais réussissent", "correct": true },
+        { "label": "Fermé → demi-ouvert sans aucun échec", "correct": false },
+        { "label": "Ouvert → fermé sans passer par demi-ouvert", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 2,
+      "subtheme": "Bénéfices de l'ouverture",
+      "type": "MULTI",
+      "prompt": "Quels bénéfices apporte un disjoncteur ouvert ?",
+      "justification": "Il libère les ressources en évitant des timeouts répétés, échoue vite (fail fast) et empêche la propagation de la panne. Il n'accélère pas le service défaillant et ne garantit pas la réussite des appels.",
+      "remediation": "Revoir les bénéfices du fail fast en état ouvert.",
+      "options": [
+        { "label": "Libérer les ressources en évitant des timeouts répétés", "correct": true },
+        { "label": "Échouer vite (fail fast)", "correct": true },
+        { "label": "Empêcher la propagation de la panne", "correct": true },
+        { "label": "Accélérer le service distant défaillant", "correct": false },
+        { "label": "Garantir que chaque appel réussit", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 3,
+      "subtheme": "CircuitBreakerOperator",
+      "type": "MCQ",
+      "prompt": "Dans le code, que fait `.transformDeferred(CircuitBreakerOperator.of(disjoncteurTarifs))` ?",
+      "justification": "Il place le flux réactif sous la surveillance du disjoncteur, qui compte les échecs et coupe les appels quand le seuil est dépassé. Ce n'est ni un timeout, ni une clé d'idempotence, ni un backoff.",
+      "remediation": "Revoir le code : `transformDeferred(CircuitBreakerOperator.of(...))` applique le disjoncteur au flux.",
+      "options": [
+        { "label": "Il place le flux réactif sous la surveillance du disjoncteur, qui compte les échecs", "correct": true },
+        { "label": "Il ajoute un timeout", "correct": false },
+        { "label": "Il génère une clé d'idempotence", "correct": false },
+        { "label": "Il fixe le backoff", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 3,
+      "subtheme": "failureRateThreshold",
+      "type": "MCQ",
+      "prompt": "Que signifie `failureRateThreshold = 50` ?",
+      "justification": "Le disjoncteur s'ouvre si 50 % des appels (sur la fenêtre considérée) échouent : c'est le seuil d'ouverture exprimé en pourcentage.",
+      "remediation": "Revoir la configuration : `failureRateThreshold` = seuil d'ouverture en %.",
+      "options": [
+        { "label": "Le disjoncteur s'ouvre si 50 % des appels échouent", "correct": true },
+        { "label": "Il autorise 50 appels maximum", "correct": false },
+        { "label": "Le timeout vaut 50 ms", "correct": false },
+        { "label": "Il effectue 50 tentatives de retry", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 3,
+      "subtheme": "waitDurationInOpenState",
+      "type": "MCQ",
+      "prompt": "Que signifie `waitDurationInOpenState = 10s` ?",
+      "justification": "Le disjoncteur reste ouvert 10 secondes avant de passer en demi-ouvert pour tester à nouveau le service. Ce n'est ni un timeout d'appel ni un délai de backoff.",
+      "remediation": "Revoir : `waitDurationInOpenState` = durée en état ouvert avant le demi-ouvert.",
+      "options": [
+        { "label": "Le disjoncteur reste ouvert 10 secondes avant de passer en demi-ouvert", "correct": true },
+        { "label": "Il attend 10 s avant chaque appel", "correct": false },
+        { "label": "Le timeout vaut 10 s", "correct": false },
+        { "label": "Le backoff vaut 10 s", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 3,
+      "subtheme": "onErrorResume",
+      "type": "MCQ",
+      "prompt": "Pourquoi combine-t-on souvent `onErrorResume` avec le disjoncteur dans l'exemple ?",
+      "justification": "Pour renvoyer un fallback que l'appel échoue sur erreur ou que le disjoncteur soit ouvert : `onErrorResume` capte l'erreur et fournit la réponse de secours au lieu de planter.",
+      "remediation": "Revoir le code : `onErrorResume` fournit le fallback quand l'appel échoue ou que le disjoncteur est ouvert.",
+      "options": [
+        { "label": "Pour renvoyer un fallback que l'appel échoue ou que le disjoncteur soit ouvert", "correct": true },
+        { "label": "Pour retenter l'appel", "correct": false },
+        { "label": "Pour ouvrir le disjoncteur manuellement", "correct": false },
+        { "label": "Pour supprimer le timeout", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 3,
+      "subtheme": "Essais limités",
+      "type": "MCQ",
+      "prompt": "Pourquoi l'état demi-ouvert limite-t-il le nombre d'appels d'essai ?",
+      "justification": "Pour sonder prudemment le service sans le resaturer s'il n'est pas encore rétabli : on envoie quelques essais seulement avant de décider de refermer ou rouvrir.",
+      "remediation": "Revoir l'état demi-ouvert : quelques essais prudents, pas un afflux d'appels.",
+      "options": [
+        { "label": "Pour sonder prudemment le service sans le resaturer s'il n'est pas rétabli", "correct": true },
+        { "label": "Pour accélérer la fermeture", "correct": false },
+        { "label": "Pour garantir la réussite", "correct": false },
+        { "label": "Pour désactiver le fallback", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 3,
+      "subtheme": "Seuil trop bas",
+      "type": "MCQ",
+      "prompt": "Un disjoncteur à seuil trop bas (s'ouvre au moindre échec) a quel inconvénient ?",
+      "justification": "Il coupe les appels trop facilement et dégrade la disponibilité sur de simples aléas : des échecs isolés et passagers suffiraient à le faire sauter inutilement.",
+      "remediation": "Revoir le calibrage du seuil : trop bas, le disjoncteur s'ouvre à tort.",
+      "options": [
+        { "label": "Il coupe les appels trop facilement et dégrade la disponibilité sur de simples aléas", "correct": true },
+        { "label": "Il ne s'ouvre jamais", "correct": false },
+        { "label": "Il supprime le fail fast", "correct": false },
+        { "label": "Il force l'idempotence", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 3,
+      "subtheme": "Paramètres concrets",
+      "type": "TRUE_FALSE",
+      "prompt": "Avec failureRateThreshold=50 et waitDurationInOpenState=10s, le disjoncteur s'ouvre à 50 % d'échecs et reste ouvert 10 s avant de tester en demi-ouvert.",
+      "justification": "Vrai : c'est exactement la configuration type décrite dans le code d'exemple de la leçon.",
+      "remediation": "Revoir la configuration type du disjoncteur dans l'exemple de code.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 3,
+      "subtheme": "Idée reçue ouvert",
+      "type": "TRUE_FALSE",
+      "prompt": "Un disjoncteur ouvert attend un timeout réseau à chaque appel avant d'échouer.",
+      "justification": "Faux : en état ouvert, les appels sont refusés immédiatement (fail fast), sans tenter le réseau ni attendre de timeout.",
+      "remediation": "Revoir : en ouvert, l'échec est immédiat, pas après un timeout.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 3,
+      "subtheme": "Paramètres du disjoncteur",
+      "type": "MULTI",
+      "prompt": "Quels paramètres caractérisent un disjoncteur et leur effet ?",
+      "justification": "`failureRateThreshold` fixe le seuil d'ouverture en pourcentage d'échecs, `waitDurationInOpenState` la durée d'attente avant le demi-ouvert, et la fenêtre d'appels définit sur combien d'appels le taux d'échec est calculé. Le facteur de jitter et la taille du pool R2DBC relèvent d'autres mécanismes.",
+      "remediation": "Revoir les paramètres du disjoncteur : seuil, durée d'ouverture, fenêtre.",
+      "options": [
+        { "label": "failureRateThreshold : seuil d'ouverture en pourcentage d'échecs", "correct": true },
+        { "label": "waitDurationInOpenState : durée d'attente avant le demi-ouvert", "correct": true },
+        { "label": "La fenêtre d'appels sur laquelle le taux d'échec est calculé", "correct": true },
+        { "label": "Le facteur de jitter du backoff", "correct": false },
+        { "label": "La taille du pool de connexions R2DBC", "correct": false }
+      ]
+    },
+    {
+      "competency": "circuit-breaker",
+      "difficulty": 3,
+      "subtheme": "Disjoncteur et fallback",
+      "type": "MULTI",
+      "prompt": "Comment combiner disjoncteur et fallback pour un appel non critique ?",
+      "justification": "On protège l'appel avec le disjoncteur (fail fast quand ouvert), on fournit un fallback via onErrorResume (valeur par défaut, cache, message), et on règle le seuil et la durée d'ouverture selon le comportement de la dépendance. Supprimer le fallback ou retenter sans limite malgré l'ouverture est contre-productif.",
+      "remediation": "Revoir le code d'exemple combinant disjoncteur et fallback.",
+      "options": [
+        { "label": "Protéger l'appel avec le disjoncteur (fail fast quand ouvert)", "correct": true },
+        { "label": "Fournir un fallback (valeur par défaut, cache, message) via onErrorResume", "correct": true },
+        { "label": "Régler le seuil et la durée d'ouverture selon le comportement de la dépendance", "correct": true },
+        { "label": "Supprimer le fallback pour renvoyer l'erreur brute", "correct": false },
+        { "label": "Retenter sans limite malgré le disjoncteur ouvert", "correct": false }
+      ]
+    }
+  ]
+}
