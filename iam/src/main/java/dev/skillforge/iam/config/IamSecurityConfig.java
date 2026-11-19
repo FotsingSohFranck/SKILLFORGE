@@ -100,6 +100,10 @@ public class IamSecurityConfig {
                         .hasAnyRole("INSTRUCTOR", "ADMIN")
                         .pathMatchers(HttpMethod.GET, "/api/v1/final-challenges/scenarios/**")
                         .hasAnyRole("INSTRUCTOR", "ADMIN")
+                        // Épreuve de maîtrise (SF-95). L'ingestion de la banque est réservée aux
+                        // créateurs ; les tentatives sont ouvertes à tout apprenant authentifié.
+                        .pathMatchers(HttpMethod.POST, "/api/v1/mastery/import")
+                        .hasAnyRole("INSTRUCTOR", "ADMIN")
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtDecoder(jwtDecoder)

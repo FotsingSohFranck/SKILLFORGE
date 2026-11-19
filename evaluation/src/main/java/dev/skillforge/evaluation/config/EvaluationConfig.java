@@ -107,4 +107,33 @@ public class EvaluationConfig {
             dev.skillforge.evaluation.domain.port.out.ExamAttemptStore attempts) {
         return new dev.skillforge.evaluation.application.GetRevisionService(attempts);
     }
+
+    // --- Épreuve de maîtrise (SF-95) ---
+
+    @Bean
+    dev.skillforge.evaluation.domain.port.in.IngestMasteryUseCase ingestMasteryUseCase(
+            dev.skillforge.evaluation.domain.port.out.MasteryTestImporter importer) {
+        return new dev.skillforge.evaluation.application.IngestMasteryService(importer);
+    }
+
+    @Bean
+    dev.skillforge.evaluation.domain.port.in.StartMasteryUseCase startMasteryUseCase(
+            dev.skillforge.evaluation.domain.port.out.MasteryTestRepository tests,
+            dev.skillforge.evaluation.domain.port.out.MasteryAttemptStore attempts) {
+        return new dev.skillforge.evaluation.application.StartMasteryService(tests, attempts);
+    }
+
+    @Bean
+    dev.skillforge.evaluation.domain.port.in.GetMasteryStateUseCase getMasteryStateUseCase(
+            dev.skillforge.evaluation.domain.port.out.MasteryTestRepository tests,
+            dev.skillforge.evaluation.domain.port.out.MasteryAttemptStore attempts) {
+        return new dev.skillforge.evaluation.application.GetMasteryStateService(tests, attempts);
+    }
+
+    @Bean
+    dev.skillforge.evaluation.domain.port.in.AnswerMasteryUseCase answerMasteryUseCase(
+            dev.skillforge.evaluation.domain.port.out.MasteryTestRepository tests,
+            dev.skillforge.evaluation.domain.port.out.MasteryAttemptStore attempts) {
+        return new dev.skillforge.evaluation.application.AnswerMasteryService(tests, attempts);
+    }
 }

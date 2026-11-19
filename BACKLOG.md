@@ -1811,10 +1811,14 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
     `evaluation`** (Question/Option/attempt) en **UX immersive** (salle d'épreuve). Tous formats
     (QCM, multi, mise en ordre, diagnostic, code) + **explication/remédiation par question**.
   - **Découpage (pilote sur `caching` d'abord)** :
-    - 🔄 **SF-95a — Fondation contenu** : format pivot `content/<parcours>/mastery/<node>.json` + schéma
-      + validation pipeline (compétences/poids, difficulté, couverture, clés de réponse).
-    - ⬜ **SF-95b — Backend** : modèle (test/banque/attempt), migration Flyway, import, **moteur adaptatif**
-      (sélection, remédiation, règle de maîtrise, score par compétence), API start/answer/état/résultat.
+    - ✅ **SF-95a — Fondation contenu** : format pivot `content/<parcours>/mastery/<node>.json` + schéma
+      + validation pipeline (compétences/poids=100, difficulté 1-3, couverture, clés de réponse). `validate` 17/17.
+    - ✅ **SF-95b — Backend** : moteur adaptatif (domaine pur `MasteryRun` : sélection par palier,
+      remédiation, règle de maîtrise, maxWrong) prouvé par test (108 si tout juste, >300 si erreurs).
+      Migration V20 (banque jsonb + tentatives à journal d'événements, rejeu déterministe), import
+      upsert par nœud, services start/answer/état, API `/api/v1/mastery/**`, sécurité import INSTRUCTOR/ADMIN.
+      Tests : `MasteryRunTest` (3) + `MasteryPlayServiceTest` (3). **Dette** : tests Testcontainers des
+      adaptateurs R2DBC à ajouter ; validation pivot à durcir (≥ M questions par compétence×palier).
     - ⬜ **SF-95c — Contenu pilote** : ~100-150 questions `caching` + remédiations (agents + validation dure).
     - ⬜ **SF-95d — Frontend immersif** : runner une-question-à-la-fois (feedback + explication immédiate),
       barre de progression de maîtrise, écran de résultat par compétence. Démo live.
