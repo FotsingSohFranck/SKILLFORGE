@@ -1788,8 +1788,13 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
       **glassmorphism**. « Consulter les cours » n'ouvre plus de nouvel onglet : le rendu des
       sections est extrait dans un composant partagé **`LessonSections`** (réutilisé par `LessonPage`,
       sans régression) et affiché dans un **lecteur intégré** au panneau, sans quitter la mission.
-    - **SF-93c+ — Un concept par lot** : un nouveau concept thématique par famille de Final
-      Challenge, ajouté au registre au fil des scénarios (hors périmètre tant que 93a/93b non actés).
+    - ✅ **SF-93c — Lot de cinématiques par famille** — **FAIT** : moteur unique `FamilyIntro`
+      (CSS/SVG, aucun asset) décliné par config de famille (accent, motif, tampon, icônes).
+      7 familles au registre — `fc-orchestration` (k8s/kcna/cka/ckad/docker/dapr), `fc-cloud`
+      (terraform/aws), `fc-data` (backend/backend-performance), `fc-security` (api-security),
+      `fc-code` (rust/java-17-21), `fc-architecture` (software-design/software-architect),
+      `fc-ai` (prompt-engineering). `introConcept` posé sur 309 scénarios (demo = générique témoin) ;
+      `dossier-enquete` reste réservé au nœud caching. Vérifié en live (frontend rebuildé).
   - **Dépendances / notes** : s'appuie sur SF-92c (UI immersive) ; indépendant de SF-92f/g/h (gelés).
     Décision à acter : où stocker `introConcept` (au `ScenarioDefinition`, non notant) — à confirmer
     avant 93a.
