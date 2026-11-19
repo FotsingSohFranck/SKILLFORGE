@@ -4,8 +4,17 @@
   "title": "Mater une fuite et des pauses GC",
   "objective": "Réduire la pression sur le garbage collector (moins d'allocations inutiles) et traquer une fuite mémoire (collection qui ne fait que croître), pour stabiliser la mémoire et protéger la p99 des longues pauses GC.",
   "briefing": "Un service de SkillForge voit sa mémoire monter en escalier toute la journée sans jamais redescendre, même la nuit. Les pauses GC s'allongent et la p99 se dégrade ; au bout de deux jours, il plante avec OutOfMemoryError. En cause : une boucle chaude qui alloue sans cesse et une collection statique dans laquelle chaque requête ajoute sans jamais retirer. Ton rôle est de réduire la pression GC et de colmater la fuite. Contrainte : stabiliser la mémoire sans tout réécrire.",
-  "competencies": ["allocation-reduction", "memory-leak-diagnosis", "gc-impact-awareness"],
-  "competencyWeights": { "memory-leak-diagnosis": 40, "allocation-reduction": 35, "gc-impact-awareness": 25 },
+  "introConcept": "fc-data",
+  "competencies": [
+    "allocation-reduction",
+    "memory-leak-diagnosis",
+    "gc-impact-awareness"
+  ],
+  "competencyWeights": {
+    "memory-leak-diagnosis": 40,
+    "allocation-reduction": 35,
+    "gc-impact-awareness": 25
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "reduire-les-allocations",
@@ -24,38 +33,64 @@
       "context": "Une boucle chaude appelée des millions de fois concatène des String avec + à chaque tour, créant un objet par itération. Le tas se remplit vite et le GC se déclenche souvent.",
       "event": "Comment réduis-tu la pression GC de cette boucle ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["allocation-reduction", "gc-impact-awareness"],
+      "competencies": [
+        "allocation-reduction",
+        "gc-impact-awareness"
+      ],
       "choices": [
         {
           "id": "reuse-buffer",
           "label": "Réutiliser un seul tampon (StringBuilder) au lieu d'allouer une String par tour : beaucoup moins d'objets créés, donc beaucoup moins de pression GC",
-          "competencyScores": { "allocation-reduction": 35, "gc-impact-awareness": 20 },
+          "competencyScores": {
+            "allocation-reduction": 35,
+            "gc-impact-awareness": 20
+          },
           "effects": [
-            { "variable": "gcPressureRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "gcPressureRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Moins d'objets dans le tas, c'est moins de travail pour le GC et moins de pauses. Réutiliser un tampon dans une boucle chaude est le bon réflexe."
         },
         {
           "id": "bigger-heap",
           "label": "Augmenter la taille du tas pour que le GC se déclenche moins souvent",
-          "competencyScores": { "gc-impact-awareness": 10 },
+          "competencyScores": {
+            "gc-impact-awareness": 10
+          },
           "effects": [
-            { "variable": "gcPressureRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "gcPressureRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un tas plus grand espace les collectes mais les rend plus longues, et ne réduit pas les allocations : la pression de fond demeure."
         },
         {
           "id": "disable-gc",
           "label": "Chercher à désactiver le GC pour supprimer les pauses",
-          "competencyScores": { "allocation-reduction": 0, "gc-impact-awareness": 0 },
+          "competencyScores": {
+            "allocation-reduction": 0,
+            "gc-impact-awareness": 0
+          },
           "effects": [
-            { "variable": "gcPressureRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "gcPressureRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans GC, le tas se remplit jusqu'à l'OutOfMemoryError : on supprime le mécanisme qui récupère la mémoire au lieu d'allouer moins."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "traquer-la-fuite" }
+        {
+          "whenState": "default",
+          "nextNodeId": "traquer-la-fuite"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +100,68 @@
       "context": "La mémoire monte en escalier sans jamais redescendre, même sans trafic. Une List statique reçoit un .add() à chaque requête, et aucun .remove() ni vidage n'existe.",
       "event": "Comment traites-tu cette montée continue de mémoire ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["memory-leak-diagnosis", "gc-impact-awareness"],
+      "competencies": [
+        "memory-leak-diagnosis",
+        "gc-impact-awareness"
+      ],
       "choices": [
         {
           "id": "bound-and-profile",
           "label": "Identifier la fuite (collection statique qui ne fait que croître), la borner ou déporter les événements vers un journal/base, et confirmer avec un profileur mémoire ou un heap dump",
-          "competencyScores": { "memory-leak-diagnosis": 40, "gc-impact-awareness": 20 },
+          "competencyScores": {
+            "memory-leak-diagnosis": 40,
+            "gc-impact-awareness": 20
+          },
           "effects": [
-            { "variable": "gcPressureRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "gcPressureRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Tout ce qu'on ajoute à une structure qui vit longtemps doit avoir une règle qui le retire. Borner ou externaliser colmate la fuite, le heap dump le prouve."
         },
         {
           "id": "nightly-restart",
           "label": "Programmer un redémarrage automatique du service chaque nuit pour repartir à zéro",
-          "competencyScores": { "memory-leak-diagnosis": 8 },
+          "competencyScores": {
+            "memory-leak-diagnosis": 8
+          },
           "effects": [
-            { "variable": "gcPressureRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "gcPressureRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Le redémarrage masque la fuite sans la corriger : la mémoire remonte dès le lendemain et un pic de trafic peut faire planter avant la nuit."
         },
         {
           "id": "keep-growing-list",
           "label": "Laisser la List grandir, la mémoire des serveurs est grande de toute façon",
-          "competencyScores": { "memory-leak-diagnosis": 0, "gc-impact-awareness": 0 },
+          "competencyScores": {
+            "memory-leak-diagnosis": 0,
+            "gc-impact-awareness": 0
+          },
           "effects": [
-            { "variable": "gcPressureRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "gcPressureRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une collection statique qui ne fait que croître mène fatalement à l'OutOfMemoryError, et allonge les pauses GC qui plombent la p99 en attendant."
         }
       ],
       "transitions": [
-        { "whenState": "gcPressureRisk >= 3", "nextNodeId": "incident-oom" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "gcPressureRisk >= 3",
+          "nextNodeId": "incident-oom"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +171,53 @@
       "context": "La fuite est restée. Après deux jours, le tas est plein : le service ne peut plus rien allouer, les pauses GC s'éternisent, puis il s'arrête sur OutOfMemoryError.",
       "event": "Comment remets-tu le service d'aplomb durablement ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["memory-leak-diagnosis", "allocation-reduction"],
+      "competencies": [
+        "memory-leak-diagnosis",
+        "allocation-reduction"
+      ],
       "choices": [
         {
           "id": "fix-leak-bounded",
           "label": "Corriger la fuite en bornant la collection (éviction des plus anciennes) ou en externalisant les événements, vérifier par heap dump que la mémoire se stabilise, puis redéployer",
-          "competencyScores": { "memory-leak-diagnosis": 40, "allocation-reduction": 15 },
+          "competencyScores": {
+            "memory-leak-diagnosis": 40,
+            "allocation-reduction": 15
+          },
           "effects": [
-            { "variable": "gcPressureRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "gcPressureRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une collection bornée libère la mémoire des entrées retirées : la courbe se stabilise, les pauses GC raccourcissent et la p99 se rétablit."
         },
         {
           "id": "just-restart-again",
           "label": "Se contenter de redémarrer le service à chaque plantage, sans toucher au code",
-          "competencyScores": { "memory-leak-diagnosis": 0, "allocation-reduction": 0 },
+          "competencyScores": {
+            "memory-leak-diagnosis": 0,
+            "allocation-reduction": 0
+          },
           "effects": [
-            { "variable": "availability", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "availability",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "La fuite intacte resature la mémoire et replante : le service enchaîne les OutOfMemoryError et reste indisponible par intermittence (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "availability < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

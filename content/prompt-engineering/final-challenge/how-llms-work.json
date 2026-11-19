@@ -4,8 +4,17 @@
   "title": "Dompter un assistant qui part dans tous les sens",
   "objective": "Rendre un assistant interne fiable en comprenant ce que fait vraiment un LLM : prédiction de token, budget de contexte et réglage du hasard.",
   "briefing": "Tu es responsable d'un assistant interne branché sur un LLM. Les utilisateurs se plaignent : à même question, les réponses varient d'un appel à l'autre et se coupent parfois en plein milieu. La direction veut des réponses stables et complètes avant la démo de demain. Tu dois agir sur les bons leviers, pas deviner.",
-  "competencies": ["token-prediction", "context-window", "temperature-control"],
-  "competencyWeights": { "token-prediction": 34, "context-window": 33, "temperature-control": 33 },
+  "introConcept": "fc-ai",
+  "competencies": [
+    "token-prediction",
+    "context-window",
+    "temperature-control"
+  ],
+  "competencyWeights": {
+    "token-prediction": 34,
+    "context-window": 33,
+    "temperature-control": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-sampling",
@@ -24,38 +33,65 @@
       "context": "Le modèle choisit chaque token avec une part de hasard réglée par la température. Pour une FAQ interne, on veut la même réponse à la même question.",
       "event": "Comment obtenir des réponses reproductibles ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["temperature-control", "token-prediction"],
+      "competencies": [
+        "temperature-control",
+        "token-prediction"
+      ],
       "choices": [
         {
           "id": "low-temperature",
           "label": "Baisser la température proche de 0 pour une FAQ factuelle, et garder une température plus haute réservée aux usages créatifs",
-          "competencyScores": { "temperature-control": 33, "token-prediction": 17 },
+          "competencyScores": {
+            "temperature-control": 33,
+            "token-prediction": 17
+          },
           "effects": [
-            { "variable": "incoherenceRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "incoherenceRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une température basse rend la prédiction du prochain token quasi déterministe : à contexte égal, la réponse ne varie plus. C'est le levier adapté à une FAQ."
         },
         {
           "id": "keep-high-temperature",
           "label": "Garder une température élevée mais reposer plusieurs fois la question et prendre la première réponse",
-          "competencyScores": { "temperature-control": 12, "token-prediction": 6 },
+          "competencyScores": {
+            "temperature-control": 12,
+            "token-prediction": 6
+          },
           "effects": [
-            { "variable": "incoherenceRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "incoherenceRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Le hasard reste élevé : les réponses continuent de diverger et on gaspille des appels sans traiter la cause."
         },
         {
           "id": "rewrite-prompt-only",
           "label": "Laisser la température par défaut et répéter « sois cohérent » dans le prompt",
-          "competencyScores": { "temperature-control": 0, "token-prediction": 0 },
+          "competencyScores": {
+            "temperature-control": 0,
+            "token-prediction": 0
+          },
           "effects": [
-            { "variable": "incoherenceRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "incoherenceRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une consigne verbale ne contraint pas l'échantillonnage : le modèle garde sa part de hasard et continue de varier."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "fit-context" }
+        {
+          "whenState": "default",
+          "nextNodeId": "fit-context"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "Les réponses se coupent : le prompt système, l'historique et les documents dépassent la fenêtre de contexte, et le début (donc les règles) est tronqué.",
       "event": "Que faire quand tout ne tient pas dans le budget de tokens ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["context-window", "token-prediction"],
+      "competencies": [
+        "context-window",
+        "token-prediction"
+      ],
       "choices": [
         {
           "id": "prioritize-and-trim",
           "label": "Prioriser le prompt système et la question, résumer ou retirer l'historique le moins utile pour rester sous la limite de tokens",
-          "competencyScores": { "context-window": 33, "token-prediction": 17 },
+          "competencyScores": {
+            "context-window": 33,
+            "token-prediction": 17
+          },
           "effects": [
-            { "variable": "incoherenceRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "incoherenceRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "La fenêtre est un budget : en gardant l'essentiel et en coupant le superflu, les règles restent lues et la réponse n'est plus tronquée."
         },
         {
           "id": "stuff-everything",
           "label": "Tout envoyer et laisser le modèle faire le tri lui-même",
-          "competencyScores": { "context-window": 10 },
+          "competencyScores": {
+            "context-window": 10
+          },
           "effects": [
-            { "variable": "incoherenceRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "incoherenceRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Au-delà de la fenêtre, le contenu excédentaire est ignoré ou tronqué : on ne contrôle plus ce que le modèle lit vraiment."
         },
         {
           "id": "truncate-head",
           "label": "Couper le début du prompt pour gagner de la place, c'est juste des instructions",
-          "competencyScores": { "context-window": 0, "token-prediction": 0 },
+          "competencyScores": {
+            "context-window": 0,
+            "token-prediction": 0
+          },
           "effects": [
-            { "variable": "incoherenceRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "incoherenceRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Couper le prompt système retire justement les règles : le modèle génère sans cadre et part dans tous les sens."
         }
       ],
       "transitions": [
-        { "whenState": "incoherenceRisk >= 3", "nextNodeId": "demo-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "incoherenceRisk >= 3",
+          "nextNodeId": "demo-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "Pendant un test, l'assistant produit une réponse contradictoire et tronquée devant un métier impatient.",
       "event": "Comment réagir sans griller la confiance ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["temperature-control", "context-window"],
+      "competencies": [
+        "temperature-control",
+        "context-window"
+      ],
       "choices": [
         {
           "id": "fix-settings-and-verify",
           "label": "Abaisser la température, réduire le contexte à l'essentiel et rejouer la question pour vérifier la stabilité avant de remontrer",
-          "competencyScores": { "temperature-control": 20, "context-window": 20 },
+          "competencyScores": {
+            "temperature-control": 20,
+            "context-window": 20
+          },
           "effects": [
-            { "variable": "incoherenceRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "incoherenceRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On traite les deux causes réelles (hasard et débordement) puis on vérifie : la réponse redevient stable et complète."
         },
         {
           "id": "ship-as-is",
           "label": "Montrer quand même la réponse : les utilisateurs comprendront que c'est une bêta",
-          "competencyScores": { "temperature-control": 0, "context-window": 0 },
+          "competencyScores": {
+            "temperature-control": 0,
+            "context-window": 0
+          },
           "effects": [
-            { "variable": "reliability", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "reliability",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Servir une réponse incohérente sans correction détruit la confiance dans l'assistant : échec éliminatoire."
         }
       ],
       "transitions": [
-        { "whenState": "reliability < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "reliability < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

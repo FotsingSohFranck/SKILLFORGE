@@ -4,8 +4,17 @@
   "title": "Des acteurs sûrs et bien pensés",
   "objective": "Modéliser un état concurrent avec les acteurs virtuels Dapr, en respectant l'exécution turn-based par acteur, la bonne granularité et l'usage correct des timers et reminders.",
   "briefing": "Tu modélises des portefeuilles clients très sollicités avec les acteurs Dapr. Un collègue veut un seul acteur géant pour tous les comptes et appelle les acteurs en parallèle en comptant sur des verrous maison. Des soldes deviennent incohérents. Ton rôle : poser la bonne granularité d'acteur et t'appuyer sur le modèle turn-based plutôt que de le contourner. Contraintes : forte concurrence, durabilité d'état, pas de solde incohérent.",
-  "competencies": ["actor-granularity", "turn-based-concurrency", "timers-reminders"],
-  "competencyWeights": { "actor-granularity": 33, "turn-based-concurrency": 34, "timers-reminders": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "actor-granularity",
+    "turn-based-concurrency",
+    "timers-reminders"
+  ],
+  "competencyWeights": {
+    "actor-granularity": 33,
+    "turn-based-concurrency": 34,
+    "timers-reminders": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "model-actors",
@@ -24,39 +33,70 @@
       "context": "Chaque client a un portefeuille très sollicité. Il faut décider ce que représente un acteur.",
       "event": "Comment modéliser les acteurs ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["actor-granularity", "turn-based-concurrency"],
+      "competencies": [
+        "actor-granularity",
+        "turn-based-concurrency"
+      ],
       "choices": [
         {
           "id": "one-actor-per-wallet",
           "label": "Un acteur par portefeuille (id = id du client) : chaque acteur encapsule son état et sérialise naturellement les opérations de ce compte",
-          "competencyScores": { "actor-granularity": 33, "turn-based-concurrency": 34 },
+          "competencyScores": {
+            "actor-granularity": 33,
+            "turn-based-concurrency": 34
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "La bonne unité d'acteur est l'entité à état isolé : un acteur par portefeuille sérialise les opérations de ce compte sans verrou maison."
         },
         {
           "id": "one-giant-actor",
           "label": "Un seul acteur géant qui détient tous les portefeuilles pour simplifier la cohérence",
-          "competencyScores": { "actor-granularity": 12, "turn-based-concurrency": 10 },
+          "competencyScores": {
+            "actor-granularity": 12,
+            "turn-based-concurrency": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Médiocre : un acteur unique devient un goulot d'étranglement puisque tout le trafic passe par son unique tour de traitement."
         },
         {
           "id": "stateless-shared",
           "label": "Des acteurs sans état qui lisent et écrivent une table partagée en parallèle",
-          "competencyScores": { "actor-granularity": 0, "turn-based-concurrency": 0 },
+          "competencyScores": {
+            "actor-granularity": 0,
+            "turn-based-concurrency": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "On perd tout l'intérêt des acteurs : état non encapsulé et accès concurrents, retour à la case des incohérences."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "respect-turnbased" }
+        {
+          "whenState": "default",
+          "nextNodeId": "respect-turnbased"
+        }
       ],
       "terminal": false
     },
@@ -66,40 +106,73 @@
       "context": "Dapr garantit qu'un acteur ne traite qu'une requête à la fois (turn-based). L'équipe veut accélérer un acteur chaud et planifier des relances de prélèvement.",
       "event": "Comment gérer concurrence et déclenchements différés ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["turn-based-concurrency", "timers-reminders"],
+      "competencies": [
+        "turn-based-concurrency",
+        "timers-reminders"
+      ],
       "choices": [
         {
           "id": "trust-single-threaded-reminders",
           "label": "S'appuyer sur l'exécution mono-thread par acteur et utiliser des reminders (durables) pour les relances devant survivre à la désactivation, les timers pour l'éphémère",
-          "competencyScores": { "turn-based-concurrency": 34, "timers-reminders": 33 },
+          "competencyScores": {
+            "turn-based-concurrency": 34,
+            "timers-reminders": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 2 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Le turn-based dispense de verrous : l'état d'un acteur est accédé en série. Les reminders persistent et réveillent l'acteur, les timers non."
         },
         {
           "id": "timers-for-durable",
           "label": "Utiliser des timers pour toutes les relances, même celles qui doivent survivre à un redémarrage",
-          "competencyScores": { "timers-reminders": 12 },
+          "competencyScores": {
+            "timers-reminders": 12
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Partiel : un timer ne survit pas à la désactivation de l'acteur ni au redémarrage ; les relances durables seront perdues."
         },
         {
           "id": "reentrant-locks",
           "label": "Autoriser des appels concurrents dans un même acteur et protéger l'état avec des verrous applicatifs",
-          "competencyScores": { "turn-based-concurrency": 0, "timers-reminders": 0 },
+          "competencyScores": {
+            "turn-based-concurrency": 0,
+            "timers-reminders": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Contourner le modèle turn-based avec des verrous maison casse la garantie d'isolation et ouvre des incohérences d'état."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "corruption-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "corruption-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +182,53 @@
       "context": "Certains portefeuilles affichent des soldes impossibles. Un acteur partagé est accédé en parallèle avec des verrous maison qui ne tiennent pas sous charge.",
       "event": "Comment rétablir l'intégrité des acteurs ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["turn-based-concurrency", "actor-granularity"],
+      "competencies": [
+        "turn-based-concurrency",
+        "actor-granularity"
+      ],
       "choices": [
         {
           "id": "split-and-trust-model",
           "label": "Revenir à un acteur par portefeuille, supprimer les verrous maison pour laisser le turn-based sérialiser, et reconstruire les soldes abîmés depuis le journal",
-          "competencyScores": { "turn-based-concurrency": 34, "actor-granularity": 33 },
+          "competencyScores": {
+            "turn-based-concurrency": 34,
+            "actor-granularity": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un acteur par compte plus le mono-thread garantissent la sérialisation ; la reconstruction par rejeu répare les états corrompus."
         },
         {
           "id": "add-more-locks",
           "label": "Garder l'acteur partagé et empiler davantage de verrous applicatifs",
-          "competencyScores": { "turn-based-concurrency": 0, "actor-granularity": 0 },
+          "competencyScores": {
+            "turn-based-concurrency": 0,
+            "actor-granularity": 0
+          },
           "effects": [
-            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On continue de contourner le modèle : des soldes incohérents sont persistés, intégrité de l'état rompue (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

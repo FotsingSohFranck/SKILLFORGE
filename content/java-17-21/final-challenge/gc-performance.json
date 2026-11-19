@@ -4,8 +4,17 @@
   "title": "Dompter les pauses GC sous charge",
   "objective": "Réduire les pics de latence dus aux pauses du ramasse-miettes en choisissant et réglant le bon GC à partir de mesures, sans tuning à l'aveugle qui ferait tomber le service.",
   "briefing": "Tu es en charge des performances d'un service Java 21 à forte charge. Les clients remontent des pics de latence réguliers, corrélés à des pauses du ramasse-miettes visibles dans les logs. Un collègue propose d'empiler des flags de tuning trouvés sur un forum. Contraintes : pas de changement fonctionnel, décisions appuyées sur des mesures, et surtout ne pas provoquer d'OutOfMemoryError en production.",
-  "competencies": ["gc-selection", "zgc-g1-tradeoffs", "performance-measurement"],
-  "competencyWeights": { "gc-selection": 34, "zgc-g1-tradeoffs": 33, "performance-measurement": 33 },
+  "introConcept": "fc-code",
+  "competencies": [
+    "gc-selection",
+    "zgc-g1-tradeoffs",
+    "performance-measurement"
+  ],
+  "competencyWeights": {
+    "gc-selection": 34,
+    "zgc-g1-tradeoffs": 33,
+    "performance-measurement": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "d1",
@@ -24,38 +33,65 @@
       "context": "Le service tourne avec le GC par défaut ; on ne dispose d'aucune mesure fiable des pauses ni de l'allocation.",
       "event": "Par où commencer face aux pics de latence ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["performance-measurement", "gc-selection"],
+      "competencies": [
+        "performance-measurement",
+        "gc-selection"
+      ],
       "choices": [
         {
           "id": "d1-collect-gc-logs",
           "label": "Activer les logs GC unifiés et mesurer durée des pauses, fréquence et débit avant toute modification",
-          "competencyScores": { "performance-measurement": 33, "gc-selection": 30 },
+          "competencyScores": {
+            "performance-measurement": 33,
+            "gc-selection": 30
+          },
           "effects": [
-            { "variable": "latencyRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "latencyRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On part d'une base chiffrée : sans mesurer les pauses et l'allocation, tout réglage est une hypothèse non vérifiable."
         },
         {
           "id": "d1-raise-heap",
           "label": "Doubler la taille du tas tout de suite, en supposant que plus de mémoire réglera les pauses",
-          "competencyScores": { "performance-measurement": 10, "gc-selection": 12 },
+          "competencyScores": {
+            "performance-measurement": 10,
+            "gc-selection": 12
+          },
           "effects": [
-            { "variable": "latencyRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "latencyRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un tas plus grand peut allonger certaines pauses et masquer la cause réelle ; sans mesure, on change à l'aveugle."
         },
         {
           "id": "d1-copy-forum-flags",
           "label": "Copier un bloc de flags de tuning trouvé sur un forum et le pousser directement en production",
-          "competencyScores": { "performance-measurement": 0, "gc-selection": 0 },
+          "competencyScores": {
+            "performance-measurement": 0,
+            "gc-selection": 0
+          },
           "effects": [
-            { "variable": "latencyRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "latencyRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Des flags hors contexte, sans mesure ni compréhension, peuvent aggraver les pauses ou déstabiliser la mémoire."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "d2" }
+        {
+          "whenState": "default",
+          "nextNodeId": "d2"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Les mesures montrent des pauses longues incompatibles avec l'objectif de latence, alors que le débit reste secondaire.",
       "event": "Quel ramasse-miettes retenir pour ce profil ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["gc-selection", "zgc-g1-tradeoffs"],
+      "competencies": [
+        "gc-selection",
+        "zgc-g1-tradeoffs"
+      ],
       "choices": [
         {
           "id": "d2-generational-zgc",
           "label": "Passer au Generational ZGC de Java 21, orienté très basses pauses, et revalider la latence sous charge avec les mêmes mesures",
-          "competencyScores": { "gc-selection": 34, "zgc-g1-tradeoffs": 32 },
+          "competencyScores": {
+            "gc-selection": 34,
+            "zgc-g1-tradeoffs": 32
+          },
           "effects": [
-            { "variable": "latencyRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "latencyRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "ZGC vise des pauses très courtes, quasi indépendantes de la taille du tas ; la variante générationnelle de Java 21 en améliore le débit. On revalide par la mesure."
         },
         {
           "id": "d2-tune-g1-blindly",
           "label": "Rester sur G1 et empiler des flags pour raccourcir ses pauses, sans comparer à une alternative",
-          "competencyScores": { "gc-selection": 12, "zgc-g1-tradeoffs": 10 },
+          "competencyScores": {
+            "gc-selection": 12,
+            "zgc-g1-tradeoffs": 10
+          },
           "effects": [
-            { "variable": "latencyRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "latencyRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "G1 équilibre débit et pauses mais atteint une limite ; multiplier les flags sans comparaison masque qu'un autre GC conviendrait mieux."
         },
         {
           "id": "d2-shrink-heap-hard",
           "label": "Réduire fortement le tas pour que les collectes soient plus rapides, sans vérifier l'empreinte réelle",
-          "competencyScores": { "gc-selection": 0, "zgc-g1-tradeoffs": 0 },
+          "competencyScores": {
+            "gc-selection": 0,
+            "zgc-g1-tradeoffs": 0
+          },
           "effects": [
-            { "variable": "latencyRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "latencyRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un tas trop petit multiplie les collectes et rapproche dangereusement de l'OutOfMemoryError sous charge."
         }
       ],
       "transitions": [
-        { "whenState": "latencyRisk >= 3", "nextNodeId": "incident" },
-        { "whenState": "default", "nextNodeId": "success" }
+        {
+          "whenState": "latencyRisk >= 3",
+          "nextNodeId": "incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "success"
+        }
       ],
       "terminal": false
     },
@@ -107,39 +173,69 @@
       "context": "Après un réglage appliqué sans validation, le service approche de la saturation mémoire et les pauses s'allongent dangereusement.",
       "event": "Comment réagir sans faire tomber le service ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["performance-measurement", "zgc-g1-tradeoffs"],
+      "competencies": [
+        "performance-measurement",
+        "zgc-g1-tradeoffs"
+      ],
       "choices": [
         {
           "id": "incident-rollback-measure",
           "label": "Revenir à la configuration mesurée stable, analyser les logs GC et l'allocation, puis réintroduire le changement validé par la mesure",
-          "competencyScores": { "performance-measurement": 33, "zgc-g1-tradeoffs": 33 },
+          "competencyScores": {
+            "performance-measurement": 33,
+            "zgc-g1-tradeoffs": 33
+          },
           "effects": [
-            { "variable": "latencyRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "latencyRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le retour à une base stable protège le service ; réintroduire le changement une fois mesuré évite de reproduire l'incident."
         },
         {
           "id": "incident-add-more-flags",
           "label": "Ajouter encore des flags de secours trouvés dans la panique pour gagner du temps",
-          "competencyScores": { "performance-measurement": 10, "zgc-g1-tradeoffs": 8 },
+          "competencyScores": {
+            "performance-measurement": 10,
+            "zgc-g1-tradeoffs": 8
+          },
           "effects": [
-            { "variable": "latencyRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "latencyRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Empiler des réglages non mesurés en pleine incident rend l'état du système imprévisible et la cause encore plus difficile à isoler."
         },
         {
           "id": "incident-keep-tiny-heap",
           "label": "Maintenir le tas très réduit et laisser tourner en espérant que la charge redescende d'elle-même",
-          "competencyScores": { "performance-measurement": 0, "zgc-g1-tradeoffs": 0 },
+          "competencyScores": {
+            "performance-measurement": 0,
+            "zgc-g1-tradeoffs": 0
+          },
           "effects": [
-            { "variable": "serviceStability", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "serviceStability",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Garder une mémoire insuffisante sous charge mène à l'OutOfMemoryError et à l'arrêt du service, échec éliminatoire."
         }
       ],
       "transitions": [
-        { "whenState": "serviceStability < 0", "nextNodeId": "failed" },
-        { "whenState": "default", "nextNodeId": "success" }
+        {
+          "whenState": "serviceStability < 0",
+          "nextNodeId": "failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "success"
+        }
       ],
       "terminal": false
     },

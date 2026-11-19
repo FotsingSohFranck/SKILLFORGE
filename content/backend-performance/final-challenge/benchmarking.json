@@ -4,8 +4,17 @@
   "title": "Un chiffre de benchmark auquel on peut se fier",
   "objective": "Produire une mesure de benchmark fiable (préchauffage, répétitions, consommation du résultat, conditions réalistes) avant de décider un changement, pour ne pas s'engager sur un chiffre faux.",
   "briefing": "Un collègue affirme que sa nouvelle fonction de hachage est « 50 fois plus rapide » et veut la déployer. Son benchmark : une seule exécution, juste après le démarrage de la JVM, résultat ignoré, pendant qu'un build Maven tournait. Ton rôle est de refonder la mesure avant d'autoriser le moindre changement. Contrainte : la décision de déploiement dépendra de ce chiffre, il doit être juste.",
-  "competencies": ["benchmark-methodology", "jvm-warmup", "result-interpretation"],
-  "competencyWeights": { "benchmark-methodology": 40, "jvm-warmup": 30, "result-interpretation": 30 },
+  "introConcept": "fc-data",
+  "competencies": [
+    "benchmark-methodology",
+    "jvm-warmup",
+    "result-interpretation"
+  ],
+  "competencyWeights": {
+    "benchmark-methodology": 40,
+    "jvm-warmup": 30,
+    "result-interpretation": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "corriger-le-banc",
@@ -24,38 +33,64 @@
       "context": "Le benchmark du collègue n'a ni warmup ni répétitions, ignore son résultat et tourne sur une machine occupée. Sur la JVM, le code est d'abord interprété puis compilé par le JIT.",
       "event": "Comment rends-tu la mesure fiable ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["benchmark-methodology", "jvm-warmup"],
+      "competencies": [
+        "benchmark-methodology",
+        "jvm-warmup"
+      ],
       "choices": [
         {
           "id": "warmup-repeat-consume",
           "label": "Ajouter des itérations de chauffe jetées, répéter des milliers de fois, consommer le résultat pour empêcher son élimination, et mesurer sur une machine au repos (idéalement avec JMH)",
-          "competencyScores": { "benchmark-methodology": 40, "jvm-warmup": 30 },
+          "competencyScores": {
+            "benchmark-methodology": 40,
+            "jvm-warmup": 30
+          },
           "effects": [
-            { "variable": "benchBiasRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "benchBiasRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Warmup pour laisser le JIT compiler le code chaud, répétitions pour agréger, consommation du résultat contre le code mort, machine au repos : la mesure devient représentative."
         },
         {
           "id": "more-iterations-only",
           "label": "Garder le banc mais augmenter juste le nombre de tours de boucle, sans warmup ni consommation du résultat",
-          "competencyScores": { "benchmark-methodology": 15 },
+          "competencyScores": {
+            "benchmark-methodology": 15
+          },
           "effects": [
-            { "variable": "benchBiasRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "benchBiasRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Plus d'itérations ne corrige ni l'absence de warmup ni le code mort : le JIT peut toujours supprimer le calcul et les premiers tours faussent tout."
         },
         {
           "id": "trust-single-run",
           "label": "Accepter le chiffre « 50x » tel quel : une mesure suffit, inutile de compliquer",
-          "competencyScores": { "benchmark-methodology": 0, "jvm-warmup": 0 },
+          "competencyScores": {
+            "benchmark-methodology": 0,
+            "jvm-warmup": 0
+          },
           "effects": [
-            { "variable": "benchBiasRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "benchBiasRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une exécution unique, à froid, résultat ignoré, machine occupée : chacun de ces biais à lui seul invalide le chiffre."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "interpreter-les-resultats" }
+        {
+          "whenState": "default",
+          "nextNodeId": "interpreter-les-resultats"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +100,68 @@
       "context": "Le banc refondé tourne. Les deux fonctions ont une moyenne proche, mais la nouvelle a des pics marqués de temps en temps. Les volumes du banc sont minuscules comparés à la production.",
       "event": "Comment conclus-tu à partir de ces résultats ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["result-interpretation", "benchmark-methodology"],
+      "competencies": [
+        "result-interpretation",
+        "benchmark-methodology"
+      ],
       "choices": [
         {
           "id": "percentiles-realistic",
           "label": "Regarder les percentiles (p50, p95, p99) et pas seulement la moyenne, et rejouer avec des volumes et des données proches de la production avant de trancher",
-          "competencyScores": { "result-interpretation": 30, "benchmark-methodology": 10 },
+          "competencyScores": {
+            "result-interpretation": 30,
+            "benchmark-methodology": 10
+          },
           "effects": [
-            { "variable": "benchBiasRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "benchBiasRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "La moyenne cache les pics ; les percentiles les révèlent. Et un banc sur peu de données ne prédit pas le comportement à grande échelle."
         },
         {
           "id": "average-wins",
           "label": "Comparer uniquement les moyennes et déclarer gagnante celle qui a la plus basse",
-          "competencyScores": { "result-interpretation": 8 },
+          "competencyScores": {
+            "result-interpretation": 8
+          },
           "effects": [
-            { "variable": "benchBiasRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "benchBiasRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Deux systèmes de même moyenne peuvent avoir des queues très différentes : conclure sur la seule moyenne masque les pics subis par les utilisateurs."
         },
         {
           "id": "change-many-vars",
           "label": "Pour « aller plus vite », changer en même temps la machine, les données et la fonction, puis comparer",
-          "competencyScores": { "result-interpretation": 0, "benchmark-methodology": 0 },
+          "competencyScores": {
+            "result-interpretation": 0,
+            "benchmark-methodology": 0
+          },
           "effects": [
-            { "variable": "benchBiasRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "benchBiasRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Changer plusieurs variables à la fois rend la comparaison ininterprétable : on ne saura jamais ce qui a causé l'écart."
         }
       ],
       "transitions": [
-        { "whenState": "benchBiasRisk >= 3", "nextNodeId": "incident-deploiement" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "benchBiasRisk >= 3",
+          "nextNodeId": "incident-deploiement"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +171,53 @@
       "context": "La nouvelle fonction a été déployée sur la foi du banc biaisé. En production, sur de gros volumes, elle est en réalité plus lente et la latence a grimpé.",
       "event": "Que fais-tu face à cette décision prise sur un mauvais chiffre ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["benchmark-methodology", "result-interpretation"],
+      "competencies": [
+        "benchmark-methodology",
+        "result-interpretation"
+      ],
       "choices": [
         {
           "id": "remeasure-and-revert",
           "label": "Rejouer un benchmark fiable à l'échelle réelle, prouver que l'ancienne version était meilleure, revenir en arrière, puis documenter la méthode de mesure",
-          "competencyScores": { "benchmark-methodology": 35, "result-interpretation": 20 },
+          "competencyScores": {
+            "benchmark-methodology": 35,
+            "result-interpretation": 20
+          },
           "effects": [
-            { "variable": "benchBiasRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "benchBiasRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une mesure fiable à l'échelle réelle tranche enfin : on restaure la bonne version et on empêche la récidive par la méthode."
         },
         {
           "id": "keep-and-hope",
           "label": "Garder la nouvelle version en production, « le chiffre du banc ne peut pas se tromper »",
-          "competencyScores": { "benchmark-methodology": 0, "result-interpretation": 0 },
+          "competencyScores": {
+            "benchmark-methodology": 0,
+            "result-interpretation": 0
+          },
           "effects": [
-            { "variable": "decisionIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "decisionIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On s'accroche à un chiffre faux et on laisse la production se dégrader : la décision n'est plus défendable (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "decisionIntegrity < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "decisionIntegrity < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

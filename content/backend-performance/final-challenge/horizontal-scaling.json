@@ -4,8 +4,17 @@
   "title": "Rendre un service scalable sans état",
   "objective": "Rendre une application scalable horizontalement en déportant l'état hors des instances (session et verrous dans un store partagé), au lieu de s'appuyer sur la mémoire locale ou des sticky sessions fragiles.",
   "briefing": "Une API de réservation de SkillForge garde en mémoire locale de chaque instance la session utilisateur et une table des sièges temporairement bloqués. L'équipe veut passer de 1 à 4 instances derrière un load balancer, mais constate des paniers vidés et deux personnes qui réservent parfois le même siège. Ton rôle est de rendre l'application sans état pour qu'elle scale. Contrainte : pas de double réservation, quelle que soit l'instance qui reçoit la requête.",
-  "competencies": ["stateless-design", "shared-state-store", "scaling-tradeoffs"],
-  "competencyWeights": { "stateless-design": 40, "shared-state-store": 35, "scaling-tradeoffs": 25 },
+  "introConcept": "fc-data",
+  "competencies": [
+    "stateless-design",
+    "shared-state-store",
+    "scaling-tradeoffs"
+  ],
+  "competencyWeights": {
+    "stateless-design": 40,
+    "shared-state-store": 35,
+    "scaling-tradeoffs": 25
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "deporter-l-etat",
@@ -24,38 +33,64 @@
       "context": "Derrière le load balancer, deux requêtes d'un même utilisateur peuvent atterrir sur deux instances différentes. La session et la table des verrous vivent dans la mémoire locale de chaque instance.",
       "event": "Comment rends-tu l'application sans état ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["stateless-design", "shared-state-store"],
+      "competencies": [
+        "stateless-design",
+        "shared-state-store"
+      ],
       "choices": [
         {
           "id": "externalize-state",
           "label": "Déporter la session dans un store partagé (Redis ou base) et gérer les verrous de sièges dans ce store commun, pour que toutes les instances voient le même état",
-          "competencyScores": { "stateless-design": 40, "shared-state-store": 20 },
+          "competencyScores": {
+            "stateless-design": 40,
+            "shared-state-store": 20
+          },
           "effects": [
-            { "variable": "statefulRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "statefulRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'état ne disparaît pas, on le déporte : une fois session et verrous dans un store partagé, les instances deviennent interchangeables et scalables."
         },
         {
           "id": "sticky-sessions",
           "label": "Activer des sticky sessions pour renvoyer chaque utilisateur toujours sur la même instance, sans toucher au code",
-          "competencyScores": { "stateless-design": 12 },
+          "competencyScores": {
+            "stateless-design": 12
+          },
           "effects": [
-            { "variable": "statefulRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "statefulRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Les sticky sessions masquent le problème de session mais restent fragiles (une instance tombe, la session est perdue) et ne résolvent pas les verrous partagés : pis-aller de dépannage."
         },
         {
           "id": "replicate-memory",
           "label": "Copier périodiquement la mémoire locale d'une instance vers les autres pour les synchroniser",
-          "competencyScores": { "stateless-design": 0, "shared-state-store": 0 },
+          "competencyScores": {
+            "stateless-design": 0,
+            "shared-state-store": 0
+          },
           "effects": [
-            { "variable": "statefulRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "statefulRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Synchroniser des mémoires locales est lent et incohérent : entre deux copies, deux instances voient des états différents et réservent le même siège."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "verrous-partages" }
+        {
+          "whenState": "default",
+          "nextNodeId": "verrous-partages"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +100,68 @@
       "context": "Le blocage temporaire d'un siège pendant le paiement doit être vu par toutes les instances, sinon deux clients sur deux instances différentes peuvent réserver le même siège.",
       "event": "Comment garantis-tu l'unicité du verrou entre instances ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["shared-state-store", "scaling-tradeoffs"],
+      "competencies": [
+        "shared-state-store",
+        "scaling-tradeoffs"
+      ],
       "choices": [
         {
           "id": "atomic-shared-lock",
           "label": "Poser le verrou de siège dans le store partagé de façon atomique avec expiration (par exemple SET siege:123 client:42 NX EX 300, ou une ligne en base avec contrainte d'unicité)",
-          "competencyScores": { "shared-state-store": 35, "scaling-tradeoffs": 20 },
+          "competencyScores": {
+            "shared-state-store": 35,
+            "scaling-tradeoffs": 20
+          },
           "effects": [
-            { "variable": "statefulRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "statefulRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Un verrou atomique (NX) ou une contrainte d'unicité garantit qu'un seul gagne le siège, quelle que soit l'instance, et l'expiration évite les blocages éternels."
         },
         {
           "id": "check-then-set",
           "label": "Lire si le siège est libre dans le store, puis l'écrire en deux opérations séparées",
-          "competencyScores": { "shared-state-store": 10 },
+          "competencyScores": {
+            "shared-state-store": 10
+          },
           "effects": [
-            { "variable": "statefulRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "statefulRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un lire-puis-écrire non atomique laisse deux instances voir le siège libre en même temps et l'écrire toutes les deux : la double réservation revient."
         },
         {
           "id": "local-lock-again",
           "label": "Garder les verrous en mémoire locale et compter sur les sticky sessions pour que ça tienne",
-          "competencyScores": { "shared-state-store": 0, "scaling-tradeoffs": 0 },
+          "competencyScores": {
+            "shared-state-store": 0,
+            "scaling-tradeoffs": 0
+          },
           "effects": [
-            { "variable": "statefulRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "statefulRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Des verrous locaux ne sont pas vus par les autres instances : deux clients sur deux instances réservent le même siège. L'état partagé est indispensable."
         }
       ],
       "transitions": [
-        { "whenState": "statefulRisk >= 3", "nextNodeId": "incident-double-reservation" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "statefulRisk >= 3",
+          "nextNodeId": "incident-double-reservation"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +171,53 @@
       "context": "L'état est resté local. Après le passage à 4 instances, des clients perdent leur panier et deux personnes ont réservé le même siège : un conflit remonte au support.",
       "event": "Comment corriges-tu durablement ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["shared-state-store", "stateless-design"],
+      "competencies": [
+        "shared-state-store",
+        "stateless-design"
+      ],
       "choices": [
         {
           "id": "move-to-shared-store",
           "label": "Déporter session et verrous vers le store partagé avec verrou atomique et expiration, rendre les instances interchangeables, puis valider qu'un seul client obtient chaque siège",
-          "competencyScores": { "shared-state-store": 35, "stateless-design": 20 },
+          "competencyScores": {
+            "shared-state-store": 35,
+            "stateless-design": 20
+          },
           "effects": [
-            { "variable": "statefulRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "statefulRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une fois l'état sorti des instances et le verrou rendu atomique dans le store commun, la session suit l'utilisateur partout et la double réservation devient impossible."
         },
         {
           "id": "sticky-only",
           "label": "Se contenter d'activer les sticky sessions et considérer le problème réglé",
-          "competencyScores": { "shared-state-store": 0, "stateless-design": 0 },
+          "competencyScores": {
+            "shared-state-store": 0,
+            "stateless-design": 0
+          },
           "effects": [
-            { "variable": "sessionIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "sessionIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Les sticky sessions ne partagent pas les verrous et tombent avec l'instance : paniers perdus et double réservation persistent (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "sessionIntegrity < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "sessionIntegrity < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

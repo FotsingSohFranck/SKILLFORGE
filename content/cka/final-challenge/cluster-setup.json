@@ -4,8 +4,17 @@
   "title": "Amorcer un cluster conforme, du premier nœud aux composants",
   "objective": "Mettre en place un cluster kubeadm sain : comprendre le rôle de chaque composant du plan de contrôle, poser des bases d'administration correctes et éviter les décisions qui compromettent l'état du cluster.",
   "briefing": "Tu es l'administrateur chargé de livrer un nouveau cluster Kubernetes auto-géré pour une équipe interne. Rien n'est encore en place : il faut choisir comment amorcer le plan de contrôle, situer chaque composant (API server, etcd, scheduler, controller-manager, kubelet) et poser des fondations propres. Une précédente tentative d'un collègue a bâclé les prérequis et laissé un cluster instable. Tu dois faire mieux, par étapes vérifiables.",
-  "competencies": ["cluster-architecture", "kubeadm-bootstrap", "control-plane-components"],
-  "competencyWeights": { "cluster-architecture": 35, "kubeadm-bootstrap": 35, "control-plane-components": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "cluster-architecture",
+    "kubeadm-bootstrap",
+    "control-plane-components"
+  ],
+  "competencyWeights": {
+    "cluster-architecture": 35,
+    "kubeadm-bootstrap": 35,
+    "control-plane-components": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-bootstrap",
@@ -24,38 +33,65 @@
       "context": "La machine est neuve. Avant `kubeadm init`, trois briques doivent être présentes (runtime CRI, kubelet, binaires) et des prérequis système sont attendus (swap désactivé, br_netfilter, sysctl réseau).",
       "event": "Comment amorces-tu le plan de contrôle ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["cluster-architecture", "kubeadm-bootstrap"],
+      "competencies": [
+        "cluster-architecture",
+        "kubeadm-bootstrap"
+      ],
       "choices": [
         {
           "id": "preflight-then-init",
           "label": "Vérifier les prérequis (containerd + SystemdCgroup, swap off, br_netfilter, sysctl), lancer `kubeadm init` avec un `--pod-network-cidr` cohérent, poser le kubeconfig admin, puis installer un CNI",
-          "competencyScores": { "cluster-architecture": 35, "kubeadm-bootstrap": 30 },
+          "competencyScores": {
+            "cluster-architecture": 35,
+            "kubeadm-bootstrap": 30
+          },
           "effects": [
-            { "variable": "setupRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "setupRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "C'est la séquence conforme : les preflight checks passent, le plan de contrôle s'amorce proprement, et le CNI rend les nœuds Ready. Chaque étape est vérifiable."
         },
         {
           "id": "init-skip-preflight",
           "label": "Forcer `kubeadm init` en ignorant les preflight checks pour aller plus vite, et régler les détails après coup",
-          "competencyScores": { "cluster-architecture": 12, "kubeadm-bootstrap": 10 },
+          "competencyScores": {
+            "cluster-architecture": 12,
+            "kubeadm-bootstrap": 10
+          },
           "effects": [
-            { "variable": "setupRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "setupRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Ignorer les preflight checks (swap, cgroup driver, sysctl) laisse un kubelet instable : le cluster démarre parfois, mais les symptômes resurgissent plus tard."
         },
         {
           "id": "manual-components",
           "label": "Installer chaque composant du plan de contrôle à la main, sans kubeadm, pour « tout maîtriser »",
-          "competencyScores": { "cluster-architecture": 0, "kubeadm-bootstrap": 0 },
+          "competencyScores": {
+            "cluster-architecture": 0,
+            "kubeadm-bootstrap": 0
+          },
           "effects": [
-            { "variable": "setupRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "setupRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Monter l'API server, etcd et le reste à la main sans outillage multiplie les erreurs de certificats et de configuration : hors cadre CKA et source d'un cluster bancal."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "situate-components" }
+        {
+          "whenState": "default",
+          "nextNodeId": "situate-components"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Le cluster répond. Sur un cluster kubeadm, les composants du plan de contrôle sont des pods statiques dont les manifestes vivent dans `/etc/kubernetes/manifests`, et etcd stocke tout l'état.",
       "event": "Comment poses-tu des bases d'exploitation saines ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["control-plane-components", "cluster-architecture"],
+      "competencies": [
+        "control-plane-components",
+        "cluster-architecture"
+      ],
       "choices": [
         {
           "id": "locate-and-backup",
           "label": "Repérer les manifestes statiques, savoir lire leurs logs, et planifier dès maintenant une sauvegarde régulière d'etcd",
-          "competencyScores": { "control-plane-components": 30, "cluster-architecture": 20 },
+          "competencyScores": {
+            "control-plane-components": 30,
+            "cluster-architecture": 20
+          },
           "effects": [
-            { "variable": "setupRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "setupRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Connaître l'emplacement des composants et sauvegarder etcd sont les réflexes d'administrateur : on sait diagnostiquer et on protège l'état du cluster."
         },
         {
           "id": "trust-defaults",
           "label": "Se fier aux réglages par défaut et remettre la sauvegarde d'etcd à plus tard, le temps que le cluster se stabilise",
-          "competencyScores": { "control-plane-components": 12, "cluster-architecture": 8 },
+          "competencyScores": {
+            "control-plane-components": 12,
+            "cluster-architecture": 8
+          },
           "effects": [
-            { "variable": "setupRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "setupRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Repousser la sauvegarde d'etcd laisse une fenêtre sans filet : si l'état se corrompt avant, il n'y a rien à restaurer."
         },
         {
           "id": "edit-manifests-blindly",
           "label": "Modifier les manifestes statiques au hasard pour « optimiser » les composants, sans copie de sauvegarde",
-          "competencyScores": { "control-plane-components": 0, "cluster-architecture": 0 },
+          "competencyScores": {
+            "control-plane-components": 0,
+            "cluster-architecture": 0
+          },
           "effects": [
-            { "variable": "setupRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "setupRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Éditer les manifestes sans comprendre ni sauvegarder casse le plan de contrôle : une faute sur etcd ou l'API server peut rendre le cluster inopérant."
         }
       ],
       "transitions": [
-        { "whenState": "setupRisk >= 3", "nextNodeId": "setup-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "setupRisk >= 3",
+          "nextNodeId": "setup-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +173,53 @@
       "context": "À la suite des choix précédents, le plan de contrôle devient instable et l'état du cluster menace de se corrompre.",
       "event": "Comment rétablis-tu une base saine ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["control-plane-components", "cluster-architecture"],
+      "competencies": [
+        "control-plane-components",
+        "cluster-architecture"
+      ],
       "choices": [
         {
           "id": "diagnose-and-restore",
           "label": "Lire les logs des pods statiques pour isoler la cause, corriger le manifeste fautif et restaurer l'état depuis une sauvegarde d'etcd si nécessaire",
-          "competencyScores": { "control-plane-components": 28, "cluster-architecture": 15 },
+          "competencyScores": {
+            "control-plane-components": 28,
+            "cluster-architecture": 15
+          },
           "effects": [
-            { "variable": "setupRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "setupRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On remonte à la cause via les logs des composants et on dispose d'un point de restauration : le cluster retrouve un état cohérent."
         },
         {
           "id": "wipe-and-hope",
           "label": "Réinitialiser etcd pour « repartir propre », faute de sauvegarde exploitable",
-          "competencyScores": { "control-plane-components": 0, "cluster-architecture": 0 },
+          "competencyScores": {
+            "control-plane-components": 0,
+            "cluster-architecture": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Vider etcd sans sauvegarde détruit tout l'état du cluster : aucun retour en arrière possible (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

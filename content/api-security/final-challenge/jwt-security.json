@@ -4,8 +4,17 @@
   "title": "Valider un JWT sans se faire berner",
   "objective": "Valider correctement les jetons JWT d'une API : signature, algorithme, expiration et revendications, pour qu'aucun jeton forgé ou périmé ne soit accepté.",
   "briefing": "Tu reprends une API qui valide ses JWT à la va-vite : elle fait confiance à l'en-tête alg du jeton, ne vérifie ni l'expiration ni l'audience. Un chercheur a déjà forgé un jeton admin. Ton rôle : durcir la validation avant que la faille ne soit exploitée largement.",
-  "competencies": ["signature-validation", "token-expiration", "claim-verification"],
-  "competencyWeights": { "signature-validation": 40, "token-expiration": 30, "claim-verification": 30 },
+  "introConcept": "fc-security",
+  "competencies": [
+    "signature-validation",
+    "token-expiration",
+    "claim-verification"
+  ],
+  "competencyWeights": {
+    "signature-validation": 40,
+    "token-expiration": 30,
+    "claim-verification": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "verify-signature",
@@ -24,38 +33,65 @@
       "context": "Le code lit l'en-tête alg du jeton pour choisir comment vérifier la signature. Un jeton avec alg=none ou alg=HS256 forgé passe.",
       "event": "Comment valider la signature sans se faire piéger ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["signature-validation", "claim-verification"],
+      "competencies": [
+        "signature-validation",
+        "claim-verification"
+      ],
       "choices": [
         {
           "id": "pin-algorithm",
           "label": "Fixer l'algorithme attendu côté serveur, rejeter alg=none, vérifier la signature avec la clé publique de l'émetteur (JWKS)",
-          "competencyScores": { "signature-validation": 40, "claim-verification": 20 },
+          "competencyScores": {
+            "signature-validation": 40,
+            "claim-verification": 20
+          },
           "effects": [
-            { "variable": "forgeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "forgeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Imposer l'algorithme et la clé empêche l'attaque de confusion d'algorithme et le jeton non signé : la signature redevient une vraie preuve."
         },
         {
           "id": "trust-header-alg",
           "label": "Continuer à lire alg dans l'en-tête mais refuser explicitement la valeur none",
-          "competencyScores": { "signature-validation": 15, "claim-verification": 8 },
+          "competencyScores": {
+            "signature-validation": 15,
+            "claim-verification": 8
+          },
           "effects": [
-            { "variable": "forgeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "forgeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Refuser none ne suffit pas : faire confiance à l'en-tête alg laisse l'attaque de confusion RS256/HS256, où la clé publique sert de secret HMAC."
         },
         {
           "id": "decode-only",
           "label": "Décoder le jeton pour lire les revendications sans vérifier la signature, c'est plus rapide",
-          "competencyScores": { "signature-validation": 0, "claim-verification": 0 },
+          "competencyScores": {
+            "signature-validation": 0,
+            "claim-verification": 0
+          },
           "effects": [
-            { "variable": "forgeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "forgeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un JWT est juste du Base64 : sans vérification de signature, n'importe qui forge le contenu qu'il veut, admin compris."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "check-claims" }
+        {
+          "whenState": "default",
+          "nextNodeId": "check-claims"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "La validation ne contrôle ni exp, ni iss, ni aud : un vieux jeton ou un jeton destiné à un autre service est accepté.",
       "event": "Comment valider le cycle de vie et la portée du jeton ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["token-expiration", "claim-verification"],
+      "competencies": [
+        "token-expiration",
+        "claim-verification"
+      ],
       "choices": [
         {
           "id": "validate-exp-iss-aud",
           "label": "Vérifier exp et nbf avec une tolérance d'horloge minime, contrôler iss et aud, et gérer la révocation des refresh",
-          "competencyScores": { "token-expiration": 30, "claim-verification": 25 },
+          "competencyScores": {
+            "token-expiration": 30,
+            "claim-verification": 25
+          },
           "effects": [
-            { "variable": "forgeRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "forgeRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Contrôler l'expiration ferme la fenêtre d'un jeton volé ; vérifier iss/aud empêche de rejouer un jeton émis pour un autre public."
         },
         {
           "id": "check-exp-only",
           "label": "Vérifier uniquement l'expiration, l'émetteur et l'audience sont implicites dans notre système",
-          "competencyScores": { "token-expiration": 15, "claim-verification": 8 },
+          "competencyScores": {
+            "token-expiration": 15,
+            "claim-verification": 8
+          },
           "effects": [
-            { "variable": "forgeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "forgeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Sans contrôle d'audience, un jeton valide émis pour un autre service de la même autorité est accepté ici : rejeu inter-services possible."
         },
         {
           "id": "ignore-expiry",
           "label": "Ignorer l'expiration pour éviter de déconnecter les utilisateurs actifs",
-          "competencyScores": { "token-expiration": 0, "claim-verification": 0 },
+          "competencyScores": {
+            "token-expiration": 0,
+            "claim-verification": 0
+          },
           "effects": [
-            { "variable": "forgeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "forgeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un jeton sans expiration effective est un jeton éternel : une fuite unique donne un accès permanent et irrévocable."
         }
       ],
       "transitions": [
-        { "whenState": "forgeRisk >= 3", "nextNodeId": "forgery-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "forgeRisk >= 3",
+          "nextNodeId": "forgery-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,39 +173,69 @@
       "context": "On détecte des requêtes privilégiées portant un jeton admin qui n'a jamais été émis par le serveur d'authentification.",
       "event": "Comment réagir au jeton forgé ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["signature-validation", "claim-verification"],
+      "competencies": [
+        "signature-validation",
+        "claim-verification"
+      ],
       "choices": [
         {
           "id": "enforce-rotate-revoke",
           "label": "Imposer la validation stricte de signature et d'algorithme, faire tourner la clé de signature et révoquer les sessions suspectes",
-          "competencyScores": { "signature-validation": 30, "claim-verification": 25 },
+          "competencyScores": {
+            "signature-validation": 30,
+            "claim-verification": 25
+          },
           "effects": [
-            { "variable": "forgeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "forgeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On rend la forge impossible, on invalide la clé potentiellement devinée et on coupe les accès frauduleux : les jetons redeviennent fiables."
         },
         {
           "id": "block-token-value",
           "label": "Ajouter le jeton forgé observé à une liste noire et laisser la validation en l'état",
-          "competencyScores": { "signature-validation": 8, "claim-verification": 5 },
+          "competencyScores": {
+            "signature-validation": 8,
+            "claim-verification": 5
+          },
           "effects": [
-            { "variable": "forgeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "forgeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Mettre un jeton en liste noire ne change rien : l'attaquant en forge un autre instantanément tant que la validation reste faible."
         },
         {
           "id": "ignore-forgery",
           "label": "Supposer une fausse alerte de la supervision et ne rien changer",
-          "competencyScores": { "signature-validation": 0, "claim-verification": 0 },
+          "competencyScores": {
+            "signature-validation": 0,
+            "claim-verification": 0
+          },
           "effects": [
-            { "variable": "forgedAccess", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "forgedAccess",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Laisser un jeton forgé accéder à des privilèges admin, c'est accepter l'usurpation d'identité : échec direct (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "forgedAccess < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "forgedAccess < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

@@ -4,8 +4,17 @@
   "title": "Docker, l'OCI et la pile d'exécution",
   "objective": "Faire des choix d'écosystème cohérents en s'appuyant sur les standards OCI et la vraie pile d'exécution (runc, containerd), plutôt que sur des idées reçues sur Docker et Kubernetes.",
   "briefing": "Tu es ingénieur de plateforme. La direction s'inquiète : « Kubernetes a abandonné Docker, nos images vont-elles cesser de fonctionner ? » En parallèle, on veut livrer une image qui tourne sur des serveurs ARM et x86, et durcir un hôte en réduisant la surface du daemon. On te demande de trancher en t'appuyant sur les standards OCI et l'architecture réelle de l'exécution.",
-  "competencies": ["standards-oci", "pile-execution", "runtimes-alternatives"],
-  "competencyWeights": { "standards-oci": 34, "pile-execution": 33, "runtimes-alternatives": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "standards-oci",
+    "pile-execution",
+    "runtimes-alternatives"
+  ],
+  "competencyWeights": {
+    "standards-oci": 34,
+    "pile-execution": 33,
+    "runtimes-alternatives": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "kubernetes-dropped-docker",
@@ -24,38 +33,65 @@
       "context": "La phrase sème la panique. Il faut clarifier ce qu'elle signifie vraiment pour vos images et vos pipelines.",
       "event": "Quelle est ta réponse technique ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["standards-oci", "pile-execution"],
+      "competencies": [
+        "standards-oci",
+        "pile-execution"
+      ],
       "choices": [
         {
           "id": "oci-images-unchanged",
           "label": "Expliquer que Kubernetes a seulement retiré dockershim (la couche qui parlait au daemon Docker) : les images restent au format OCI et tournent via containerd, donc rien à reconstruire",
-          "competencyScores": { "standards-oci": 30, "pile-execution": 28 },
+          "competencyScores": {
+            "standards-oci": 30,
+            "pile-execution": 28
+          },
           "effects": [
-            { "variable": "confusionRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "confusionRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Les images produites par Docker sont des images OCI standard ; Kubernetes les exécute toujours via containerd/CRI. L'abandon concerne l'intégration du daemon, pas le format d'image."
         },
         {
           "id": "rebuild-to-be-safe",
           "label": "Par prudence, planifier la reconstruction de toutes les images dans un autre outil",
-          "competencyScores": { "standards-oci": 10, "pile-execution": 8 },
+          "competencyScores": {
+            "standards-oci": 10,
+            "pile-execution": 8
+          },
           "effects": [
-            { "variable": "confusionRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "confusionRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Travail inutile né d'un malentendu : le format OCI garantit déjà la compatibilité, reconstruire ne change rien et introduit du risque."
         },
         {
           "id": "abandon-docker-images",
           "label": "Conclure que les images Docker sont obsolètes et tout migrer en urgence vers un format maison",
-          "competencyScores": { "standards-oci": 0, "pile-execution": 0 },
+          "competencyScores": {
+            "standards-oci": 0,
+            "pile-execution": 0
+          },
           "effects": [
-            { "variable": "confusionRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "confusionRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Contresens complet : il n'existe pas de « format Docker » distinct de l'OCI, et casser la chaîne pour un format maison détruit la portabilité."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "multi-arch-image" }
+        {
+          "whenState": "default",
+          "nextNodeId": "multi-arch-image"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Les serveurs de prod sont un mélange d'ARM et d'x86. La même référence d'image doit fonctionner partout.",
       "event": "Comment produis-tu une image qui marche sur les deux architectures ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["runtimes-alternatives", "standards-oci"],
+      "competencies": [
+        "runtimes-alternatives",
+        "standards-oci"
+      ],
       "choices": [
         {
           "id": "buildx-manifest-list",
           "label": "Construire une image multi-arch avec BuildKit/buildx et publier une manifest list OCI : le runtime choisit automatiquement la bonne variante",
-          "competencyScores": { "runtimes-alternatives": 28, "standards-oci": 28 },
+          "competencyScores": {
+            "runtimes-alternatives": 28,
+            "standards-oci": 28
+          },
           "effects": [
-            { "variable": "portabiliteRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "portabiliteRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une manifest list OCI regroupe plusieurs images sous un même tag ; containerd sélectionne la variante correspondant à l'architecture de l'hôte. Une seule référence, deux architectures servies."
         },
         {
           "id": "two-tags",
           "label": "Publier deux tags séparés (image-arm et image-amd64) et laisser chaque équipe choisir le bon",
-          "competencyScores": { "runtimes-alternatives": 14, "standards-oci": 12 },
+          "competencyScores": {
+            "runtimes-alternatives": 14,
+            "standards-oci": 12
+          },
           "effects": [
-            { "variable": "portabiliteRisk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "portabiliteRisk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Fonctionne mais reporte sur les humains un choix que la manifest list fait automatiquement : source d'erreurs de déploiement (mauvaise variante sur le mauvais hôte)."
         },
         {
           "id": "amd64-only",
           "label": "Ne construire que pour x86 et émuler sur les hôtes ARM au runtime",
-          "competencyScores": { "runtimes-alternatives": 0, "standards-oci": 0 },
+          "competencyScores": {
+            "runtimes-alternatives": 0,
+            "standards-oci": 0
+          },
           "effects": [
-            { "variable": "portabiliteRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "portabiliteRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'émulation est lente et fragile en production ; on ignore le support multi-arch natif de l'OCI pour un résultat dégradé."
         }
       ],
       "transitions": [
-        { "whenState": "confusionRisk >= 3", "nextNodeId": "rushed-migration-incident" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "confusionRisk >= 3",
+          "nextNodeId": "rushed-migration-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +173,53 @@
       "context": "Sur la base de la panique « plus de Docker », une reconstruction massive a été lancée et a cassé des pipelines. Il faut aussi durcir l'hôte.",
       "event": "Comment rétablir la situation et réduire la surface d'exécution ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["pile-execution", "runtimes-alternatives"],
+      "competencies": [
+        "pile-execution",
+        "runtimes-alternatives"
+      ],
       "choices": [
         {
           "id": "revert-and-harden",
           "label": "Annuler la migration inutile (les images OCI étaient déjà bonnes) et durcir l'hôte en passant à un runtime minimal rootless (containerd/nerdctl ou Podman) là où le daemon complet n'est pas nécessaire",
-          "competencyScores": { "pile-execution": 20, "runtimes-alternatives": 28 },
+          "competencyScores": {
+            "pile-execution": 20,
+            "runtimes-alternatives": 28
+          },
           "effects": [
-            { "variable": "confusionRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "confusionRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On restaure la chaîne et on réduit vraiment la surface d'attaque : un runtime OCI minimal en rootless retire le daemon root tout en exécutant les mêmes images standard."
         },
         {
           "id": "keep-rebuilding",
           "label": "Continuer la reconstruction de toutes les images dans un format maison, tant qu'on y est",
-          "competencyScores": { "pile-execution": 0, "runtimes-alternatives": 0 },
+          "competencyScores": {
+            "pile-execution": 0,
+            "runtimes-alternatives": 0
+          },
           "effects": [
-            { "variable": "fiabiliteLivraison", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "fiabiliteLivraison",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On persiste dans l'erreur : un format propriétaire casse la portabilité OCI et fragilise durablement la livraison (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "fiabiliteLivraison < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "fiabiliteLivraison < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

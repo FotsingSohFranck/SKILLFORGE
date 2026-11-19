@@ -4,8 +4,17 @@
   "title": "Des montants qui débordent en silence",
   "objective": "Choisir les types scalaires et la mutabilité qui empêchent tout débordement d'entier non maîtrisé dans un calcul financier.",
   "briefing": "Tu travailles sur un module de facturation. En production, un total devient subitement négatif : une multiplication d'entiers a débordé sans que personne ne le voie. On te demande de rendre les calculs de montants sûrs par construction, en choisissant les bons types et la bonne mutabilité.",
-  "competencies": ["choix-des-types", "securite-numerique", "controle-mutabilite"],
-  "competencyWeights": { "choix-des-types": 30, "securite-numerique": 40, "controle-mutabilite": 30 },
+  "introConcept": "fc-code",
+  "competencies": [
+    "choix-des-types",
+    "securite-numerique",
+    "controle-mutabilite"
+  ],
+  "competencyWeights": {
+    "choix-des-types": 30,
+    "securite-numerique": 40,
+    "controle-mutabilite": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choisir-type-montant",
@@ -24,31 +33,66 @@
       "context": "Les montants sont stockés en centimes et peuvent atteindre des valeurs élevées lors d'agrégations. Actuellement ils tiennent dans un i32.",
       "event": "Quel type scalaire choisir pour représenter un montant en centimes ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["choix-des-types", "securite-numerique"],
+      "competencies": [
+        "choix-des-types",
+        "securite-numerique"
+      ],
       "choices": [
         {
           "id": "i64-explicite",
           "label": "Passer à i64 (ou un type monétaire dédié) dimensionné pour les agrégats, avec le domaine documenté",
-          "competencyScores": { "choix-des-types": 30, "securite-numerique": 25 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "competencyScores": {
+            "choix-des-types": 30,
+            "securite-numerique": 25
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
           "rationale": "Un type assez large pour le pire cas d'agrégation supprime la cause structurelle du débordement ; l'intention est explicite."
         },
         {
           "id": "garder-i32-cast",
           "label": "Garder i32 et insérer des casts as i64 ponctuels là où ça déborde",
-          "competencyScores": { "choix-des-types": 8, "securite-numerique": 6 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "competencyScores": {
+            "choix-des-types": 8,
+            "securite-numerique": 6
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
           "rationale": "Les casts dispersés masquent le problème sans garantir qu'on les a tous mis : le débordement réapparaît au prochain calcul oublié."
         },
         {
           "id": "flottant-pour-montant",
           "label": "Utiliser f64 pour ne plus se soucier des bornes d'entiers",
-          "competencyScores": { "choix-des-types": 0, "securite-numerique": 0 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "competencyScores": {
+            "choix-des-types": 0,
+            "securite-numerique": 0
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
           "rationale": "Le flottant introduit des erreurs d'arrondi sur l'argent : on échange un bug visible contre des écarts comptables insidieux."
         }
       ],
-      "transitions": [ { "whenState": "default", "nextNodeId": "gerer-overflow" } ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "gerer-overflow"
+        }
+      ],
       "terminal": false
     },
     {
@@ -57,33 +101,69 @@
       "context": "En debug, Rust panique sur overflow ; en release, il enroule (wrapping) silencieusement. Une variable accumule les montants au fil d'une boucle.",
       "event": "Comment rendre l'accumulation sûre quel que soit le profil de compilation ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["securite-numerique", "controle-mutabilite"],
+      "competencies": [
+        "securite-numerique",
+        "controle-mutabilite"
+      ],
       "choices": [
         {
           "id": "checked-add",
           "label": "Accumuler avec checked_add et traiter explicitement le dépassement comme une erreur métier",
-          "competencyScores": { "securite-numerique": 32, "controle-mutabilite": 20 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "competencyScores": {
+            "securite-numerique": 32,
+            "controle-mutabilite": 20
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
           "rationale": "checked_add rend le dépassement visible et géré en release comme en debug ; l'accumulateur reste un mut local maîtrisé."
         },
         {
           "id": "tout-mut-global",
           "label": "Rendre toutes les variables mut et additionner directement, on verra bien en test",
-          "competencyScores": { "securite-numerique": 8, "controle-mutabilite": 6 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "competencyScores": {
+            "securite-numerique": 8,
+            "controle-mutabilite": 6
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
           "rationale": "La mutabilité large brouille le raisonnement et le + ordinaire enroule en release : le débordement peut repasser inaperçu."
         },
         {
           "id": "wrapping-add",
           "label": "Utiliser wrapping_add pour ne jamais paniquer",
-          "competencyScores": { "securite-numerique": 0, "controle-mutabilite": 0 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "competencyScores": {
+            "securite-numerique": 0,
+            "controle-mutabilite": 0
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
           "rationale": "wrapping_add transforme un dépassement en résultat faux mais silencieux : c'est précisément le total négatif observé en production."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "incident-total-faux" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "incident-total-faux"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -93,26 +173,53 @@
       "context": "Un client reçoit une facture au montant négatif. Le calcul a enroulé sans alerte.",
       "event": "Comment réagir pour sécuriser durablement le calcul ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["securite-numerique", "choix-des-types"],
+      "competencies": [
+        "securite-numerique",
+        "choix-des-types"
+      ],
       "choices": [
         {
           "id": "corriger-et-tester-bornes",
           "label": "Corriger le type, remplacer les additions par des opérations vérifiées et ajouter des tests aux bornes (valeurs maximales)",
-          "competencyScores": { "securite-numerique": 30, "choix-des-types": 10 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "competencyScores": {
+            "securite-numerique": 30,
+            "choix-des-types": 10
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
           "rationale": "On traite la cause et on prouve l'absence de débordement par des tests ciblés : l'invariant numérique devient structurel."
         },
         {
           "id": "activer-wrapping-release",
           "label": "Laisser le wrapping actif en release et corriger la facture à la main",
-          "competencyScores": { "securite-numerique": 0, "choix-des-types": 0 },
-          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "competencyScores": {
+            "securite-numerique": 0,
+            "choix-des-types": 0
+          },
+          "effects": [
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
           "rationale": "On continue de servir des montants faux en silence : atteinte directe à l'intégrité des données financières (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

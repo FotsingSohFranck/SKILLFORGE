@@ -4,8 +4,17 @@
   "title": "Cacher le chaud sans servir du périmé",
   "objective": "Introduire un cache au bon moment (après avoir assaini la base), au bon niveau, avec une stratégie d'invalidation (TTL, éviction sur écriture) et un taux de hit mesuré, sans jamais servir durablement une donnée périmée critique.",
   "briefing": "Une page très consultée de SkillForge tape la base à chaque affichage. L'équipe veut « mettre du Redis » pour accélérer, mais la requête sous-jacente fait encore un N+1 et la donnée affichée change à chaque écriture. Ton rôle est de cacher avec discipline : d'abord assainir, puis choisir le niveau et l'invalidation. Contrainte : certaines données sont sensibles à la fraîcheur et ne doivent pas être servies périmées.",
-  "competencies": ["cache-placement", "cache-invalidation", "hit-rate-awareness"],
-  "competencyWeights": { "cache-invalidation": 40, "cache-placement": 35, "hit-rate-awareness": 25 },
+  "introConcept": "fc-data",
+  "competencies": [
+    "cache-placement",
+    "cache-invalidation",
+    "hit-rate-awareness"
+  ],
+  "competencyWeights": {
+    "cache-invalidation": 40,
+    "cache-placement": 35,
+    "hit-rate-awareness": 25
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "quand-et-ou-cacher",
@@ -24,38 +33,64 @@
       "context": "La requête de la page fait encore un N+1 non corrigé. Le service tournera bientôt en plusieurs instances derrière un load balancer.",
       "event": "Comment introduis-tu le cache ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["cache-placement", "cache-invalidation"],
+      "competencies": [
+        "cache-placement",
+        "cache-invalidation"
+      ],
       "choices": [
         {
           "id": "fix-then-cache-distributed",
           "label": "D'abord corriger le N+1 et indexer, puis cacher les données chaudes et stables dans un cache distribué (Redis), partagé par toutes les instances",
-          "competencyScores": { "cache-placement": 35, "cache-invalidation": 20 },
+          "competencyScores": {
+            "cache-placement": 35,
+            "cache-invalidation": 20
+          },
           "effects": [
-            { "variable": "staleRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "staleRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le cache vient après l'assainissement : cacher une requête saine, et un cache distribué reste cohérent entre instances en scale horizontal."
         },
         {
           "id": "local-cache-now",
           "label": "Cacher tout de suite en mémoire locale de chaque instance, sans corriger le N+1",
-          "competencyScores": { "cache-placement": 12 },
+          "competencyScores": {
+            "cache-placement": 12
+          },
           "effects": [
-            { "variable": "staleRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "staleRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un cache local diverge d'une instance à l'autre et, posé sur un N+1, masque le problème : au premier trou de cache, la base reprend les milliers d'appels."
         },
         {
           "id": "cache-everything-raw",
           "label": "Cacher la requête N+1 telle quelle, le cache compensera la lenteur",
-          "competencyScores": { "cache-placement": 0, "cache-invalidation": 0 },
+          "competencyScores": {
+            "cache-placement": 0,
+            "cache-invalidation": 0
+          },
           "effects": [
-            { "variable": "staleRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "staleRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Cacher par-dessus une requête mal fichue déplace le problème sans le résoudre : dette cachée qui explose à l'invalidation."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "gerer-la-fraicheur" }
+        {
+          "whenState": "default",
+          "nextNodeId": "gerer-la-fraicheur"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +100,68 @@
       "context": "La donnée cachée change à chaque écriture. Servir une version périmée peut être pire que lent. Il faut borner le risque et vérifier que le cache sert vraiment.",
       "event": "Quelle stratégie d'invalidation adoptes-tu ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["cache-invalidation", "hit-rate-awareness"],
+      "competencies": [
+        "cache-invalidation",
+        "hit-rate-awareness"
+      ],
       "choices": [
         {
           "id": "ttl-and-evict",
           "label": "Fixer un TTL adapté à la fraîcheur tolérée et évincer l'entrée à l'écriture, puis mesurer le taux de hit pour valider que le cache apporte vraiment quelque chose",
-          "competencyScores": { "cache-invalidation": 40, "hit-rate-awareness": 20 },
+          "competencyScores": {
+            "cache-invalidation": 40,
+            "hit-rate-awareness": 20
+          },
           "effects": [
-            { "variable": "staleRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "staleRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "TTL plus éviction sur écriture bornent le risque de périmé ; mesurer le taux de hit confirme que le cache sert assez pour justifier sa complexité."
         },
         {
           "id": "long-ttl-no-evict",
           "label": "Mettre un TTL très long et ne pas évincer à l'écriture, pour maximiser le taux de hit",
-          "competencyScores": { "cache-invalidation": 10 },
+          "competencyScores": {
+            "cache-invalidation": 10
+          },
           "effects": [
-            { "variable": "staleRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "staleRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un TTL long sans éviction maximise le hit mais sert longtemps des données périmées après chaque écriture : la fraîcheur en pâtit."
         },
         {
           "id": "no-invalidation",
           "label": "Cacher sans TTL ni éviction : on vide le cache à la main si besoin",
-          "competencyScores": { "cache-invalidation": 0, "hit-rate-awareness": 0 },
+          "competencyScores": {
+            "cache-invalidation": 0,
+            "hit-rate-awareness": 0
+          },
           "effects": [
-            { "variable": "staleRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "staleRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans stratégie d'invalidation, le cache sert indéfiniment des données périmées : le vrai coût du cache, la fraîcheur, n'est pas maîtrisé."
         }
       ],
       "transitions": [
-        { "whenState": "staleRisk >= 3", "nextNodeId": "incident-donnee-perimee" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "staleRisk >= 3",
+          "nextNodeId": "incident-donnee-perimee"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +171,53 @@
       "context": "Une donnée sensible à la fraîcheur (un prix, un statut) a changé, mais le cache continue de servir l'ancienne valeur à tous les utilisateurs. Le support remonte des informations fausses affichées.",
       "event": "Comment rétablis-tu la fraîcheur ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["cache-invalidation", "cache-placement"],
+      "competencies": [
+        "cache-invalidation",
+        "cache-placement"
+      ],
       "choices": [
         {
           "id": "evict-on-write",
           "label": "Évincer (ou mettre à jour) l'entrée du cache à chaque écriture de cette donnée, ajuster le TTL, et exclure du cache ce qui ne tolère aucun retard",
-          "competencyScores": { "cache-invalidation": 40, "cache-placement": 15 },
+          "competencyScores": {
+            "cache-invalidation": 40,
+            "cache-placement": 15
+          },
           "effects": [
-            { "variable": "staleRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "staleRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Lier l'invalidation à l'écriture garantit que la donnée critique n'est jamais servie périmée ; ce qui ne tolère aucun retard n'est pas caché du tout."
         },
         {
           "id": "keep-stale",
           "label": "Laisser le cache servir l'ancienne valeur, elle expirera bien d'elle-même un jour",
-          "competencyScores": { "cache-invalidation": 0, "cache-placement": 0 },
+          "competencyScores": {
+            "cache-invalidation": 0,
+            "cache-placement": 0
+          },
           "effects": [
-            { "variable": "dataFreshness", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataFreshness",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Continuer de servir une donnée critique périmée fait prendre une information fausse pour la vérité (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataFreshness < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "dataFreshness < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

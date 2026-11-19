@@ -4,8 +4,17 @@
   "title": "Robuste sans aggraver la panne",
   "objective": "Rendre les appels robustes de façon déclarative avec des policies de résilience Dapr (retries, timeouts, circuit breakers) bien ciblées, sans amplifier une panne ni dupliquer des effets non idempotents.",
   "briefing": "Un service aval devient lent puis indisponible. Les appels s'empilent, les retries amplifient la charge et des opérations non idempotentes sont rejouées. Ton rôle : déclarer des policies de résilience Dapr adaptées (retries bornés avec backoff, timeouts, circuit breaker) et les cibler correctement. Contraintes : ne pas aggraver la panne, respecter l'idempotence, résilience déclarative plutôt que codée partout.",
-  "competencies": ["retry-policies", "circuit-breaking", "resiliency-targeting"],
-  "competencyWeights": { "retry-policies": 34, "circuit-breaking": 33, "resiliency-targeting": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "retry-policies",
+    "circuit-breaking",
+    "resiliency-targeting"
+  ],
+  "competencyWeights": {
+    "retry-policies": 34,
+    "circuit-breaking": 33,
+    "resiliency-targeting": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "define-retries",
@@ -24,39 +33,70 @@
       "context": "Les appels vers le service aval échouent par intermittence. Il faut décider comment réessayer.",
       "event": "Comment configurer les retries ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["retry-policies", "resiliency-targeting"],
+      "competencies": [
+        "retry-policies",
+        "resiliency-targeting"
+      ],
       "choices": [
         {
           "id": "bounded-backoff",
           "label": "Déclarer une policy de retry bornée avec backoff exponentiel et jitter, appliquée seulement aux opérations idempotentes, dans une ressource Resiliency",
-          "competencyScores": { "retry-policies": 34, "resiliency-targeting": 33 },
+          "competencyScores": {
+            "retry-policies": 34,
+            "resiliency-targeting": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un retry borné avec backoff et jitter absorbe le transitoire sans marteler l'aval ; le cibler sur l'idempotent évite les doublons."
         },
         {
           "id": "retry-everything",
           "label": "Activer des retries agressifs et immédiats sur tous les appels, idempotents ou non",
-          "competencyScores": { "retry-policies": 12, "resiliency-targeting": 10 },
+          "competencyScores": {
+            "retry-policies": 12,
+            "resiliency-targeting": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Médiocre : des retries sans backoff ni distinction d'idempotence amplifient la charge et rejouent des effets de bord."
         },
         {
           "id": "infinite-retries",
           "label": "Réessayer indéfiniment, sans timeout ni limite, jusqu'à ce que l'appel passe",
-          "competencyScores": { "retry-policies": 0, "resiliency-targeting": 0 },
+          "competencyScores": {
+            "retry-policies": 0,
+            "resiliency-targeting": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Des retries infinis transforment une panne transitoire en tempête de requêtes qui achève le service aval."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "add-circuitbreaker" }
+        {
+          "whenState": "default",
+          "nextNodeId": "add-circuitbreaker"
+        }
       ],
       "terminal": false
     },
@@ -66,40 +106,73 @@
       "context": "Le service aval reste indisponible plusieurs minutes. Sans protection, chaque appel attend puis échoue, et les retries continuent.",
       "event": "Comment éviter d'épuiser le système pendant la panne ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["circuit-breaking", "resiliency-targeting"],
+      "competencies": [
+        "circuit-breaking",
+        "resiliency-targeting"
+      ],
       "choices": [
         {
           "id": "timeout-and-breaker",
           "label": "Ajouter un timeout par appel et un circuit breaker qui s'ouvre après un seuil d'échecs, pour couper court et laisser l'aval récupérer avant de retenter",
-          "competencyScores": { "circuit-breaking": 33, "resiliency-targeting": 33 },
+          "competencyScores": {
+            "circuit-breaking": 33,
+            "resiliency-targeting": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 2 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Le timeout libère les appels pendus ; le circuit breaker ouvert arrête de solliciter un service à terre et le laisse se rétablir."
         },
         {
           "id": "longer-timeouts",
           "label": "Allonger fortement les timeouts pour que les appels finissent par aboutir",
-          "competencyScores": { "circuit-breaking": 12 },
+          "competencyScores": {
+            "circuit-breaking": 12
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Partiel : des timeouts très longs font s'empiler les appels en attente et épuisent les ressources de l'appelant."
         },
         {
           "id": "no-breaker",
           "label": "Ne poser aucun circuit breaker et continuer à appeler l'aval en permanence",
-          "competencyScores": { "circuit-breaking": 0, "resiliency-targeting": 0 },
+          "competencyScores": {
+            "circuit-breaking": 0,
+            "resiliency-targeting": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans coupe-circuit, on maintient la pression sur un service en panne et on l'empêche de récupérer."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "storm-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "storm-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +182,53 @@
       "context": "Les retries agressifs sur une opération non idempotente ont saturé le service aval et créé des enregistrements dupliqués. La panne s'est propagée en amont.",
       "event": "Comment sortir de la spirale ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["retry-policies", "circuit-breaking"],
+      "competencies": [
+        "retry-policies",
+        "circuit-breaking"
+      ],
       "choices": [
         {
           "id": "backoff-breaker-idempotent",
           "label": "Borner les retries avec backoff, ouvrir un circuit breaker, restreindre les retries aux opérations idempotentes, et dédupliquer les enregistrements créés",
-          "competencyScores": { "retry-policies": 34, "circuit-breaking": 33 },
+          "competencyScores": {
+            "retry-policies": 34,
+            "circuit-breaking": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Backoff et breaker cassent la tempête ; limiter les retries à l'idempotent et dédupliquer réparent et préviennent les doublons."
         },
         {
           "id": "keep-hammering",
           "label": "Garder les retries agressifs non idempotents et augmenter les ressources de l'aval pour encaisser",
-          "competencyScores": { "retry-policies": 0, "circuit-breaking": 0 },
+          "competencyScores": {
+            "retry-policies": 0,
+            "circuit-breaking": 0
+          },
           "effects": [
-            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On continue de rejouer des effets non idempotents en amplifiant la charge : panne entretenue et données dupliquées (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

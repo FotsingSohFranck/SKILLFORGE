@@ -4,8 +4,17 @@
   "title": "Least privilege pour une app et son équipe",
   "objective": "Accorder juste les droits nécessaires via Roles et RoleBindings, donner une identité propre à l'application par ServiceAccount, et vérifier les permissions sans tomber dans le tout-admin.",
   "briefing": "Tu es ingénieur sécurité plateforme. Une nouvelle application doit lire des ConfigMaps dans son namespace et une équipe de support a besoin d'un accès limité en lecture. Aujourd'hui tout tourne avec le ServiceAccount par défaut et un cluster-admin partagé « parce que c'est plus simple ». Tu dois mettre en place un contrôle d'accès au moindre privilège, sans bloquer les besoins légitimes ni laisser traîner des droits excessifs.",
-  "competencies": ["rbac-authorization", "service-account-identity", "least-privilege"],
-  "competencyWeights": { "rbac-authorization": 35, "service-account-identity": 30, "least-privilege": 35 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "rbac-authorization",
+    "service-account-identity",
+    "least-privilege"
+  ],
+  "competencyWeights": {
+    "rbac-authorization": 35,
+    "service-account-identity": 30,
+    "least-privilege": 35
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "scope-permissions",
@@ -24,38 +33,65 @@
       "context": "L'app n'a besoin que de lire des ConfigMaps dans son propre namespace. RBAC est additif : rien n'est autorisé par défaut.",
       "event": "Quelles permissions accordes-tu à l'application ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["rbac-authorization", "least-privilege"],
+      "competencies": [
+        "rbac-authorization",
+        "least-privilege"
+      ],
       "choices": [
         {
           "id": "role-get-list-configmaps",
           "label": "Créer un Role limité à get/list sur les ConfigMaps du namespace et le lier par RoleBinding à l'identité de l'app",
-          "competencyScores": { "rbac-authorization": 35, "least-privilege": 30 },
+          "competencyScores": {
+            "rbac-authorization": 35,
+            "least-privilege": 30
+          },
           "effects": [
-            { "variable": "privilegeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "privilegeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un Role au périmètre exact (verbes et ressources minimaux, dans un seul namespace) incarne le moindre privilège : l'app a juste ce qu'il lui faut."
         },
         {
           "id": "namespace-admin",
           "label": "Donner un rôle admin sur le namespace pour « ne pas avoir à y revenir »",
-          "competencyScores": { "rbac-authorization": 12, "least-privilege": 8 },
+          "competencyScores": {
+            "rbac-authorization": 12,
+            "least-privilege": 8
+          },
           "effects": [
-            { "variable": "privilegeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "privilegeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un admin de namespace donne bien plus que la lecture de ConfigMaps : surface d'attaque inutile et dérive du moindre privilège."
         },
         {
           "id": "cluster-admin-binding",
           "label": "Lier l'app à cluster-admin pour éviter tout blocage de permissions",
-          "competencyScores": { "rbac-authorization": 0, "least-privilege": 0 },
+          "competencyScores": {
+            "rbac-authorization": 0,
+            "least-privilege": 0
+          },
           "effects": [
-            { "variable": "privilegeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "privilegeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "cluster-admin sur une app, c'est les clés du cluster pour lire deux ConfigMaps : la pire violation du moindre privilège."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "give-identity" }
+        {
+          "whenState": "default",
+          "nextNodeId": "give-identity"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "L'app utilise encore le ServiceAccount default du namespace, auquel d'autres droits pourraient être attachés par ailleurs.",
       "event": "Comment gères-tu l'identité de l'application ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["service-account-identity", "least-privilege"],
+      "competencies": [
+        "service-account-identity",
+        "least-privilege"
+      ],
       "choices": [
         {
           "id": "dedicated-sa",
           "label": "Créer un ServiceAccount dédié à l'app, l'associer au pod et n'y lier que le Role minimal, en désactivant le montage du token si inutile",
-          "competencyScores": { "service-account-identity": 30, "least-privilege": 15 },
+          "competencyScores": {
+            "service-account-identity": 30,
+            "least-privilege": 15
+          },
           "effects": [
-            { "variable": "privilegeRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "privilegeRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Un ServiceAccount dédié isole l'identité de l'app et ses droits : on évite le piège du default partagé et on garde le contrôle fin des permissions."
         },
         {
           "id": "reuse-default-sa",
           "label": "Réutiliser le ServiceAccount default en lui ajoutant simplement le Role de lecture",
-          "competencyScores": { "service-account-identity": 10 },
+          "competencyScores": {
+            "service-account-identity": 10
+          },
           "effects": [
-            { "variable": "privilegeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "privilegeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Le default est partagé par tous les pods sans SA explicite : lui ajouter des droits les répand à des charges non prévues."
         },
         {
           "id": "shared-admin-token",
           "label": "Distribuer un token du compte admin partagé à l'application pour aller au plus vite",
-          "competencyScores": { "service-account-identity": 0, "least-privilege": 0 },
+          "competencyScores": {
+            "service-account-identity": 0,
+            "least-privilege": 0
+          },
           "effects": [
-            { "variable": "privilegeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "privilegeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un token admin dans une app exposée est une porte dérobée vers tout le cluster : identité et privilège partent en fumée."
         }
       ],
       "transitions": [
-        { "whenState": "privilegeRisk >= 3", "nextNodeId": "access-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "privilegeRisk >= 3",
+          "nextNodeId": "access-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "Un audit révèle qu'une identité d'application exposée sur Internet dispose de permissions bien au-delà de son besoin.",
       "event": "Comment réduis-tu l'exposition ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["least-privilege", "rbac-authorization"],
+      "competencies": [
+        "least-privilege",
+        "rbac-authorization"
+      ],
       "choices": [
         {
           "id": "audit-and-trim",
           "label": "Auditer les droits avec kubectl auth can-i, retirer les liaisons excessives et ne regranter que le strict nécessaire via un Role ciblé",
-          "competencyScores": { "least-privilege": 25, "rbac-authorization": 18 },
+          "competencyScores": {
+            "least-privilege": 25,
+            "rbac-authorization": 18
+          },
           "effects": [
-            { "variable": "privilegeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "privilegeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On vérifie précisément qui peut quoi, on supprime le superflu et on reconstruit au moindre privilège : la surface d'attaque fond."
         },
         {
           "id": "keep-admin-monitor",
           "label": "Laisser le cluster-admin en place sur l'app et se contenter de surveiller ses actions",
-          "competencyScores": { "least-privilege": 0, "rbac-authorization": 0 },
+          "competencyScores": {
+            "least-privilege": 0,
+            "rbac-authorization": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Garder un cluster-admin attaché à une app exposée offre à un attaquant le contrôle total du cluster : compromission critique (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

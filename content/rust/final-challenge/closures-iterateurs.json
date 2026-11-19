@@ -4,8 +4,17 @@
   "title": "Des boucles aux chaînes d'itérateurs",
   "objective": "Refactorer un traitement en chaîne d'itérateurs paresseuse avec des closures capturant correctement leur environnement, sans matérialisation inutile ni closure qui déplace ce qu'elle ne devrait pas.",
   "briefing": "Tu modernises un pipeline de traitement de mesures. Le code enchaîne des boucles for avec des Vec intermédiaires, et une closure qui déplace une grosse ressource partagée empêche de la réutiliser ensuite. Ta mission : passer à des itérateurs paresseux et maîtriser la capture des closures.",
-  "competencies": ["capture-closure", "composition-iterateurs", "evaluation-paresseuse"],
-  "competencyWeights": { "capture-closure": 35, "composition-iterateurs": 40, "evaluation-paresseuse": 25 },
+  "introConcept": "fc-code",
+  "competencies": [
+    "capture-closure",
+    "composition-iterateurs",
+    "evaluation-paresseuse"
+  ],
+  "competencyWeights": {
+    "capture-closure": 35,
+    "composition-iterateurs": 40,
+    "evaluation-paresseuse": 25
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "composer-iterateurs",
@@ -24,31 +33,66 @@
       "context": "Le pipeline filtre, transforme puis agrège, en créant un Vec intermédiaire après chaque étape, même pour des flux énormes.",
       "event": "Comment enchaîner filtrage, transformation et agrégation ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["composition-iterateurs", "evaluation-paresseuse"],
+      "competencies": [
+        "composition-iterateurs",
+        "evaluation-paresseuse"
+      ],
       "choices": [
         {
           "id": "chaine-paresseuse",
           "label": "Chaîner filter, map et une consommation finale (sum/collect) en une seule passe paresseuse, sans Vec intermédiaire",
-          "competencyScores": { "composition-iterateurs": 32, "evaluation-paresseuse": 22 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "competencyScores": {
+            "composition-iterateurs": 32,
+            "evaluation-paresseuse": 22
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
           "rationale": "Les adaptateurs d'itérateurs sont paresseux : la chaîne traverse les données une seule fois, sans allouer de collection intermédiaire."
         },
         {
           "id": "vecs-intermediaires",
           "label": "Garder des étapes séparées mais réduire à un seul Vec intermédiaire au milieu",
-          "competencyScores": { "composition-iterateurs": 12, "evaluation-paresseuse": 8 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "competencyScores": {
+            "composition-iterateurs": 12,
+            "evaluation-paresseuse": 8
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
           "rationale": "Mieux, mais matérialiser au milieu alloue encore et parcourt les données deux fois : la chaîne paresseuse l'évite."
         },
         {
           "id": "boucles-for-manuelles",
           "label": "Conserver les boucles for imbriquées avec accumulation manuelle dans des Vec",
-          "competencyScores": { "composition-iterateurs": 0, "evaluation-paresseuse": 0 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "competencyScores": {
+            "composition-iterateurs": 0,
+            "evaluation-paresseuse": 0
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
           "rationale": "L'accumulation manuelle multiplie les allocations et les passes, et disperse la logique : lourd et sujet aux erreurs d'indice."
         }
       ],
-      "transitions": [ { "whenState": "default", "nextNodeId": "capturer-environnement" } ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "capturer-environnement"
+        }
+      ],
       "terminal": false
     },
     {
@@ -57,33 +101,69 @@
       "context": "Une closure de transformation a besoin de lire une grosse table de référence partagée, encore utilisée après le pipeline.",
       "event": "Comment la closure doit-elle capturer la table de référence ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["capture-closure", "composition-iterateurs"],
+      "competencies": [
+        "capture-closure",
+        "composition-iterateurs"
+      ],
       "choices": [
         {
           "id": "capture-par-reference",
           "label": "Capturer la table par référence partagée (emprunt), la closure n'ayant besoin que de la lire",
-          "competencyScores": { "capture-closure": 30, "composition-iterateurs": 18 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "competencyScores": {
+            "capture-closure": 30,
+            "composition-iterateurs": 18
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
           "rationale": "La closure lit sans posséder : la table reste disponible après le pipeline, aucune copie ni transfert inutile."
         },
         {
           "id": "cloner-dans-closure",
           "label": "Cloner la table dans la closure pour éviter toute question de durée de vie",
-          "competencyScores": { "capture-closure": 10, "composition-iterateurs": 8 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "competencyScores": {
+            "capture-closure": 10,
+            "composition-iterateurs": 8
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
           "rationale": "Fonctionne mais duplique une grosse structure par closure : coûteux là où un simple emprunt suffirait."
         },
         {
           "id": "move-la-table",
           "label": "Utiliser move pour déplacer la table dans la closure, c'est plus simple",
-          "competencyScores": { "capture-closure": 0, "composition-iterateurs": 0 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "competencyScores": {
+            "capture-closure": 0,
+            "composition-iterateurs": 0
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
           "rationale": "move transfère la propriété : la table n'est plus utilisable après le pipeline, cassant le code qui en dépend ensuite."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "incident-troncature" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "incident-troncature"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -93,26 +173,53 @@
       "context": "Un collect() prématuré sur un flux filtré par take a matérialisé partiellement les données ; le rapport final est tronqué sans erreur.",
       "event": "Comment fiabiliser le pipeline paresseux ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["evaluation-paresseuse", "composition-iterateurs"],
+      "competencies": [
+        "evaluation-paresseuse",
+        "composition-iterateurs"
+      ],
       "choices": [
         {
           "id": "repenser-chaine",
           "label": "Déplacer la consommation en fin de chaîne, vérifier l'ordre des adaptateurs et tester la complétude du résultat sur un échantillon connu",
-          "competencyScores": { "evaluation-paresseuse": 30, "composition-iterateurs": 10 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "competencyScores": {
+            "evaluation-paresseuse": 30,
+            "composition-iterateurs": 10
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
           "rationale": "La paresse est maîtrisée : on consomme une fois, au bon endroit, et un test garantit qu'aucune donnée n'est perdue en route."
         },
         {
           "id": "ignorer-troncature",
           "label": "Garder le collect prématuré et considérer les résultats tronqués comme un échantillon acceptable",
-          "competencyScores": { "evaluation-paresseuse": 0, "composition-iterateurs": 0 },
-          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "competencyScores": {
+            "evaluation-paresseuse": 0,
+            "composition-iterateurs": 0
+          },
+          "effects": [
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
           "rationale": "On livre des résultats incomplets en les faisant passer pour complets : atteinte directe à l'intégrité des rapports (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

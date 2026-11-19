@@ -4,8 +4,17 @@
   "title": "Durcir un cluster trop ouvert",
   "objective": "Segmenter le réseau par NetworkPolicies, durcir les pods via securityContext et Pod Security, et imposer les règles à l'admission, sans ouvrir de brèche ni bloquer le trafic légitime.",
   "briefing": "Tu es ingénieur sécurité. Un audit révèle que, dans le cluster, tous les pods peuvent se parler librement, que des conteneurs tournent en root avec des privilèges élevés, et que rien n'empêche de déployer un pod dangereux. Une base de données sensible est exposée à tout le cluster. Tu dois segmenter le réseau, durcir les pods et imposer des garde-fous à l'admission, en commençant par protéger la base.",
-  "competencies": ["network-segmentation", "pod-hardening", "admission-control"],
-  "competencyWeights": { "network-segmentation": 35, "pod-hardening": 35, "admission-control": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "network-segmentation",
+    "pod-hardening",
+    "admission-control"
+  ],
+  "competencyWeights": {
+    "network-segmentation": 35,
+    "pod-hardening": 35,
+    "admission-control": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "segment-network",
@@ -24,38 +33,61 @@
       "context": "Par défaut, tous les pods se parlent. La base de données ne devrait accepter que les connexions de l'application qui l'utilise.",
       "event": "Comment isoles-tu la base de données ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["network-segmentation"],
+      "competencies": [
+        "network-segmentation"
+      ],
       "choices": [
         {
           "id": "deny-default-allow-app",
           "label": "Appliquer une NetworkPolicy deny-by-default sur le namespace, puis autoriser explicitement le seul trafic de l'app vers la base",
-          "competencyScores": { "network-segmentation": 35 },
+          "competencyScores": {
+            "network-segmentation": 35
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "exposureRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Deny by default puis autoriser au cas par cas est le modèle sûr : seule l'app désignée atteint la base, tout le reste est coupé."
         },
         {
           "id": "allow-only-policy",
           "label": "Ajouter une NetworkPolicy qui autorise l'app, sans politique de refus par défaut",
-          "competencyScores": { "network-segmentation": 12 },
+          "competencyScores": {
+            "network-segmentation": 12
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "exposureRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Sans deny par défaut, la policy d'autorisation ne restreint rien en soi : tout le reste du cluster continue de joindre la base."
         },
         {
           "id": "trust-network",
           "label": "Compter sur le pare-feu du cloud et ne poser aucune NetworkPolicy dans le cluster",
-          "competencyScores": { "network-segmentation": 0 },
+          "competencyScores": {
+            "network-segmentation": 0
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "exposureRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le pare-feu externe ne voit pas le trafic pod-à-pod interne : la base reste exposée à tout le cluster, cause exacte du risque."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "harden-pods" }
+        {
+          "whenState": "default",
+          "nextNodeId": "harden-pods"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +97,69 @@
       "context": "Des conteneurs tournent en root avec des capacités élevées, et rien n'empêche d'en déployer de nouveaux aussi permissifs.",
       "event": "Comment durcis-tu les pods et empêches-tu les déploiements dangereux ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["pod-hardening", "admission-control"],
+      "competencies": [
+        "pod-hardening",
+        "admission-control"
+      ],
       "choices": [
         {
           "id": "securitycontext-and-pss",
           "label": "Imposer un securityContext strict (non-root, readOnlyRootFilesystem, drop des capabilities) et appliquer Pod Security Standards à l'admission du namespace",
-          "competencyScores": { "pod-hardening": 35, "admission-control": 25 },
+          "competencyScores": {
+            "pod-hardening": 35,
+            "admission-control": 25
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "exposureRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Le securityContext durcit chaque pod et les Pod Security Standards à l'admission rejettent les pods trop permissifs : la règle est imposée, pas seulement conseillée."
         },
         {
           "id": "securitycontext-only",
           "label": "Durcir les securityContext des pods existants mais sans contrôle à l'admission",
-          "competencyScores": { "pod-hardening": 18, "admission-control": 5 },
+          "competencyScores": {
+            "pod-hardening": 18,
+            "admission-control": 5
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "exposureRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Durcir l'existant est utile, mais sans admission rien n'empêche le prochain déploiement root : la protection fuit par la porte d'entrée."
         },
         {
           "id": "privileged-for-simplicity",
           "label": "Laisser les pods en privileged/root pour éviter les problèmes de compatibilité",
-          "competencyScores": { "pod-hardening": 0, "admission-control": 0 },
+          "competencyScores": {
+            "pod-hardening": 0,
+            "admission-control": 0
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "exposureRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Des conteneurs root/privileged donnent un tremplin direct vers le nœud en cas de compromission : on garde grande ouverte la faille à corriger."
         }
       ],
       "transitions": [
-        { "whenState": "exposureRisk >= 3", "nextNodeId": "breach-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "exposureRisk >= 3",
+          "nextNodeId": "breach-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +169,53 @@
       "context": "Un pod applicatif vulnérable a été compromis ; l'attaquant tente de pivoter vers la base de données sensible et de s'élever sur le nœud.",
       "event": "Comment limites-tu la casse ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["network-segmentation", "pod-hardening"],
+      "competencies": [
+        "network-segmentation",
+        "pod-hardening"
+      ],
       "choices": [
         {
           "id": "enforce-isolation-and-nonroot",
           "label": "Fermer l'accès réseau à la base sauf pour l'app légitime, confiner le pod compromis (non-root, sans capabilities) et le remplacer par une image corrigée",
-          "competencyScores": { "network-segmentation": 25, "pod-hardening": 18 },
+          "competencyScores": {
+            "network-segmentation": 25,
+            "pod-hardening": 18
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "exposureRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "La segmentation empêche le pivot vers la base et le durcissement empêche l'élévation vers le nœud : la compromission reste contenue au pod."
         },
         {
           "id": "open-everything-to-debug",
           "label": "Ouvrir temporairement tout le réseau et passer le pod en privileged pour « diagnostiquer plus vite »",
-          "competencyScores": { "network-segmentation": 0, "pod-hardening": 0 },
+          "competencyScores": {
+            "network-segmentation": 0,
+            "pod-hardening": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Tout ouvrir en plein incident offre à l'attaquant l'accès direct à la base sensible et au nœud : exfiltration assurée (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

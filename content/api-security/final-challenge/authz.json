@@ -4,8 +4,17 @@
   "title": "Décider ce qui est permis, objet par objet",
   "objective": "Mettre en place une autorisation fiable (RBAC et contrôle au niveau de l'objet) pour qu'aucun utilisateur ne lise ni ne modifie les ressources d'un autre, en coupant les failles de type BOLA/IDOR.",
   "briefing": "Tu reprends une API où l'endpoint /factures/{id} renvoie la facture demandée dès que l'appelant est authentifié, sans vérifier qu'elle lui appartient. Un client a déjà vu la facture d'un autre en changeant l'identifiant. Ton rôle : fermer ce contournement d'autorisation avant qu'il ne devienne une fuite massive.",
-  "competencies": ["access-control", "object-level-authz", "privilege-management"],
-  "competencyWeights": { "access-control": 30, "object-level-authz": 40, "privilege-management": 30 },
+  "introConcept": "fc-security",
+  "competencies": [
+    "access-control",
+    "object-level-authz",
+    "privilege-management"
+  ],
+  "competencyWeights": {
+    "access-control": 30,
+    "object-level-authz": 40,
+    "privilege-management": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "design-access-control",
@@ -24,38 +33,65 @@
       "context": "L'API vérifie seulement que l'appelant est authentifié, jamais qu'il a le droit sur l'objet demandé. On te demande comment structurer l'autorisation.",
       "event": "Comment décider ce qui est permis ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["access-control", "object-level-authz"],
+      "competencies": [
+        "access-control",
+        "object-level-authz"
+      ],
       "choices": [
         {
           "id": "rbac-plus-ownership",
           "label": "Combiner des rôles (RBAC) pour les capacités et une vérification de propriété sur chaque objet accédé, côté serveur",
-          "competencyScores": { "access-control": 30, "object-level-authz": 35 },
+          "competencyScores": {
+            "access-control": 30,
+            "object-level-authz": 35
+          },
           "effects": [
-            { "variable": "authzRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "authzRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le rôle dit ce qu'on peut faire ; la vérification de propriété dit sur quel objet. Les deux ensemble ferment aussi bien l'élévation de privilège que le BOLA."
         },
         {
           "id": "roles-only",
           "label": "Se contenter des rôles : un client authentifié avec le rôle client peut lire les factures",
-          "competencyScores": { "access-control": 15, "object-level-authz": 10 },
+          "competencyScores": {
+            "access-control": 15,
+            "object-level-authz": 10
+          },
           "effects": [
-            { "variable": "authzRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "authzRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un rôle autorise une catégorie d'action mais ne distingue pas les objets : tout client lit toute facture. Le BOLA reste grand ouvert."
         },
         {
           "id": "client-side-checks",
           "label": "Laisser l'interface masquer les boutons interdits, le serveur sert ce qu'on lui demande",
-          "competencyScores": { "access-control": 0, "object-level-authz": 0 },
+          "competencyScores": {
+            "access-control": 0,
+            "object-level-authz": 0
+          },
           "effects": [
-            { "variable": "authzRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "authzRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'autorisation côté client ne protège rien : un appel direct à l'API contourne l'interface et accède à tout. C'est la cause de la fuite."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "enforce-object-checks" }
+        {
+          "whenState": "default",
+          "nextNodeId": "enforce-object-checks"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Les identifiants de factures sont des entiers séquentiels, faciles à deviner. On te demande comment appliquer concrètement la vérification.",
       "event": "Comment couper le contournement par référence directe ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["object-level-authz", "privilege-management"],
+      "competencies": [
+        "object-level-authz",
+        "privilege-management"
+      ],
       "choices": [
         {
           "id": "scope-queries-by-owner",
           "label": "Filtrer chaque requête par le propriétaire issu du jeton et refuser par défaut ; privilégier des identifiants non devinables",
-          "competencyScores": { "object-level-authz": 35, "privilege-management": 20 },
+          "competencyScores": {
+            "object-level-authz": 35,
+            "privilege-management": 20
+          },
           "effects": [
-            { "variable": "authzRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "authzRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Contraindre la requête au propriétaire du jeton rend le BOLA impossible à la racine : même en devinant un id, la ressource n'est pas servie."
         },
         {
           "id": "uuid-but-no-check",
           "label": "Remplacer les entiers par des UUID pour que les identifiants soient imprévisibles, sans vérifier la propriété",
-          "competencyScores": { "object-level-authz": 12, "privilege-management": 8 },
+          "competencyScores": {
+            "object-level-authz": 12,
+            "privilege-management": 8
+          },
           "effects": [
-            { "variable": "authzRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "authzRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un identifiant imprévisible n'est pas un contrôle d'accès : un id qui fuit dans un log ou un partage donne accès à la ressource d'autrui."
         },
         {
           "id": "trust-the-id",
           "label": "Servir la ressource pour tout id valide, le hasard des identifiants suffit à protéger",
-          "competencyScores": { "object-level-authz": 0, "privilege-management": 0 },
+          "competencyScores": {
+            "object-level-authz": 0,
+            "privilege-management": 0
+          },
           "effects": [
-            { "variable": "authzRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "authzRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Se reposer sur l'obscurité des identifiants est exactement l'anti-pattern BOLA : l'énumération ou la fuite d'un id expose les données."
         }
       ],
       "transitions": [
-        { "whenState": "authzRisk >= 3", "nextNodeId": "idor-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "authzRisk >= 3",
+          "nextNodeId": "idor-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,39 +173,69 @@
       "context": "Les journaux montrent un même compte qui parcourt /factures/1, /2, /3… et récupère des factures qui ne sont pas les siennes.",
       "event": "Comment réagir au contournement en cours ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["object-level-authz", "access-control"],
+      "competencies": [
+        "object-level-authz",
+        "access-control"
+      ],
       "choices": [
         {
           "id": "enforce-and-audit-access",
           "label": "Imposer la vérification de propriété sur l'endpoint, bloquer le compte abusif et auditer l'étendue des ressources déjà consultées",
-          "competencyScores": { "object-level-authz": 30, "access-control": 25 },
+          "competencyScores": {
+            "object-level-authz": 30,
+            "access-control": 25
+          },
           "effects": [
-            { "variable": "authzRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "authzRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On ferme la faille à la racine, on stoppe l'abus et on mesure la fuite réelle pour notifier correctement : le contournement est traité."
         },
         {
           "id": "ratelimit-only",
           "label": "Limiter le débit de l'endpoint pour ralentir l'énumération, sans ajouter le contrôle de propriété",
-          "competencyScores": { "object-level-authz": 8, "access-control": 5 },
+          "competencyScores": {
+            "object-level-authz": 8,
+            "access-control": 5
+          },
           "effects": [
-            { "variable": "authzRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "authzRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Ralentir l'énumération ne la stoppe pas : l'attaquant prend son temps et la faille d'autorisation reste entière."
         },
         {
           "id": "ignore-enumeration",
           "label": "Supposer un comportement normal de navigation et ne rien changer",
-          "competencyScores": { "object-level-authz": 0, "access-control": 0 },
+          "competencyScores": {
+            "object-level-authz": 0,
+            "access-control": 0
+          },
           "effects": [
-            { "variable": "crossTenantLeak", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "crossTenantLeak",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Laisser une énumération inter-comptes se poursuivre, c'est une fuite de données active par contournement d'autorisation (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "crossTenantLeak < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "crossTenantLeak < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

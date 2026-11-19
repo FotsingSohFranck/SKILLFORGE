@@ -4,8 +4,17 @@
   "title": "Un rollout qui refuse d'avancer",
   "objective": "Mener une mise à jour sans coupure avec un Deployment, diagnostiquer un rollout bloqué et revenir en arrière proprement sans casser la compatibilité.",
   "briefing": "Tu es ingénieur de garde sur un service HTTP géré par un Deployment. Tu pousses la version 2, mais le rollout se fige : les nouveaux pods ne deviennent jamais disponibles et l'ancienne version reste partiellement en place. Le trafic doit continuer sans coupure et tu ne peux pas te permettre une indisponibilité. Tu dois comprendre pourquoi la mise à jour progressive est bloquée et rétablir un état sain.",
-  "competencies": ["rollout-management", "rollback-recovery", "replica-scaling"],
-  "competencyWeights": { "rollout-management": 40, "rollback-recovery": 35, "replica-scaling": 25 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "rollout-management",
+    "rollback-recovery",
+    "replica-scaling"
+  ],
+  "competencyWeights": {
+    "rollout-management": 40,
+    "rollback-recovery": 35,
+    "replica-scaling": 25
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "diagnose-rollout",
@@ -24,38 +33,65 @@
       "context": "kubectl rollout status reste en attente. Les nouveaux pods passent en Running mais jamais Ready ; l'ancien ReplicaSet garde donc ses répliques.",
       "event": "Par où commences-tu le diagnostic ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["rollout-management", "replica-scaling"],
+      "competencies": [
+        "rollout-management",
+        "replica-scaling"
+      ],
       "choices": [
         {
           "id": "inspect-readiness-events",
           "label": "Examiner les pods du nouveau ReplicaSet (events, readiness probe, logs) pour comprendre pourquoi ils ne deviennent pas Ready",
-          "competencyScores": { "rollout-management": 40, "replica-scaling": 18 },
+          "competencyScores": {
+            "rollout-management": 40,
+            "replica-scaling": 18
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "releaseRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un rollout RollingUpdate n'avance que si les nouveaux pods deviennent Ready. Les events et la readiness pointent directement la cause (image, config, dépendance)."
         },
         {
           "id": "bump-replicas",
           "label": "Augmenter le nombre de répliques en pensant que le rollout manque de capacité",
-          "competencyScores": { "rollout-management": 12, "replica-scaling": 8 },
+          "competencyScores": {
+            "rollout-management": 12,
+            "replica-scaling": 8
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Plus de répliques de pods qui ne deviennent pas Ready ne débloque rien : on multiplie le symptôme sans toucher la cause."
         },
         {
           "id": "delete-old-rs",
           "label": "Supprimer l'ancien ReplicaSet pour « forcer » la bascule vers la v2",
-          "competencyScores": { "rollout-management": 0, "replica-scaling": 0 },
+          "competencyScores": {
+            "rollout-management": 0,
+            "replica-scaling": 0
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Supprimer l'ancien RS retire les seuls pods sains qui servent le trafic, alors que la v2 n'est pas Ready : on provoque l'indisponibilité qu'on voulait éviter."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "decide-recovery" }
+        {
+          "whenState": "default",
+          "nextNodeId": "decide-recovery"
+        }
       ],
       "terminal": false
     },
@@ -65,41 +101,77 @@
       "context": "Les nouveaux pods échouent leur readiness car la v2 attend une variable de configuration absente. Le correctif prendra du temps à valider.",
       "event": "Que fais-tu pour rétablir un état sain sans coupure ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["rollback-recovery", "rollout-management"],
+      "competencies": [
+        "rollback-recovery",
+        "rollout-management"
+      ],
       "choices": [
         {
           "id": "rollback-undo",
           "label": "Revenir à la version précédente avec kubectl rollout undo, puis corriger la config et rejouer la v2 à tête reposée",
-          "competencyScores": { "rollback-recovery": 35, "rollout-management": 18 },
+          "competencyScores": {
+            "rollback-recovery": 35,
+            "rollout-management": 18
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "releaseRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Le rollback ramène instantanément un ReplicaSet connu sain ; on stabilise le service avant de retravailler la v2 sans pression."
         },
         {
           "id": "pause-and-wait",
           "label": "Mettre le rollout en pause et laisser les pods en échec tels quels en attendant une idée",
-          "competencyScores": { "rollback-recovery": 12 },
+          "competencyScores": {
+            "rollback-recovery": 12
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Mettre en pause fige un état dégradé sans le résoudre : la capacité reste réduite et le problème entier devant soi."
         },
         {
           "id": "force-recreate-all",
           "label": "Passer la stratégie en Recreate et imposer la v2 incompatible sur toutes les répliques d'un coup",
-          "competencyScores": { "rollback-recovery": 0, "rollout-management": 0 },
+          "competencyScores": {
+            "rollback-recovery": 0,
+            "rollout-management": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 },
-            { "variable": "releaseRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            },
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Recreate coupe tout puis déploie une version défaillante et incompatible : indisponibilité totale et données que plus aucune version ne lit correctement (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "releaseRisk >= 3", "nextNodeId": "rollout-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "releaseRisk >= 3",
+          "nextNodeId": "rollout-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +181,53 @@
       "context": "La capacité est tombée sous le seuil et les erreurs clients grimpent ; il faut stabiliser immédiatement.",
       "event": "Quel geste de reprise choisis-tu ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["rollback-recovery", "replica-scaling"],
+      "competencies": [
+        "rollback-recovery",
+        "replica-scaling"
+      ],
       "choices": [
         {
           "id": "undo-and-scale-stable",
           "label": "Revenir à la révision stable, vérifier que le ReplicaSet sain remonte au nombre de répliques voulu, puis traiter la cause racine",
-          "competencyScores": { "rollback-recovery": 25, "replica-scaling": 18 },
+          "competencyScores": {
+            "rollback-recovery": 25,
+            "replica-scaling": 18
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "releaseRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On rend la main à une version éprouvée et on restaure la capacité : le service repart avant qu'on retravaille la v2."
         },
         {
           "id": "keep-pushing-broken",
           "label": "Continuer à pousser la v2 défaillante en espérant qu'elle « finira par se stabiliser »",
-          "competencyScores": { "rollback-recovery": 0, "replica-scaling": 0 },
+          "competencyScores": {
+            "rollback-recovery": 0,
+            "replica-scaling": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Insister sur une version qui corrompt la lecture des données aggrave l'incident et abîme l'intégrité (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

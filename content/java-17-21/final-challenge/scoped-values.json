@@ -4,8 +4,17 @@
   "title": "Partager un contexte de requête sans ThreadLocal",
   "objective": "Transporter des données immuables sur la durée d'un appel avec les Scoped Values de Java 21 plutôt qu'avec ThreadLocal, sans laisser un contexte fuiter ou rester périmé entre des tâches sur virtual threads.",
   "briefing": "Tu portes le contexte de requête (utilisateur courant, identifiant de traçage) d'un service passé aux virtual threads. L'implémentation ThreadLocal fuit : des valeurs d'une requête réapparaissent dans une autre faute de nettoyage, et un contexte périmé a été lu, attribuant une action au mauvais utilisateur. Contraintes : contexte immuable, portée strictement limitée à l'appel, pas de fuite entre requêtes.",
-  "competencies": ["scoped-values", "immutable-sharing", "threadlocal-replacement"],
-  "competencyWeights": { "scoped-values": 34, "immutable-sharing": 33, "threadlocal-replacement": 33 },
+  "introConcept": "fc-code",
+  "competencies": [
+    "scoped-values",
+    "immutable-sharing",
+    "threadlocal-replacement"
+  ],
+  "competencyWeights": {
+    "scoped-values": 34,
+    "immutable-sharing": 33,
+    "threadlocal-replacement": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "d1",
@@ -24,38 +33,65 @@
       "context": "Le contexte est stocké dans un ThreadLocal, posé en début de requête et parfois oublié à la fin, surtout avec des tâches réparties sur virtual threads.",
       "event": "Comment transporter le contexte sur la durée de l'appel ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["scoped-values", "threadlocal-replacement"],
+      "competencies": [
+        "scoped-values",
+        "threadlocal-replacement"
+      ],
       "choices": [
         {
           "id": "d1-scopedvalue-where",
           "label": "Déclarer une ScopedValue et lier la valeur via ScopedValue.where(...).run(...), qui la rend visible uniquement pendant l'exécution du bloc",
-          "competencyScores": { "scoped-values": 34, "threadlocal-replacement": 33 },
+          "competencyScores": {
+            "scoped-values": 34,
+            "threadlocal-replacement": 33
+          },
           "effects": [
-            { "variable": "sharingRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "sharingRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une Scoped Value n'existe que dans la portée du run : elle est automatiquement retirée à la sortie, sans nettoyage manuel ni fuite."
         },
         {
           "id": "d1-threadlocal-remove",
           "label": "Garder le ThreadLocal mais ajouter un bloc finally qui appelle remove() à chaque fin de requête",
-          "competencyScores": { "scoped-values": 12, "threadlocal-replacement": 10 },
+          "competencyScores": {
+            "scoped-values": 12,
+            "threadlocal-replacement": 10
+          },
           "effects": [
-            { "variable": "sharingRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "sharingRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Le finally aide mais reste à écrire partout et se perd dès qu'une tâche enfant hérite de la valeur : la fuite reste possible."
         },
         {
           "id": "d1-static-field",
           "label": "Stocker le contexte dans un champ statique mutable partagé, mis à jour au début de chaque requête",
-          "competencyScores": { "scoped-values": 0, "threadlocal-replacement": 0 },
+          "competencyScores": {
+            "scoped-values": 0,
+            "threadlocal-replacement": 0
+          },
           "effects": [
-            { "variable": "sharingRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "sharingRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un champ statique partagé entre toutes les requêtes concurrentes est écrasé en permanence : garantie de lire le mauvais contexte."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "d2" }
+        {
+          "whenState": "default",
+          "nextNodeId": "d2"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Le contexte doit être lisible par les sous-tâches concurrentes de la requête, sans qu'aucune puisse le modifier.",
       "event": "Comment partager le contexte en concurrence sans risque ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["immutable-sharing", "threadlocal-replacement"],
+      "competencies": [
+        "immutable-sharing",
+        "threadlocal-replacement"
+      ],
       "choices": [
         {
           "id": "d2-immutable-with-scope",
           "label": "Stocker un objet de contexte immuable dans la ScopedValue et laisser les sous-tâches du StructuredTaskScope en hériter en lecture seule",
-          "competencyScores": { "immutable-sharing": 33, "threadlocal-replacement": 31 },
+          "competencyScores": {
+            "immutable-sharing": 33,
+            "threadlocal-replacement": 31
+          },
           "effects": [
-            { "variable": "sharingRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "sharingRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une valeur immuable partagée en lecture seule est sûre en concurrence, et la Scoped Value se propage proprement aux sous-tâches du scope."
         },
         {
           "id": "d2-mutable-context",
           "label": "Garder un objet de contexte mutable pour pouvoir l'enrichir au fil de la requête",
-          "competencyScores": { "immutable-sharing": 12, "threadlocal-replacement": 10 },
+          "competencyScores": {
+            "immutable-sharing": 12,
+            "threadlocal-replacement": 10
+          },
           "effects": [
-            { "variable": "sharingRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "sharingRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un contexte mutable partagé entre sous-tâches concurrentes rouvre des courses de données : l'immuabilité est ce qui rend le partage sûr."
         },
         {
           "id": "d2-copy-into-each",
           "label": "Recopier le contexte dans un ThreadLocal propre à chaque sous-tâche au moment de la lancer",
-          "competencyScores": { "immutable-sharing": 0, "threadlocal-replacement": 0 },
+          "competencyScores": {
+            "immutable-sharing": 0,
+            "threadlocal-replacement": 0
+          },
           "effects": [
-            { "variable": "sharingRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "sharingRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Recopier manuellement dans des ThreadLocal par sous-tâche ramène le nettoyage fragile et les fuites qu'on cherchait à supprimer."
         }
       ],
       "transitions": [
-        { "whenState": "sharingRisk >= 3", "nextNodeId": "incident" },
-        { "whenState": "default", "nextNodeId": "success" }
+        {
+          "whenState": "sharingRisk >= 3",
+          "nextNodeId": "incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "success"
+        }
       ],
       "terminal": false
     },
@@ -107,39 +173,69 @@
       "context": "Un journal montre une action enregistrée sous l'identité d'un autre utilisateur : un contexte périmé a été lu d'une requête précédente.",
       "event": "Comment réagir pour rétablir l'intégrité du contexte ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["scoped-values", "immutable-sharing"],
+      "competencies": [
+        "scoped-values",
+        "immutable-sharing"
+      ],
       "choices": [
         {
           "id": "incident-scope-and-test",
           "label": "Confiner le contexte dans une ScopedValue immuable liée à la portée de la requête, supprimer tout ThreadLocal résiduel, et tester l'isolation entre requêtes concurrentes",
-          "competencyScores": { "scoped-values": 34, "immutable-sharing": 33 },
+          "competencyScores": {
+            "scoped-values": 34,
+            "immutable-sharing": 33
+          },
           "effects": [
-            { "variable": "sharingRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "sharingRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "La portée stricte de la Scoped Value borne la visibilité à l'appel courant ; le test d'isolation garantit qu'aucune fuite ne subsiste."
         },
         {
           "id": "incident-clear-earlier",
           "label": "Déplacer l'appel à remove() du ThreadLocal plus tôt dans la chaîne pour limiter la fenêtre de fuite",
-          "competencyScores": { "scoped-values": 10, "immutable-sharing": 8 },
+          "competencyScores": {
+            "scoped-values": 10,
+            "immutable-sharing": 8
+          },
           "effects": [
-            { "variable": "sharingRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "sharingRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Avancer le nettoyage réduit la fenêtre mais ne la ferme pas : une tâche enfant ou un chemin oublié peut encore lire une valeur périmée."
         },
         {
           "id": "incident-keep-threadlocal",
           "label": "Garder le ThreadLocal tel quel et considérer la confusion d'identité comme un incident isolé",
-          "competencyScores": { "scoped-values": 0, "immutable-sharing": 0 },
+          "competencyScores": {
+            "scoped-values": 0,
+            "immutable-sharing": 0
+          },
           "effects": [
-            { "variable": "contextIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "contextIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Laisser un contexte fuiter entre requêtes garantit que des actions seront encore attribuées au mauvais utilisateur, échec éliminatoire."
         }
       ],
       "transitions": [
-        { "whenState": "contextIntegrity < 0", "nextNodeId": "failed" },
-        { "whenState": "default", "nextNodeId": "success" }
+        {
+          "whenState": "contextIntegrity < 0",
+          "nextNodeId": "failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "success"
+        }
       ],
       "terminal": false
     },

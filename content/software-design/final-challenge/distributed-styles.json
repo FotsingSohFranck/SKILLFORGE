@@ -4,8 +4,17 @@
   "title": "Tenir un service distribué sous la panne",
   "objective": "Concevoir un service distribué qui résiste aux pannes d'un dépendant via timeout, retry et circuit breaker, et choisir le bon modèle de cohérence pour les données sensibles, sans propager les défaillances ni servir des soldes faux.",
   "briefing": "Ton service de paiement appelle en synchrone un service de scoring tiers, parfois lent ou indisponible. Quand il rame, les threads s'accumulent et c'est tout le paiement qui tombe. Par ailleurs, l'équipe hésite sur le modèle de cohérence du solde client. Ta mission : rendre le service résilient à l'échec d'un dépendant et choisir la cohérence adaptée.",
-  "competencies": ["distribution-tradeoffs", "resilience-patterns", "consistency-model"],
-  "competencyWeights": { "resilience-patterns": 35, "consistency-model": 35, "distribution-tradeoffs": 30 },
+  "introConcept": "fc-architecture",
+  "competencies": [
+    "distribution-tradeoffs",
+    "resilience-patterns",
+    "consistency-model"
+  ],
+  "competencyWeights": {
+    "resilience-patterns": 35,
+    "consistency-model": 35,
+    "distribution-tradeoffs": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-resilience",
@@ -24,38 +33,65 @@
       "context": "Le service de scoring tiers répond parfois en dix secondes. Chaque appel bloque un thread, et sous charge le pool s'épuise : tout le paiement tombe.",
       "event": "Comment empêcher la panne du scoring de tout entraîner ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["resilience-patterns", "distribution-tradeoffs"],
+      "competencies": [
+        "resilience-patterns",
+        "distribution-tradeoffs"
+      ],
       "choices": [
         {
           "id": "timeout-breaker-fallback",
           "label": "Poser un timeout court, un circuit breaker qui coupe les appels voués à l'échec, et un fallback (score par défaut dégradé) quand le circuit est ouvert",
-          "competencyScores": { "resilience-patterns": 35, "distribution-tradeoffs": 15 },
+          "competencyScores": {
+            "resilience-patterns": 35,
+            "distribution-tradeoffs": 15
+          },
           "effects": [
-            { "variable": "cascade", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "cascade",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le disjoncteur coupe net les appels perdus et libère les threads ; le fallback maintient un service dégradé. La panne du scoring reste isolée."
         },
         {
           "id": "retry-only",
           "label": "Ajouter des retries immédiats sur l'appel au scoring pour finir par obtenir une réponse",
-          "competencyScores": { "resilience-patterns": 10, "distribution-tradeoffs": 5 },
+          "competencyScores": {
+            "resilience-patterns": 10,
+            "distribution-tradeoffs": 5
+          },
           "effects": [
-            { "variable": "cascade", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "cascade",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Retrier un service déjà saturé aggrave sa charge et empile les threads en attente : sans timeout ni breaker, on amplifie la panne."
         },
         {
           "id": "block-and-wait",
           "label": "Laisser l'appel synchrone bloquer sans limite, le scoring finira bien par répondre",
-          "competencyScores": { "resilience-patterns": 0, "distribution-tradeoffs": 0 },
+          "competencyScores": {
+            "resilience-patterns": 0,
+            "distribution-tradeoffs": 0
+          },
           "effects": [
-            { "variable": "cascade", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "cascade",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans timeout, chaque lenteur épuise le pool de threads : la défaillance du scoring se propage et bloque tout le paiement, comme un embouteillage."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-consistency" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-consistency"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "Le solde client est répliqué sur plusieurs nœuds. Un retrait doit refuser si le solde est insuffisant. L'équipe hésite entre cohérence forte et lecture rapide éventuellement périmée.",
       "event": "Quel modèle de cohérence pour le solde ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["consistency-model", "distribution-tradeoffs"],
+      "competencies": [
+        "consistency-model",
+        "distribution-tradeoffs"
+      ],
       "choices": [
         {
           "id": "strong-for-money",
           "label": "Cohérence forte (lecture sur le leader ou quorum) pour le solde au moment du retrait, cohérence éventuelle tolérée pour l'affichage historique non critique",
-          "competencyScores": { "consistency-model": 35, "distribution-tradeoffs": 10 },
+          "competencyScores": {
+            "consistency-model": 35,
+            "distribution-tradeoffs": 10
+          },
           "effects": [
-            { "variable": "cascade", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "cascade",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "L'argent exige la cohérence forte : chaque retrait voit le solde à jour. On réserve la cohérence éventuelle aux données où un léger décalage est sans danger."
         },
         {
           "id": "eventual-everywhere",
           "label": "Cohérence éventuelle partout, y compris pour la vérification de solde au retrait, pour la vitesse",
-          "competencyScores": { "consistency-model": 10 },
+          "competencyScores": {
+            "consistency-model": 10
+          },
           "effects": [
-            { "variable": "cascade", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "cascade",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Vérifier le solde sur une réplique périmée autorise des retraits sur un montant faux : la vitesse ne vaut pas une double dépense."
         },
         {
           "id": "ignore-cap",
           "label": "Ignorer la question : prendre la première réplique disponible et supposer qu'elles sont toujours synchronisées",
-          "competencyScores": { "consistency-model": 0, "distribution-tradeoffs": 0 },
+          "competencyScores": {
+            "consistency-model": 0,
+            "distribution-tradeoffs": 0
+          },
           "effects": [
-            { "variable": "cascade", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "cascade",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Ignorer les compromis de CAP/PACELC, c'est lire un solde potentiellement périmé sans le savoir : les incohérences financières sont inévitables."
         }
       ],
       "transitions": [
-        { "whenState": "cascade >= 3", "nextNodeId": "stale-read-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "cascade >= 3",
+          "nextNodeId": "stale-read-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "Un client a pu retirer deux fois le même argent : la seconde vérification a lu une réplique en retard qui montrait encore l'ancien solde.",
       "event": "Comment empêcher ces retraits sur donnée périmée ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["consistency-model", "resilience-patterns"],
+      "competencies": [
+        "consistency-model",
+        "resilience-patterns"
+      ],
       "choices": [
         {
           "id": "quorum-read-for-withdrawal",
           "label": "Imposer une lecture cohérente (leader ou quorum) pour la vérification de solde au retrait, avec une contrainte qui refuse un solde négatif",
-          "competencyScores": { "consistency-model": 30, "resilience-patterns": 5 },
+          "competencyScores": {
+            "consistency-model": 30,
+            "resilience-patterns": 5
+          },
           "effects": [
-            { "variable": "cascade", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "cascade",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "La lecture cohérente garantit que le retrait voit le solde réel ; l'invariant au niveau données empêche structurellement le solde négatif."
         },
         {
           "id": "keep-stale-reads",
           "label": "Garder la lecture rapide éventuellement périmée et corriger les trop-perçus au rapprochement comptable mensuel",
-          "competencyScores": { "consistency-model": 0, "resilience-patterns": 0 },
+          "competencyScores": {
+            "consistency-model": 0,
+            "resilience-patterns": 0
+          },
           "effects": [
-            { "variable": "financialIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "financialIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On sert sciemment des soldes faux en attendant un rattrapage tardif : l'intégrité financière est compromise entre-temps (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "financialIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "financialIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

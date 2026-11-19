@@ -4,8 +4,17 @@
   "title": "Garder l'argent juste sous forte concurrence",
   "objective": "Empêcher toute double-dépense sur les transferts du portefeuille tout en maintenant un débit acceptable, sans verrouiller la base au point de la figer.",
   "briefing": "Tu es ingénieur backend sur un service de portefeuille. En promotion, des milliers de transferts simultanés tombent sur les mêmes comptes. L'équipe support remonte des soldes négatifs : deux débits concurrents semblent passer sur le même solde. Objectif : garantir l'intégrité de l'argent sous concurrence, sans effondrer le débit. Contraintes : pas de refonte du schéma, PostgreSQL, fenêtre de correction courte.",
-  "competencies": ["transaction-isolation", "concurrency-control", "data-integrity"],
-  "competencyWeights": { "transaction-isolation": 35, "concurrency-control": 35, "data-integrity": 30 },
+  "introConcept": "fc-data",
+  "competencies": [
+    "transaction-isolation",
+    "concurrency-control",
+    "data-integrity"
+  ],
+  "competencyWeights": {
+    "transaction-isolation": 35,
+    "concurrency-control": 35,
+    "data-integrity": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-isolation",
@@ -24,40 +33,75 @@
       "context": "Le débit fait SELECT du solde, vérifie qu'il est suffisant, puis UPDATE. Deux requêtes concurrentes lisent le même solde avant que l'une n'écrive.",
       "event": "Comment empêcher les deux débits de passer sur le même solde ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["transaction-isolation", "concurrency-control"],
+      "competencies": [
+        "transaction-isolation",
+        "concurrency-control"
+      ],
       "choices": [
         {
           "id": "read-committed-for-update",
           "label": "Garder READ COMMITTED mais verrouiller la ligne du compte avec SELECT ... FOR UPDATE avant le contrôle de solde",
-          "competencyScores": { "transaction-isolation": 30, "concurrency-control": 30 },
+          "competencyScores": {
+            "transaction-isolation": 30,
+            "concurrency-control": 30
+          },
           "effects": [
-            { "variable": "integrityRisk", "op": "DECREASE", "value": 3 },
-            { "variable": "lockContention", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "integrityRisk",
+              "op": "DECREASE",
+              "value": 3
+            },
+            {
+              "variable": "lockContention",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Le verrou de ligne sérialise les débits d'un même compte : le second attend et relit le solde à jour. Contention locale et maîtrisée."
         },
         {
           "id": "serializable-everywhere",
           "label": "Passer toute l'application en SERIALIZABLE",
-          "competencyScores": { "transaction-isolation": 18, "concurrency-control": 10 },
+          "competencyScores": {
+            "transaction-isolation": 18,
+            "concurrency-control": 10
+          },
           "effects": [
-            { "variable": "integrityRisk", "op": "DECREASE", "value": 2 },
-            { "variable": "lockContention", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "integrityRisk",
+              "op": "DECREASE",
+              "value": 2
+            },
+            {
+              "variable": "lockContention",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Correct sur le fond mais multiplie les erreurs de sérialisation et les retries sur tout le trafic : débit en chute, pas ciblé."
         },
         {
           "id": "read-uncommitted-fast",
           "label": "Baisser l'isolation pour aller plus vite et laisser l'applicatif vérifier",
-          "competencyScores": { "transaction-isolation": 0, "concurrency-control": 0 },
+          "competencyScores": {
+            "transaction-isolation": 0,
+            "concurrency-control": 0
+          },
           "effects": [
-            { "variable": "integrityRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "integrityRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Aucune garantie : le contrôle applicatif lit un solde périmé, les deux débits passent. C'est exactement la cause du bug."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "handle-contention" }
+        {
+          "whenState": "default",
+          "nextNodeId": "handle-contention"
+        }
       ],
       "terminal": false
     },
@@ -67,40 +111,73 @@
       "context": "Les transferts touchent souvent deux comptes (source et destination). Sous charge, des interblocages apparaissent quand deux transferts verrouillent les comptes dans l'ordre inverse.",
       "event": "Comment stabiliser l'exécution concurrente ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["concurrency-control", "data-integrity"],
+      "competencies": [
+        "concurrency-control",
+        "data-integrity"
+      ],
       "choices": [
         {
           "id": "ordered-locks-retry",
           "label": "Verrouiller les comptes dans un ordre déterministe (par id) et réessayer la transaction sur erreur de sérialisation/deadlock",
-          "competencyScores": { "concurrency-control": 35, "data-integrity": 15 },
+          "competencyScores": {
+            "concurrency-control": 35,
+            "data-integrity": 15
+          },
           "effects": [
-            { "variable": "lockContention", "op": "DECREASE", "value": 2 },
-            { "variable": "integrityRisk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "lockContention",
+              "op": "DECREASE",
+              "value": 2
+            },
+            {
+              "variable": "integrityRisk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "L'ordre d'acquisition constant élimine le cycle de deadlock ; le retry borné absorbe les conflits résiduels."
         },
         {
           "id": "raise-timeouts",
           "label": "Augmenter les timeouts de verrou pour que les transactions finissent par passer",
-          "competencyScores": { "concurrency-control": 12 },
+          "competencyScores": {
+            "concurrency-control": 12
+          },
           "effects": [
-            { "variable": "lockContention", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "lockContention",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Masque le symptôme : les deadlocks persistent, les requêtes s'empilent et la latence explose."
         },
         {
           "id": "drop-locking",
           "label": "Retirer le verrouillage pour supprimer les deadlocks",
-          "competencyScores": { "concurrency-control": 0, "data-integrity": 0 },
+          "competencyScores": {
+            "concurrency-control": 0,
+            "data-integrity": 0
+          },
           "effects": [
-            { "variable": "integrityRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "integrityRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Supprime la protection : on revient aux double-dépenses, en pire, car plus rien ne sérialise."
         }
       ],
       "transitions": [
-        { "whenState": "integrityRisk >= 3", "nextNodeId": "integrity-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "integrityRisk >= 3",
+          "nextNodeId": "integrity-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -110,30 +187,53 @@
       "context": "Un compte affiche un solde négatif : une double-dépense est passée pendant la fenêtre à risque.",
       "event": "Comment réagir pour restaurer la confiance dans les soldes ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["data-integrity", "concurrency-control"],
+      "competencies": [
+        "data-integrity",
+        "concurrency-control"
+      ],
       "choices": [
         {
           "id": "reconcile-and-constrain",
           "label": "Rejouer le journal des opérations pour réconcilier les soldes, puis ajouter une contrainte (CHECK solde >= 0) et une clé d'idempotence sur l'opération",
-          "competencyScores": { "data-integrity": 30, "concurrency-control": 10 },
+          "competencyScores": {
+            "data-integrity": 30,
+            "concurrency-control": 10
+          },
           "effects": [
-            { "variable": "integrityRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "integrityRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Corrige les données existantes et empêche la récidive au niveau de la base : l'invariant devient structurel, pas seulement applicatif."
         },
         {
           "id": "ignore-incident",
           "label": "Laisser courir : les soldes se corrigeront au prochain rapprochement comptable",
-          "competencyScores": { "data-integrity": 0, "concurrency-control": 0 },
+          "competencyScores": {
+            "data-integrity": 0,
+            "concurrency-control": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On continue de servir des soldes faux : atteinte directe à l'intégrité (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

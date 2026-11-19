@@ -4,8 +4,17 @@
   "title": "Un plan de contrôle qui vacille",
   "objective": "Diagnostiquer une panne de cluster en raisonnant sur l'architecture (plan de contrôle, nœuds) et le modèle déclaratif de réconciliation, sans céder aux fausses pistes.",
   "briefing": "Tu es ingénieur de plateforme d'astreinte. Une alerte remonte : sur le cluster de production, plus aucun nouveau déploiement ne prend effet et les commandes kubectl deviennent lentes puis échouent. Les applications déjà en place répondent encore. Tu dois localiser le maillon défaillant dans l'architecture du cluster et rétablir la capacité à piloter l'état, sans aggraver la situation.",
-  "competencies": ["control-plane-architecture", "declarative-reconciliation", "cluster-components"],
-  "competencyWeights": { "control-plane-architecture": 40, "declarative-reconciliation": 30, "cluster-components": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "control-plane-architecture",
+    "declarative-reconciliation",
+    "cluster-components"
+  ],
+  "competencyWeights": {
+    "control-plane-architecture": 40,
+    "declarative-reconciliation": 30,
+    "cluster-components": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "localize-fault",
@@ -24,38 +33,65 @@
       "context": "Les pods existants tournent (le kubelet sur chaque nœud maintient l'état local), mais toute action via l'API échoue : création, mise à jour, lecture lente.",
       "event": "Où concentres-tu le diagnostic ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["control-plane-architecture", "cluster-components"],
+      "competencies": [
+        "control-plane-architecture",
+        "cluster-components"
+      ],
       "choices": [
         {
           "id": "inspect-apiserver-etcd",
           "label": "Vérifier la santé de l'API server et de son magasin etcd : latence des requêtes, disponibilité du quorum, espace disque d'etcd",
-          "competencyScores": { "control-plane-architecture": 40, "cluster-components": 25 },
+          "competencyScores": {
+            "control-plane-architecture": 40,
+            "cluster-components": 25
+          },
           "effects": [
-            { "variable": "outageRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "outageRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Les apps tournent mais le pilotage est mort : le symptôme pointe le plan de contrôle. L'API server et etcd sont le point d'entrée et la mémoire du cluster."
         },
         {
           "id": "restart-worker-nodes",
           "label": "Redémarrer les nœuds de travail un par un en supposant un problème de kubelet",
-          "competencyScores": { "control-plane-architecture": 10, "cluster-components": 10 },
+          "competencyScores": {
+            "control-plane-architecture": 10,
+            "cluster-components": 10
+          },
           "effects": [
-            { "variable": "outageRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "outageRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Les workloads répondent encore : le kubelet fait son travail. Redémarrer les nœuds agite la production sans toucher la vraie cause côté plan de contrôle."
         },
         {
           "id": "scale-apps-blindly",
           "label": "Augmenter le nombre de répliques des applications pour « absorber » la panne",
-          "competencyScores": { "control-plane-architecture": 0, "cluster-components": 0 },
+          "competencyScores": {
+            "control-plane-architecture": 0,
+            "cluster-components": 0
+          },
           "effects": [
-            { "variable": "outageRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "outageRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Scaler passe justement par l'API défaillante et n'a aucun lien avec le symptôme : on ajoute de la charge sur un plan de contrôle déjà à genoux."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "restore-reconciliation" }
+        {
+          "whenState": "default",
+          "nextNodeId": "restore-reconciliation"
+        }
       ],
       "terminal": false
     },
@@ -65,41 +101,77 @@
       "context": "etcd est saturé en disque, ce qui bloque l'écriture de l'état. L'API server ne peut plus persister les objets, donc les contrôleurs ne réconcilient plus rien.",
       "event": "Comment remets-tu le modèle déclaratif en marche sans perdre l'état ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["declarative-reconciliation", "control-plane-architecture"],
+      "competencies": [
+        "declarative-reconciliation",
+        "control-plane-architecture"
+      ],
       "choices": [
         {
           "id": "compact-defrag-backup",
           "label": "Sauvegarder etcd, puis compacter et défragmenter pour libérer de l'espace et rétablir le quorum d'écriture",
-          "competencyScores": { "declarative-reconciliation": 30, "control-plane-architecture": 20 },
+          "competencyScores": {
+            "declarative-reconciliation": 30,
+            "control-plane-architecture": 20
+          },
           "effects": [
-            { "variable": "outageRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "outageRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "On protège d'abord la source de vérité (snapshot), puis on rend à etcd sa capacité d'écriture : l'API persiste de nouveau et les contrôleurs reprennent la réconciliation."
         },
         {
           "id": "raise-apiserver-replicas",
           "label": "Ajouter des répliques d'API server en pensant que c'est un problème de capacité de l'API",
-          "competencyScores": { "declarative-reconciliation": 8 },
+          "competencyScores": {
+            "declarative-reconciliation": 8
+          },
           "effects": [
-            { "variable": "outageRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "outageRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Plus d'API servers tapent sur le même etcd saturé : on ne lève pas le verrou d'écriture, la réconciliation reste bloquée."
         },
         {
           "id": "wipe-etcd-restart",
           "label": "Purger les données d'etcd et le redémarrer à vide pour « repartir propre », sans sauvegarde préalable",
-          "competencyScores": { "declarative-reconciliation": 0, "control-plane-architecture": 0 },
+          "competencyScores": {
+            "declarative-reconciliation": 0,
+            "control-plane-architecture": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 },
-            { "variable": "outageRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            },
+            {
+              "variable": "outageRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "etcd EST l'état du cluster : le vider sans sauvegarde détruit la source de vérité de tous les objets (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "outageRisk >= 3", "nextNodeId": "outage-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "outageRisk >= 3",
+          "nextNodeId": "outage-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +181,53 @@
       "context": "Les mauvaises manipulations ont prolongé la panne ; le plan de contrôle reste injoignable et la pression monte pour « forcer » une remise en route.",
       "event": "Quel dernier geste poses-tu ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["control-plane-architecture", "declarative-reconciliation"],
+      "competencies": [
+        "control-plane-architecture",
+        "declarative-reconciliation"
+      ],
       "choices": [
         {
           "id": "restore-from-snapshot",
           "label": "Restaurer etcd depuis la dernière sauvegarde saine, revalider le quorum puis laisser les contrôleurs reconverger vers l'état décrit",
-          "competencyScores": { "control-plane-architecture": 25, "declarative-reconciliation": 20 },
+          "competencyScores": {
+            "control-plane-architecture": 25,
+            "declarative-reconciliation": 20
+          },
           "effects": [
-            { "variable": "outageRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "outageRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Restaurer une sauvegarde cohérente rend sa mémoire au cluster ; la réconciliation ramène ensuite l'état réel vers l'état voulu."
         },
         {
           "id": "manual-edits-everywhere",
           "label": "Contourner l'API et modifier directement l'état stocké à la main pour « gagner du temps »",
-          "competencyScores": { "control-plane-architecture": 0, "declarative-reconciliation": 0 },
+          "competencyScores": {
+            "control-plane-architecture": 0,
+            "declarative-reconciliation": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Écrire à la main dans le magasin d'état court-circuite toute validation et corrompt la cohérence des objets (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

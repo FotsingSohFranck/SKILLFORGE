@@ -4,8 +4,17 @@
   "title": "Découpler deux services par les messages",
   "objective": "Remplacer un couplage synchrone fragile par un style événementiel fiable, en choisissant le bon type d'événement et en garantissant la livraison via Outbox et idempotence, sans créer de dual write ni d'effets dupliqués.",
   "briefing": "Le service Commande appelle en direct, de façon synchrone, le service Facturation puis le service Notification : si l'un est lent ou en panne, toute la commande échoue. L'équipe veut passer aux messages. Mais écrire en base et publier un message sont deux opérations qui peuvent échouer séparément. Ta mission : découpler ces services par les messages, de façon fiable.",
-  "competencies": ["event-driven-design", "delivery-guarantees", "coupling-via-messaging"],
-  "competencyWeights": { "event-driven-design": 35, "delivery-guarantees": 35, "coupling-via-messaging": 30 },
+  "introConcept": "fc-architecture",
+  "competencies": [
+    "event-driven-design",
+    "delivery-guarantees",
+    "coupling-via-messaging"
+  ],
+  "competencyWeights": {
+    "event-driven-design": 35,
+    "delivery-guarantees": 35,
+    "coupling-via-messaging": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-messaging",
@@ -24,38 +33,65 @@
       "context": "Commande attend les réponses de Facturation et Notification avant de rendre la main. Une panne de l'un bloque tout le flux.",
       "event": "Comment découpler ces services ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["coupling-via-messaging", "event-driven-design"],
+      "competencies": [
+        "coupling-via-messaging",
+        "event-driven-design"
+      ],
       "choices": [
         {
           "id": "publish-event",
           "label": "Commande publie un événement OrderPlaced sur un broker ; Facturation et Notification y réagissent chacun à leur rythme, sans bloquer la commande",
-          "competencyScores": { "coupling-via-messaging": 30, "event-driven-design": 20 },
+          "competencyScores": {
+            "coupling-via-messaging": 30,
+            "event-driven-design": 20
+          },
           "effects": [
-            { "variable": "fragility", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "fragility",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'événementiel découple temporellement : Commande annonce un fait et poursuit ; les consommateurs réagissent quand ils peuvent, une panne de l'un ne bloque plus le flux."
         },
         {
           "id": "async-but-direct",
           "label": "Garder des appels directs mais les rendre asynchrones avec des threads, sans broker",
-          "competencyScores": { "coupling-via-messaging": 12, "event-driven-design": 5 },
+          "competencyScores": {
+            "coupling-via-messaging": 12,
+            "event-driven-design": 5
+          },
           "effects": [
-            { "variable": "fragility", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "fragility",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "L'asynchronisme maison garde le couplage d'adresse (Commande connaît et appelle chaque service) et perd les garanties d'un vrai bus : fragile et difficile à rejouer."
         },
         {
           "id": "keep-sync-retry",
           "label": "Garder les appels synchrones mais ajouter des retries pour passer outre les pannes",
-          "competencyScores": { "coupling-via-messaging": 0, "event-driven-design": 0 },
+          "competencyScores": {
+            "coupling-via-messaging": 0,
+            "event-driven-design": 0
+          },
           "effects": [
-            { "variable": "fragility", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "fragility",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le couplage synchrone demeure : une panne prolongée d'un service fait toujours échouer la commande, et les retries empilent la latence."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-delivery" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-delivery"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "Commande doit enregistrer la commande en base ET publier l'événement. Si l'un réussit et l'autre échoue, les systèmes divergent (dual write).",
       "event": "Comment fiabiliser l'écriture et la publication ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["delivery-guarantees", "event-driven-design"],
+      "competencies": [
+        "delivery-guarantees",
+        "event-driven-design"
+      ],
       "choices": [
         {
           "id": "outbox-idempotent",
           "label": "Écrire l'événement dans une table Outbox dans la même transaction que la commande, puis le publier via un relais ; côté consommateurs, traiter de façon idempotente",
-          "competencyScores": { "delivery-guarantees": 35, "event-driven-design": 10 },
+          "competencyScores": {
+            "delivery-guarantees": 35,
+            "event-driven-design": 10
+          },
           "effects": [
-            { "variable": "fragility", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "fragility",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "L'Outbox range le message dans la même transaction que le changement : plus de dual write. La livraison au moins une fois est rendue sûre par l'idempotence côté consommateur."
         },
         {
           "id": "publish-after-commit",
           "label": "Committer la commande, puis publier le message juste après dans le code applicatif",
-          "competencyScores": { "delivery-guarantees": 12 },
+          "competencyScores": {
+            "delivery-guarantees": 12
+          },
           "effects": [
-            { "variable": "fragility", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "fragility",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Publier après le commit laisse une fenêtre : si le process tombe entre les deux, la commande existe sans message. C'est le dual write qu'on voulait éviter."
         },
         {
           "id": "fire-and-forget",
           "label": "Publier le message sans accusé et sans idempotence, en supposant qu'il arrivera une fois",
-          "competencyScores": { "delivery-guarantees": 0, "event-driven-design": 0 },
+          "competencyScores": {
+            "delivery-guarantees": 0,
+            "event-driven-design": 0
+          },
           "effects": [
-            { "variable": "fragility", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "fragility",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans garantie ni idempotence, un message peut se perdre ou arriver deux fois : factures manquantes ou doublées, incohérences assurées."
         }
       ],
       "transitions": [
-        { "whenState": "fragility >= 3", "nextNodeId": "divergence-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "fragility >= 3",
+          "nextNodeId": "divergence-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "En production, certaines commandes n'ont jamais déclenché de facture, d'autres en ont deux. La cause : un dual write non protégé et des consommateurs non idempotents.",
       "event": "Comment réconcilier et empêcher la récidive ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["delivery-guarantees", "coupling-via-messaging"],
+      "competencies": [
+        "delivery-guarantees",
+        "coupling-via-messaging"
+      ],
       "choices": [
         {
           "id": "outbox-and-dedup",
           "label": "Mettre en place l'Outbox transactionnel, rejouer les événements manquants depuis le journal, et dédupliquer côté consommateur via une clé d'idempotence",
-          "competencyScores": { "delivery-guarantees": 30, "coupling-via-messaging": 5 },
+          "competencyScores": {
+            "delivery-guarantees": 30,
+            "coupling-via-messaging": 5
+          },
           "effects": [
-            { "variable": "fragility", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "fragility",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'Outbox supprime la divergence à la source et le rejeu répare l'existant ; la clé d'idempotence rend les doublons inoffensifs. L'état réparti redevient cohérent."
         },
         {
           "id": "manual-reconcile",
           "label": "Laisser le dual write et corriger à la main les écarts repérés chaque semaine par un rapport",
-          "competencyScores": { "delivery-guarantees": 0, "coupling-via-messaging": 0 },
+          "competencyScores": {
+            "delivery-guarantees": 0,
+            "coupling-via-messaging": 0
+          },
           "effects": [
-            { "variable": "consistencyState", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "consistencyState",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "La correction manuelle ne traite pas la cause : la base et le bus continueront de diverger entre deux rapports, sans garantie (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "consistencyState < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "consistencyState < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

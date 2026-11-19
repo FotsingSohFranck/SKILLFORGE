@@ -4,8 +4,17 @@
   "title": "Mettre à jour un cluster sans tout casser",
   "objective": "Opérer un cluster de production : sauvegarder etcd, mener une mise à niveau maîtrisée et vidanger les nœuds proprement, sans perte d'état ni coupure non planifiée.",
   "briefing": "Tu es ingénieur SRE responsable d'un cluster de production auto-géré. Une mise à niveau de version est due, etcd n'a pas été sauvegardé depuis longtemps, et des nœuds doivent être remplacés. Une tentative précédente a arrêté des nœuds sans vidange et a interrompu des services. Tu dois conduire l'opération de bout en bout en protégeant d'abord l'état du cluster, puis en avançant par étapes réversibles.",
-  "competencies": ["cluster-upgrades", "etcd-backup", "node-operations"],
-  "competencyWeights": { "cluster-upgrades": 35, "etcd-backup": 35, "node-operations": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "cluster-upgrades",
+    "etcd-backup",
+    "node-operations"
+  ],
+  "competencyWeights": {
+    "cluster-upgrades": 35,
+    "etcd-backup": 35,
+    "node-operations": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "protect-state",
@@ -24,38 +33,65 @@
       "context": "etcd contient tout l'état du cluster et n'a pas été sauvegardé récemment. Une mise à niveau risquée approche.",
       "event": "Par quoi commences-tu l'opération ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["etcd-backup", "cluster-upgrades"],
+      "competencies": [
+        "etcd-backup",
+        "cluster-upgrades"
+      ],
       "choices": [
         {
           "id": "snapshot-etcd-first",
           "label": "Prendre un snapshot d'etcd, en vérifier la restaurabilité, et préparer un plan de rollback avant de toucher à quoi que ce soit",
-          "competencyScores": { "etcd-backup": 35, "cluster-upgrades": 20 },
+          "competencyScores": {
+            "etcd-backup": 35,
+            "cluster-upgrades": 20
+          },
           "effects": [
-            { "variable": "opsRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "opsRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "etcd est la source de vérité : un snapshot vérifié et un plan de rollback sont le filet indispensable avant toute opération risquée."
         },
         {
           "id": "rely-on-vm-snapshot",
           "label": "Compter sur une sauvegarde de VM datant de la semaine dernière plutôt que de snapshotter etcd maintenant",
-          "competencyScores": { "etcd-backup": 12, "cluster-upgrades": 8 },
+          "competencyScores": {
+            "etcd-backup": 12,
+            "cluster-upgrades": 8
+          },
           "effects": [
-            { "variable": "opsRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "opsRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Une sauvegarde ancienne et non vérifiée peut être incohérente ou obsolète : on part sans filet fiable juste avant une opération sensible."
         },
         {
           "id": "upgrade-without-backup",
           "label": "Lancer directement la mise à niveau, en se disant qu'on sauvegardera si ça tourne mal",
-          "competencyScores": { "etcd-backup": 0, "cluster-upgrades": 0 },
+          "competencyScores": {
+            "etcd-backup": 0,
+            "cluster-upgrades": 0
+          },
           "effects": [
-            { "variable": "opsRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "opsRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Mettre à niveau sans sauvegarde d'etcd, c'est jouer l'état complet du cluster sans filet : si ça casse, il n'y a plus rien à restaurer."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "upgrade-and-drain" }
+        {
+          "whenState": "default",
+          "nextNodeId": "upgrade-and-drain"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "La sauvegarde est en place. Il faut mettre à niveau le plan de contrôle puis les nœuds, et remplacer les nœuds vieillissants qui portent des pods actifs.",
       "event": "Comment conduis-tu la mise à niveau et le remplacement des nœuds ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["cluster-upgrades", "node-operations"],
+      "competencies": [
+        "cluster-upgrades",
+        "node-operations"
+      ],
       "choices": [
         {
           "id": "control-plane-first-cordon-drain",
           "label": "Mettre à niveau le plan de contrôle d'abord, respecter le saut de version supporté, puis cordon + drain chaque nœud avant de le remplacer, en vérifiant les PodDisruptionBudgets",
-          "competencyScores": { "cluster-upgrades": 35, "node-operations": 25 },
+          "competencyScores": {
+            "cluster-upgrades": 35,
+            "node-operations": 25
+          },
           "effects": [
-            { "variable": "opsRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "opsRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "On avance par étapes réversibles : plan de contrôle d'abord, puis vidange propre des nœuds qui replace les pods ailleurs sans violer les budgets de disruption."
         },
         {
           "id": "skip-versions",
           "label": "Sauter plusieurs versions d'un coup pour aller plus vite, puis vidanger les nœuds",
-          "competencyScores": { "cluster-upgrades": 10, "node-operations": 12 },
+          "competencyScores": {
+            "cluster-upgrades": 10,
+            "node-operations": 12
+          },
           "effects": [
-            { "variable": "opsRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "opsRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Kubernetes ne supporte qu'un saut de version limité : enjamber plusieurs versions expose à des incompatibilités d'API et à un plan de contrôle instable."
         },
         {
           "id": "stop-nodes-no-drain",
           "label": "Arrêter directement les anciens nœuds pour les remplacer, sans cordon ni drain préalable",
-          "competencyScores": { "cluster-upgrades": 0, "node-operations": 0 },
+          "competencyScores": {
+            "cluster-upgrades": 0,
+            "node-operations": 0
+          },
           "effects": [
-            { "variable": "opsRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "opsRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Couper un nœud sans vidange tue brutalement ses pods actifs : c'est exactement l'erreur qui avait interrompu les services la fois précédente."
         }
       ],
       "transitions": [
-        { "whenState": "opsRisk >= 3", "nextNodeId": "upgrade-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "opsRisk >= 3",
+          "nextNodeId": "upgrade-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +173,53 @@
       "context": "Après la bascule, le plan de contrôle devient instable et des composants ne démarrent plus dans la nouvelle version.",
       "event": "Comment rétablis-tu le cluster ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["etcd-backup", "cluster-upgrades"],
+      "competencies": [
+        "etcd-backup",
+        "cluster-upgrades"
+      ],
       "choices": [
         {
           "id": "rollback-restore-etcd",
           "label": "Revenir à la version précédente selon le plan de rollback et, si nécessaire, restaurer etcd depuis le snapshot vérifié, puis laisser le cluster reconverger",
-          "competencyScores": { "etcd-backup": 25, "cluster-upgrades": 18 },
+          "competencyScores": {
+            "etcd-backup": 25,
+            "cluster-upgrades": 18
+          },
           "effects": [
-            { "variable": "opsRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "opsRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le snapshot vérifié et le plan de rollback permettent de rétablir un état sain : on restaure la source de vérité et on reconverge, sans perte."
         },
         {
           "id": "force-forward-no-backup",
           "label": "Forcer l'avancement en réinitialisant etcd pour « repartir propre », faute de sauvegarde exploitable",
-          "competencyScores": { "etcd-backup": 0, "cluster-upgrades": 0 },
+          "competencyScores": {
+            "etcd-backup": 0,
+            "cluster-upgrades": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Réinitialiser etcd sans sauvegarde détruit l'état complet du cluster : aucun retour possible à l'état antérieur (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

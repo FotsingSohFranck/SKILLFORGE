@@ -4,8 +4,17 @@
   "title": "Placer les pods là où il faut, et seulement là",
   "objective": "Diriger précisément l'ordonnancement : réserver des nœuds avec des taints, attirer les bons pods avec l'affinité, et choisir entre règle dure et règle souple sans laisser de pod bloqué.",
   "briefing": "Tu dois déployer une application cache sensible à la latence sur un cluster hétérogène. Deux nœuds portent des disques SSD, un troisième non. L'application doit tourner uniquement sur les nœuds SSD et répartir ses répliques sur des nœuds distincts. Une version précédente laissait des pods en Pending à cause d'une anti-affinité mal calibrée.",
-  "competencies": ["taints-tolerations", "node-affinity", "pod-anti-affinity"],
-  "competencyWeights": { "taints-tolerations": 30, "node-affinity": 35, "pod-anti-affinity": 35 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "taints-tolerations",
+    "node-affinity",
+    "pod-anti-affinity"
+  ],
+  "competencyWeights": {
+    "taints-tolerations": 30,
+    "node-affinity": 35,
+    "pod-anti-affinity": 35
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-attraction",
@@ -24,38 +33,65 @@
       "context": "Les nœuds node01 et node02 portent `disktype=ssd`, node03 non. Un taint repousse, une affinité attire : tolérer un nœud ne force pas le placement dessus.",
       "event": "Comment forces-tu les pods cache sur les nœuds SSD ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["node-affinity", "taints-tolerations"],
+      "competencies": [
+        "node-affinity",
+        "taints-tolerations"
+      ],
       "choices": [
         {
           "id": "required-node-affinity",
           "label": "Une nodeAffinity DURE (`requiredDuringScheduling...`) sur `disktype In [ssd]` pour n'autoriser que les nœuds SSD",
-          "competencyScores": { "node-affinity": 35, "taints-tolerations": 20 },
+          "competencyScores": {
+            "node-affinity": 35,
+            "taints-tolerations": 20
+          },
           "effects": [
-            { "variable": "placeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "placeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une règle dure de nodeAffinity garantit que les pods ne se posent que sur les nœuds étiquetés SSD : c'est le bon outil pour une exigence stricte de placement."
         },
         {
           "id": "toleration-only",
           "label": "Ajouter seulement une toleration pour le taint des nœuds SSD, en comptant dessus pour attirer les pods",
-          "competencyScores": { "node-affinity": 10, "taints-tolerations": 12 },
+          "competencyScores": {
+            "node-affinity": 10,
+            "taints-tolerations": 12
+          },
           "effects": [
-            { "variable": "placeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "placeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Une toleration autorise un pod sur un nœud taint mais ne l'y force pas : le pod peut aussi bien atterrir ailleurs. Pour attirer, il faut une affinité ou un nodeSelector."
         },
         {
           "id": "no-constraint",
           "label": "Ne poser aucune contrainte et laisser l'ordonnanceur répartir comme il veut",
-          "competencyScores": { "node-affinity": 0, "taints-tolerations": 0 },
+          "competencyScores": {
+            "node-affinity": 0,
+            "taints-tolerations": 0
+          },
           "effects": [
-            { "variable": "placeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "placeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans contrainte, des pods cache se poseront sur node03 sans SSD : l'exigence de latence n'est pas respectée. Il faut diriger explicitement le placement."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-spread" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-spread"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "On veut éviter deux pods cache sur le même nœud. Avec une anti-affinité dure et `topologyKey: hostname`, demander plus de répliques que de nœuds éligibles laisse des pods en Pending.",
       "event": "Comment répartis-tu les répliques ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["pod-anti-affinity", "node-affinity"],
+      "competencies": [
+        "pod-anti-affinity",
+        "node-affinity"
+      ],
       "choices": [
         {
           "id": "anti-affinity-sized",
           "label": "Une podAntiAffinity (`topologyKey: kubernetes.io/hostname`) avec un nombre de répliques au plus égal aux nœuds SSD éligibles, dure si l'étalement est impératif, préférée si on tolère une exception",
-          "competencyScores": { "pod-anti-affinity": 35, "node-affinity": 20 },
+          "competencyScores": {
+            "pod-anti-affinity": 35,
+            "node-affinity": 20
+          },
           "effects": [
-            { "variable": "placeRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "placeRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "On dimensionne les répliques en fonction des nœuds disponibles et on choisit required/preferred selon l'exigence : étalement respecté sans pod bloqué."
         },
         {
           "id": "hard-anti-affinity-overcommit",
           "label": "Une anti-affinité DURE avec 3 répliques alors qu'il n'y a que 2 nœuds SSD, pour « forcer » la répartition",
-          "competencyScores": { "pod-anti-affinity": 10, "node-affinity": 8 },
+          "competencyScores": {
+            "pod-anti-affinity": 10,
+            "node-affinity": 8
+          },
           "effects": [
-            { "variable": "placeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "placeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Anti-affinité dure + hostname interdit deux pods par nœud : avec 3 répliques pour 2 nœuds, le troisième reste en Pending. Il faut assouplir ou ajouter un nœud."
         },
         {
           "id": "no-spread",
           "label": "Supprimer toute anti-affinité et empiler les répliques sur un seul nœud SSD",
-          "competencyScores": { "pod-anti-affinity": 0, "node-affinity": 0 },
+          "competencyScores": {
+            "pod-anti-affinity": 0,
+            "node-affinity": 0
+          },
           "effects": [
-            { "variable": "placeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "placeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Toutes les répliques sur un même nœud suppriment la tolérance aux pannes : la perte de ce nœud emporte tout le cache. L'étalement est l'objectif même."
         }
       ],
       "transitions": [
-        { "whenState": "placeRisk >= 3", "nextNodeId": "place-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "placeRisk >= 3",
+          "nextNodeId": "place-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +173,53 @@
       "context": "Des contraintes trop rigides ou contradictoires laissent une partie des pods cache non planifiés.",
       "event": "Comment débloques-tu l'ordonnancement ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["pod-anti-affinity", "node-affinity"],
+      "competencies": [
+        "pod-anti-affinity",
+        "node-affinity"
+      ],
       "choices": [
         {
           "id": "relax-or-add-node",
           "label": "Lire `kubectl describe pod` pour voir la contrainte en cause, puis soit assouplir l'anti-affinité en `preferred` avec un `weight`, soit ajouter un nœud SSD éligible",
-          "competencyScores": { "pod-anti-affinity": 28, "node-affinity": 15 },
+          "competencyScores": {
+            "pod-anti-affinity": 28,
+            "node-affinity": 15
+          },
           "effects": [
-            { "variable": "placeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "placeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On identifie la règle bloquante dans les events, puis on arbitre entre souplesse et capacité : les pods se placent sans sacrifier l'intention de départ."
         },
         {
           "id": "leave-pending",
           "label": "Laisser les pods en Pending en pensant que l'ordonnanceur finira par les caser",
-          "competencyScores": { "pod-anti-affinity": 0, "node-affinity": 0 },
+          "competencyScores": {
+            "pod-anti-affinity": 0,
+            "node-affinity": 0
+          },
           "effects": [
-            { "variable": "scheduleHealth", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "scheduleHealth",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Une contrainte dure impossible à satisfaire ne se débloque jamais seule : les pods restent Pending indéfiniment (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "scheduleHealth < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "scheduleHealth < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

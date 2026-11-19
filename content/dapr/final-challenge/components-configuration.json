@@ -4,8 +4,17 @@
   "title": "Déclarer des composants sûrs",
   "objective": "Déclarer les composants Dapr en YAML, les scoper aux bonnes applications et séparer composant et configuration, pour qu'aucune app n'accède à un backend qui ne la concerne pas.",
   "briefing": "Tu prépares les composants d'une plateforme multi-équipes : un store d'état, un broker pub/sub, un secret store. Toutes les apps du cluster chargent aujourd'hui tous les composants, y compris ceux des autres équipes. Ton rôle : structurer les composants, les scoper, et distinguer ce qui relève du composant de ce qui relève de la Configuration. Contraintes : isolation entre équipes, pas de secret en dur.",
-  "competencies": ["component-declaration", "component-scoping", "configuration-spec"],
-  "competencyWeights": { "component-declaration": 34, "component-scoping": 33, "configuration-spec": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "component-declaration",
+    "component-scoping",
+    "configuration-spec"
+  ],
+  "competencyWeights": {
+    "component-declaration": 34,
+    "component-scoping": 33,
+    "configuration-spec": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "declare-component",
@@ -24,39 +33,70 @@
       "context": "Il faut déclarer le store d'état. La ressource Component expose un type, une version et des métadonnées, dont la connexion au backend.",
       "event": "Comment déclarer le composant ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["component-declaration", "configuration-spec"],
+      "competencies": [
+        "component-declaration",
+        "configuration-spec"
+      ],
       "choices": [
         {
           "id": "typed-metadata-secretref",
           "label": "Déclarer kind: Component avec type, version et metadata, en référençant la chaîne de connexion via secretKeyRef plutôt qu'en clair",
-          "competencyScores": { "component-declaration": 34, "configuration-spec": 33 },
+          "competencyScores": {
+            "component-declaration": 34,
+            "configuration-spec": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un composant bien formé décrit son backend par type et metadata, et tire ses secrets d'un secret store via secretKeyRef : rien en dur."
         },
         {
           "id": "inline-secret",
           "label": "Déclarer le composant correctement mais écrire la chaîne de connexion et le mot de passe directement dans les metadata",
-          "competencyScores": { "component-declaration": 15, "configuration-spec": 10 },
+          "competencyScores": {
+            "component-declaration": 15,
+            "configuration-spec": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Médiocre : le composant est valide mais le secret en clair dans le YAML versionné est une fuite évitable."
         },
         {
           "id": "copy-paste-unknown",
           "label": "Copier un YAML trouvé en ligne sans en comprendre le type ni la version, du moment que ça charge",
-          "competencyScores": { "component-declaration": 0, "configuration-spec": 0 },
+          "competencyScores": {
+            "component-declaration": 0,
+            "configuration-spec": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un composant mal maîtrisé peut pointer vers le mauvais backend ou une version incompatible, avec des effets imprévisibles."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "scope-component" }
+        {
+          "whenState": "default",
+          "nextNodeId": "scope-component"
+        }
       ],
       "terminal": false
     },
@@ -66,40 +106,73 @@
       "context": "Par défaut, tout composant chargé est accessible à toutes les apps du namespace. Les équipes ne doivent pas se marcher dessus, et il faut aussi régler le tracing via la Configuration.",
       "event": "Comment restreindre l'accès et régler le comportement du sidecar ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["component-scoping", "configuration-spec"],
+      "competencies": [
+        "component-scoping",
+        "configuration-spec"
+      ],
       "choices": [
         {
           "id": "scopes-and-config",
           "label": "Limiter chaque composant à ses apps via scopes, et placer le tracing, mTLS et autres réglages du sidecar dans une ressource Configuration distincte",
-          "competencyScores": { "component-scoping": 33, "configuration-spec": 33 },
+          "competencyScores": {
+            "component-scoping": 33,
+            "configuration-spec": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 2 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "scopes restreint un composant aux app-id autorisés ; la Configuration gère le comportement du sidecar. Deux responsabilités, deux ressources."
         },
         {
           "id": "config-in-component",
           "label": "Mettre les réglages de tracing directement dans les metadata du composant de store",
-          "competencyScores": { "configuration-spec": 12 },
+          "competencyScores": {
+            "configuration-spec": 12
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Partiel : on mélange composant et configuration ; les réglages transverses n'ont rien à faire dans un composant précis."
         },
         {
           "id": "no-scopes",
           "label": "Ne scoper aucun composant, c'est plus simple si chaque app voit tout",
-          "competencyScores": { "component-scoping": 0, "configuration-spec": 0 },
+          "competencyScores": {
+            "component-scoping": 0,
+            "configuration-spec": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans scoping, n'importe quelle app accède au backend d'une autre équipe : fuite d'accès et interférences."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "isolation-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "isolation-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +182,53 @@
       "context": "Une application d'une équipe lit et écrase des clés d'état d'une autre équipe. Le store est partagé et aucun scope ne limite qui peut le charger.",
       "event": "Comment rétablir l'isolation ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["component-scoping", "component-declaration"],
+      "competencies": [
+        "component-scoping",
+        "component-declaration"
+      ],
       "choices": [
         {
           "id": "add-scopes",
           "label": "Ajouter des scopes au composant pour ne l'exposer qu'aux app-id légitimes, et séparer les stores ou préfixer les clés par application",
-          "competencyScores": { "component-scoping": 34, "component-declaration": 33 },
+          "competencyScores": {
+            "component-scoping": 34,
+            "component-declaration": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le scoping ferme l'accès aux apps non autorisées ; la séparation des espaces de clés empêche les collisions d'état."
         },
         {
           "id": "share-everything",
           "label": "Laisser le store ouvert à toutes les apps et demander aux équipes de ne pas se marcher dessus par convention",
-          "competencyScores": { "component-scoping": 0, "component-declaration": 0 },
+          "competencyScores": {
+            "component-scoping": 0,
+            "component-declaration": 0
+          },
           "effects": [
-            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un store partagé non scopé laisse chaque app écraser l'état des autres : isolation rompue, état incohérent (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

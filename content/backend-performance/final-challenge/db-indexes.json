@@ -4,8 +4,17 @@
   "title": "Faire tomber un Seq Scan sous charge",
   "objective": "Lire un plan d'exécution, remplacer un parcours séquentiel coûteux par un accès par index sur les colonnes réellement sollicitées, sans sur-indexer au point de plomber les écritures.",
   "briefing": "Une table de 5 millions de lignes est filtrée par email à chaque connexion. Aux heures de pointe, la base grimpe à 100 % de CPU et les requêtes de login s'accumulent. Un EXPLAIN ANALYZE montre un « Seq Scan » sur cette table. Ton rôle est d'attaquer le premier levier base de données avec discernement, avant que la base ne sature complètement. Contrainte : pas de refonte du schéma.",
-  "competencies": ["execution-plan-reading", "index-design", "write-cost-awareness"],
-  "competencyWeights": { "execution-plan-reading": 35, "index-design": 40, "write-cost-awareness": 25 },
+  "introConcept": "fc-data",
+  "competencies": [
+    "execution-plan-reading",
+    "index-design",
+    "write-cost-awareness"
+  ],
+  "competencyWeights": {
+    "execution-plan-reading": 35,
+    "index-design": 40,
+    "write-cost-awareness": 25
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "lire-le-plan",
@@ -24,38 +33,64 @@
       "context": "EXPLAIN ANALYZE affiche « Seq Scan on utilisateurs ... Filter: (email = ...) » : la base lit toute la table pour ne garder qu'une ligne. La colonne email n'est pas indexée.",
       "event": "Que fais-tu de ce diagnostic ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["execution-plan-reading", "index-design"],
+      "competencies": [
+        "execution-plan-reading",
+        "index-design"
+      ],
       "choices": [
         {
           "id": "create-index-email",
           "label": "Créer un index sur email (UNIQUE si l'email est unique), puis re-vérifier avec EXPLAIN que le plan passe en Index Scan",
-          "competencyScores": { "execution-plan-reading": 35, "index-design": 35 },
+          "competencyScores": {
+            "execution-plan-reading": 35,
+            "index-design": 35
+          },
           "effects": [
-            { "variable": "scanRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "scanRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le Seq Scan trahit un index manquant sur la colonne de filtre. Un index sur email transforme le balayage en accès direct, confirmé par le plan."
         },
         {
           "id": "raise-work-mem",
           "label": "Augmenter la mémoire de travail de la base pour que le Seq Scan aille plus vite",
-          "competencyScores": { "execution-plan-reading": 12 },
+          "competencyScores": {
+            "execution-plan-reading": 12
+          },
           "effects": [
-            { "variable": "scanRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "scanRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "On accélère un peu un balayage qui reste un balayage de 5 millions de lignes : le problème de fond, l'absence d'index, demeure."
         },
         {
           "id": "ignore-plan",
           "label": "Ignorer le plan et ajouter un cache applicatif devant cette requête",
-          "competencyScores": { "execution-plan-reading": 0, "index-design": 0 },
+          "competencyScores": {
+            "execution-plan-reading": 0,
+            "index-design": 0
+          },
           "effects": [
-            { "variable": "scanRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "scanRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Cacher une requête mal fichue masque le problème sans le résoudre : au moindre trou de cache, la base repart en Seq Scan et sature."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "indexer-avec-discernement" }
+        {
+          "whenState": "default",
+          "nextNodeId": "indexer-avec-discernement"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +100,68 @@
       "context": "L'index sur email aide. D'autres requêtes filtrent par statut, trient par date, joignent sur des clés étrangères. La table est aussi écrite très fréquemment.",
       "event": "Quelle stratégie d'indexation adoptes-tu pour la suite ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["index-design", "write-cost-awareness"],
+      "competencies": [
+        "index-design",
+        "write-cost-awareness"
+      ],
       "choices": [
         {
           "id": "index-real-queries",
           "label": "Indexer en priorité les clés étrangères et les colonnes de filtre, jointure et tri réellement sollicitées par les requêtes lentes mesurées, et rien d'autre",
-          "competencyScores": { "index-design": 40, "write-cost-awareness": 20 },
+          "competencyScores": {
+            "index-design": 40,
+            "write-cost-awareness": 20
+          },
           "effects": [
-            { "variable": "scanRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "scanRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "On indexe ce que les requêtes réelles sollicitent. Cibler les FK et colonnes de filtre/jointure/tri maximise le gain sans alourdir inutilement les écritures."
         },
         {
           "id": "index-a-few-guesses",
           "label": "Ajouter quelques index au jugé sur des colonnes qui « pourraient servir », sans mesurer les requêtes",
-          "competencyScores": { "index-design": 12 },
+          "competencyScores": {
+            "index-design": 12
+          },
           "effects": [
-            { "variable": "scanRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "scanRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Des index au jugé ralentissent les écritures et occupent de l'espace pour un gain incertain : on indexe au hasard au lieu du mesuré."
         },
         {
           "id": "index-everything",
           "label": "Indexer toutes les colonnes de la table pour être tranquille",
-          "competencyScores": { "index-design": 0, "write-cost-awareness": 0 },
+          "competencyScores": {
+            "index-design": 0,
+            "write-cost-awareness": 0
+          },
           "effects": [
-            { "variable": "scanRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "scanRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Chaque index ralentit INSERT/UPDATE et gonfle le stockage : sur une table très écrite, tout indexer effondre le débit d'écriture."
         }
       ],
       "transitions": [
-        { "whenState": "scanRisk >= 3", "nextNodeId": "incident-base-saturee" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "scanRisk >= 3",
+          "nextNodeId": "incident-base-saturee"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +171,53 @@
       "context": "Faute d'index adapté, le filtre par email repart en Seq Scan à l'heure de pointe ; la base est à 100 % de CPU, les connexions s'accumulent et les logins échouent.",
       "event": "Comment rétablis-tu la base ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["index-design", "execution-plan-reading"],
+      "competencies": [
+        "index-design",
+        "execution-plan-reading"
+      ],
       "choices": [
         {
           "id": "add-right-index-now",
           "label": "Créer sans attendre l'index manquant sur la colonne de filtre, vérifier le passage en Index Scan sur le plan, puis surveiller la charge qui retombe",
-          "competencyScores": { "index-design": 35, "execution-plan-reading": 20 },
+          "competencyScores": {
+            "index-design": 35,
+            "execution-plan-reading": 20
+          },
           "effects": [
-            { "variable": "scanRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "scanRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'index cible supprime le balayage coûteux : le CPU retombe, la file se vide, confirmé par le plan et les métriques."
         },
         {
           "id": "let-it-burn",
           "label": "Laisser tourner le Seq Scan en espérant que le pic passe tout seul, sans toucher à l'index",
-          "competencyScores": { "index-design": 0, "execution-plan-reading": 0 },
+          "competencyScores": {
+            "index-design": 0,
+            "execution-plan-reading": 0
+          },
           "effects": [
-            { "variable": "availability", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "availability",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un balayage de millions de lignes sous charge maintient la base au plafond : elle finit par ne plus répondre (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "availability < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

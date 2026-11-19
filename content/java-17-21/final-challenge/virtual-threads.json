@@ -4,8 +4,17 @@
   "title": "Encaisser des milliers d'appels bloquants avec des virtual threads",
   "objective": "Exploiter les virtual threads de Java 21 pour des tâches bloquantes massivement concurrentes, en évitant le pinning et le mauvais dimensionnement, sans bloquer les threads porteurs au point de figer le service.",
   "briefing": "Tu passes à l'échelle un service qui agrège des appels réseau : chaque requête déclenche des dizaines d'appels distants bloquants. L'implémentation actuelle sature un pool de threads systèmes de taille fixe, et un premier essai de virtual threads se bloque à cause d'un verrou synchronized tenu pendant les I/O, qui épingle les threads porteurs. Contraintes : forte concurrence d'appels bloquants, pas de pinning, le service doit rester réactif.",
-  "competencies": ["virtual-threads", "blocking-tasks", "pinning-pitfalls"],
-  "competencyWeights": { "virtual-threads": 34, "blocking-tasks": 33, "pinning-pitfalls": 33 },
+  "introConcept": "fc-code",
+  "competencies": [
+    "virtual-threads",
+    "blocking-tasks",
+    "pinning-pitfalls"
+  ],
+  "competencyWeights": {
+    "virtual-threads": 34,
+    "blocking-tasks": 33,
+    "pinning-pitfalls": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "d1",
@@ -24,38 +33,65 @@
       "context": "Un pool de threads systèmes de taille fixe limite le nombre d'appels bloquants simultanés et crée une file d'attente.",
       "event": "Comment exécuter des milliers d'appels bloquants concurrents ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["virtual-threads", "blocking-tasks"],
+      "competencies": [
+        "virtual-threads",
+        "blocking-tasks"
+      ],
       "choices": [
         {
           "id": "d1-vthread-per-task",
           "label": "Utiliser un executor de virtual threads (un virtual thread par tâche), chaque appel bloquant restituant son porteur pendant l'attente",
-          "competencyScores": { "virtual-threads": 34, "blocking-tasks": 33 },
+          "competencyScores": {
+            "virtual-threads": 34,
+            "blocking-tasks": 33
+          },
           "effects": [
-            { "variable": "scalabilityRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "scalabilityRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Les virtual threads sont bon marché et rendent leur porteur sur un appel bloquant : on peut en avoir des milliers sans saturer les threads systèmes."
         },
         {
           "id": "d1-bigger-pool",
           "label": "Agrandir fortement le pool de threads systèmes pour autoriser plus d'appels simultanés",
-          "competencyScores": { "virtual-threads": 12, "blocking-tasks": 10 },
+          "competencyScores": {
+            "virtual-threads": 12,
+            "blocking-tasks": 10
+          },
           "effects": [
-            { "variable": "scalabilityRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "scalabilityRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un très gros pool de threads systèmes coûte cher en mémoire et en ordonnancement et finit par atteindre un plafond : ça ne passe pas à l'échelle."
         },
         {
           "id": "d1-async-rewrite",
           "label": "Tout réécrire en style asynchrone à base de callbacks pour ne plus bloquer du tout",
-          "competencyScores": { "virtual-threads": 0, "blocking-tasks": 0 },
+          "competencyScores": {
+            "virtual-threads": 0,
+            "blocking-tasks": 0
+          },
           "effects": [
-            { "variable": "scalabilityRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "scalabilityRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Réécrire tout en callbacks est lourd et contraire à l'apport des virtual threads, qui permettent justement de garder un code bloquant simple."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "d2" }
+        {
+          "whenState": "default",
+          "nextNodeId": "d2"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Une section critique protège un cache avec un bloc synchronized tenu pendant l'appel réseau ; cela épingle le virtual thread à son porteur.",
       "event": "Comment empêcher le pinning des threads porteurs ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["blocking-tasks", "pinning-pitfalls"],
+      "competencies": [
+        "blocking-tasks",
+        "pinning-pitfalls"
+      ],
       "choices": [
         {
           "id": "d2-reentrantlock-short",
           "label": "Sortir l'appel réseau de la section critique et remplacer synchronized par un ReentrantLock, en ne verrouillant que des opérations courtes et non bloquantes",
-          "competencyScores": { "blocking-tasks": 31, "pinning-pitfalls": 33 },
+          "competencyScores": {
+            "blocking-tasks": 31,
+            "pinning-pitfalls": 33
+          },
           "effects": [
-            { "variable": "scalabilityRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "scalabilityRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Bloquer sous synchronized épingle le porteur ; un ReentrantLock sur des sections courtes, sans I/O, laisse le virtual thread restituer son porteur."
         },
         {
           "id": "d2-shrink-sync",
           "label": "Garder synchronized mais réduire un peu la portée du bloc autour de l'appel réseau",
-          "competencyScores": { "blocking-tasks": 12, "pinning-pitfalls": 10 },
+          "competencyScores": {
+            "blocking-tasks": 12,
+            "pinning-pitfalls": 10
+          },
           "effects": [
-            { "variable": "scalabilityRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "scalabilityRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Tant qu'un appel bloquant reste dans un synchronized, le pinning persiste ; réduire la portée atténue sans supprimer le problème."
         },
         {
           "id": "d2-more-carriers",
           "label": "Augmenter le nombre de threads porteurs pour compenser les virtual threads épinglés",
-          "competencyScores": { "blocking-tasks": 0, "pinning-pitfalls": 0 },
+          "competencyScores": {
+            "blocking-tasks": 0,
+            "pinning-pitfalls": 0
+          },
           "effects": [
-            { "variable": "scalabilityRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "scalabilityRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Ajouter des porteurs pour masquer le pinning annule le bénéfice des virtual threads et ne tient pas sous forte concurrence."
         }
       ],
       "transitions": [
-        { "whenState": "scalabilityRisk >= 3", "nextNodeId": "incident" },
-        { "whenState": "default", "nextNodeId": "success" }
+        {
+          "whenState": "scalabilityRisk >= 3",
+          "nextNodeId": "incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "success"
+        }
       ],
       "terminal": false
     },
@@ -107,39 +173,69 @@
       "context": "En pic de trafic, le service ne répond plus : des virtual threads épinglés par du pinning monopolisent les threads porteurs.",
       "event": "Comment réagir pour que le service reste réactif ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["virtual-threads", "pinning-pitfalls"],
+      "competencies": [
+        "virtual-threads",
+        "pinning-pitfalls"
+      ],
       "choices": [
         {
           "id": "incident-diagnose-unpin",
           "label": "Diagnostiquer le pinning (trace dédiée), déplacer les I/O hors des sections verrouillées, remplacer les verrous intrinsèques par des verrous compatibles, puis valider la réactivité sous charge",
-          "competencyScores": { "virtual-threads": 34, "pinning-pitfalls": 33 },
+          "competencyScores": {
+            "virtual-threads": 34,
+            "pinning-pitfalls": 33
+          },
           "effects": [
-            { "variable": "scalabilityRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "scalabilityRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Identifier et supprimer les causes de pinning rend les porteurs de nouveau disponibles ; la validation sous charge confirme la réactivité."
         },
         {
           "id": "incident-raise-carriers",
           "label": "Augmenter en urgence le nombre de threads porteurs pour desserrer l'étreinte",
-          "competencyScores": { "virtual-threads": 10, "pinning-pitfalls": 8 },
+          "competencyScores": {
+            "virtual-threads": 10,
+            "pinning-pitfalls": 8
+          },
           "effects": [
-            { "variable": "scalabilityRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "scalabilityRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Plus de porteurs retarde la saturation sans traiter le pinning : au pic suivant, les porteurs supplémentaires seront aussi épinglés."
         },
         {
           "id": "incident-keep-pinning",
           "label": "Garder le code tel quel et compter sur une baisse de trafic pour que le service se débloque",
-          "competencyScores": { "virtual-threads": 0, "pinning-pitfalls": 0 },
+          "competencyScores": {
+            "virtual-threads": 0,
+            "pinning-pitfalls": 0
+          },
           "effects": [
-            { "variable": "serviceLiveness", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "serviceLiveness",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Laisser le pinning priver les virtual threads de porteurs fige le service à chaque pic, échec éliminatoire."
         }
       ],
       "transitions": [
-        { "whenState": "serviceLiveness < 0", "nextNodeId": "failed" },
-        { "whenState": "default", "nextNodeId": "success" }
+        {
+          "whenState": "serviceLiveness < 0",
+          "nextNodeId": "failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "success"
+        }
       ],
       "terminal": false
     },

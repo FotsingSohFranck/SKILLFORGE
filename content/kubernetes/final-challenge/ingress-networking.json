@@ -4,8 +4,17 @@
   "title": "Une porte HTTP et du TLS à l'échelle",
   "objective": "Exposer plusieurs applications derrière une entrée HTTP unique avec le bon contrôleur, automatiser le TLS, et comprendre le rôle du CNI dans la communication pod-à-pod.",
   "briefing": "Tu es ingénieur plateforme. Plusieurs applications doivent être jointes depuis Internet sous un même domaine, chacune sur son chemin, en HTTPS. Pour l'instant chaque équipe réclame son propre LoadBalancer, les certificats expirent à la main, et des appels internes entre pods échouent par intermittence. Tu dois mettre en place une entrée HTTP unifiée, un TLS automatisé, et t'assurer que le réseau du cluster achemine correctement le trafic pod-à-pod.",
-  "competencies": ["ingress-routing", "tls-automation", "cluster-networking"],
-  "competencyWeights": { "ingress-routing": 40, "tls-automation": 30, "cluster-networking": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "ingress-routing",
+    "tls-automation",
+    "cluster-networking"
+  ],
+  "competencyWeights": {
+    "ingress-routing": 40,
+    "tls-automation": 30,
+    "cluster-networking": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "unify-entry",
@@ -24,38 +33,65 @@
       "context": "Cinq applications, un seul domaine, des chemins différents. Chaque équipe veut aujourd'hui son propre LoadBalancer, ce qui multiplie les IP et les coûts.",
       "event": "Comment organises-tu l'accès externe HTTP ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["ingress-routing", "cluster-networking"],
+      "competencies": [
+        "ingress-routing",
+        "cluster-networking"
+      ],
       "choices": [
         {
           "id": "ingress-controller-rules",
           "label": "Déployer un Ingress Controller unique et décrire les routes par hôte/chemin dans des objets Ingress vers chaque Service",
-          "competencyScores": { "ingress-routing": 40, "cluster-networking": 18 },
+          "competencyScores": {
+            "ingress-routing": 40,
+            "cluster-networking": 18
+          },
           "effects": [
-            { "variable": "edgeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "edgeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un contrôleur + des règles Ingress offrent une porte HTTP unique qui route par hôte et chemin vers les Services : un seul point d'entrée, mutualisé et lisible."
         },
         {
           "id": "ingress-no-controller",
           "label": "Créer des objets Ingress mais sans déployer de contrôleur, en pensant que Kubernetes route tout seul",
-          "competencyScores": { "ingress-routing": 12, "cluster-networking": 8 },
+          "competencyScores": {
+            "ingress-routing": 12,
+            "cluster-networking": 8
+          },
           "effects": [
-            { "variable": "edgeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "edgeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un objet Ingress sans contrôleur ne fait rien : c'est le contrôleur qui réalise concrètement le routage. Les règles restent lettre morte."
         },
         {
           "id": "lb-per-app",
           "label": "Garder un LoadBalancer distinct par application comme le demandent les équipes",
-          "competencyScores": { "ingress-routing": 0, "cluster-networking": 0 },
+          "competencyScores": {
+            "ingress-routing": 0,
+            "cluster-networking": 0
+          },
           "effects": [
-            { "variable": "edgeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "edgeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un LoadBalancer par app multiplie IP, coûts et points de configuration TLS : exactement le problème que l'Ingress résout."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "automate-tls" }
+        {
+          "whenState": "default",
+          "nextNodeId": "automate-tls"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "Les certificats sont aujourd'hui renouvelés manuellement et expirent parfois en production. Il faut un HTTPS fiable et durable.",
       "event": "Comment gères-tu les certificats ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["tls-automation", "ingress-routing"],
+      "competencies": [
+        "tls-automation",
+        "ingress-routing"
+      ],
       "choices": [
         {
           "id": "cert-manager-auto",
           "label": "Installer cert-manager pour émettre et renouveler automatiquement les certificats, référencés par les Ingress en TLS",
-          "competencyScores": { "tls-automation": 30, "ingress-routing": 18 },
+          "competencyScores": {
+            "tls-automation": 30,
+            "ingress-routing": 18
+          },
           "effects": [
-            { "variable": "edgeRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "edgeRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "cert-manager automatise l'émission et le renouvellement : plus de certificats expirés à la main, le TLS devient opérationnel et durable."
         },
         {
           "id": "long-lived-manual",
           "label": "Acheter des certificats à longue durée et prévoir un rappel calendaire pour les renouveler",
-          "competencyScores": { "tls-automation": 10 },
+          "competencyScores": {
+            "tls-automation": 10
+          },
           "effects": [
-            { "variable": "edgeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "edgeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "On repousse le problème : un renouvellement manuel finit toujours par être oublié, et la rotation reste un geste humain faillible."
         },
         {
           "id": "self-signed-forever",
           "label": "Déployer un certificat auto-signé une fois pour toutes et ne plus y toucher",
-          "competencyScores": { "tls-automation": 0, "ingress-routing": 0 },
+          "competencyScores": {
+            "tls-automation": 0,
+            "ingress-routing": 0
+          },
           "effects": [
-            { "variable": "edgeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "edgeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un auto-signé fait échouer la validation côté clients et finira expiré : ni confiance ni renouvellement, le pire des deux mondes."
         }
       ],
       "transitions": [
-        { "whenState": "edgeRisk >= 3", "nextNodeId": "tls-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "edgeRisk >= 3",
+          "nextNodeId": "tls-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "Un certificat a expiré la nuit : les navigateurs affichent une alerte de sécurité et certains clients refusent de se connecter.",
       "event": "Comment réponds-tu durablement ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["tls-automation", "cluster-networking"],
+      "competencies": [
+        "tls-automation",
+        "cluster-networking"
+      ],
       "choices": [
         {
           "id": "cert-manager-and-monitor",
           "label": "Mettre le renouvellement automatique en place avec cert-manager, réémettre le certificat et ajouter une alerte sur l'expiration",
-          "competencyScores": { "tls-automation": 25, "cluster-networking": 15 },
+          "competencyScores": {
+            "tls-automation": 25,
+            "cluster-networking": 15
+          },
           "effects": [
-            { "variable": "edgeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "edgeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On supprime la cause (renouvellement manuel) et on surveille l'échéance : l'incident ne peut plus se reproduire silencieusement."
         },
         {
           "id": "disable-tls-temporarily",
           "label": "Servir le site en clair (sans TLS) le temps de régler le problème",
-          "competencyScores": { "tls-automation": 0, "cluster-networking": 0 },
+          "competencyScores": {
+            "tls-automation": 0,
+            "cluster-networking": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Passer en HTTP clair expose les échanges et les identifiants à l'interception : atteinte directe à la sécurité des données (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

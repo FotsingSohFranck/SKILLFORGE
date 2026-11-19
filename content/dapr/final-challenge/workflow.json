@@ -4,8 +4,17 @@
   "title": "Orchestrer un processus durable",
   "objective": "Orchestrer un traitement de commande avec Dapr Workflow : activités déterministes, patterns adaptés (chaînage, fan-out/fan-in, compensation) et reprise après panne sans double effet.",
   "briefing": "Tu orchestres le traitement d'une commande : réserver le stock, débiter le paiement, planifier l'expédition. Une version procédurale laisse des commandes à moitié traitées quand un service tombe, et un paiement a été débité deux fois après une reprise. Ton rôle : porter cela en Dapr Workflow, avec des activités déterministes et de la compensation. Contraintes : tolérance aux pannes, pas de double débit, étapes potentiellement parallèles.",
-  "competencies": ["workflow-orchestration", "deterministic-activities", "compensation-patterns"],
-  "competencyWeights": { "workflow-orchestration": 33, "deterministic-activities": 34, "compensation-patterns": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "workflow-orchestration",
+    "deterministic-activities",
+    "compensation-patterns"
+  ],
+  "competencyWeights": {
+    "workflow-orchestration": 33,
+    "deterministic-activities": 34,
+    "compensation-patterns": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "model-workflow",
@@ -24,39 +33,70 @@
       "context": "Les trois étapes doivent s'enchaîner de façon fiable, certaines pouvant se paralléliser. Il faut décider où vit la logique.",
       "event": "Comment structurer le workflow ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["workflow-orchestration", "deterministic-activities"],
+      "competencies": [
+        "workflow-orchestration",
+        "deterministic-activities"
+      ],
       "choices": [
         {
           "id": "orchestrator-and-activities",
           "label": "Un orchestrateur déterministe qui ne fait qu'ordonner des activités (chaînage, et fan-out/fan-in pour le parallélisable), tout effet de bord et I/O étant isolé dans les activités",
-          "competencyScores": { "workflow-orchestration": 33, "deterministic-activities": 34 },
+          "competencyScores": {
+            "workflow-orchestration": 33,
+            "deterministic-activities": 34
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "L'orchestrateur doit être déterministe et rejouable ; les I/O et effets de bord vivent dans les activités. C'est ce qui rend la reprise sûre."
         },
         {
           "id": "logic-in-orchestrator",
           "label": "Mettre les appels réseau et la génération d'horodatages directement dans l'orchestrateur pour simplifier",
-          "competencyScores": { "workflow-orchestration": 12, "deterministic-activities": 10 },
+          "competencyScores": {
+            "workflow-orchestration": 12,
+            "deterministic-activities": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Médiocre : des I/O et du non déterminisme dans l'orchestrateur cassent le rejeu, car la reprise réexécute le code de l'orchestrateur."
         },
         {
           "id": "procedural-no-workflow",
           "label": "Garder un enchaînement procédural sans workflow et rattraper les pannes à la main",
-          "competencyScores": { "workflow-orchestration": 0, "deterministic-activities": 0 },
+          "competencyScores": {
+            "workflow-orchestration": 0,
+            "deterministic-activities": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "C'est la cause des commandes à moitié traitées : sans orchestration durable, aucune reprise fiable n'est possible."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "handle-failure" }
+        {
+          "whenState": "default",
+          "nextNodeId": "handle-failure"
+        }
       ],
       "terminal": false
     },
@@ -66,40 +106,73 @@
       "context": "Le débit du paiement réussit mais la planification d'expédition échoue définitivement. Il faut décider quoi faire des étapes déjà effectuées.",
       "event": "Comment gérer un échec en cours de processus ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["compensation-patterns", "deterministic-activities"],
+      "competencies": [
+        "compensation-patterns",
+        "deterministic-activities"
+      ],
       "choices": [
         {
           "id": "compensate-saga",
           "label": "Déclencher des activités de compensation (rembourser le paiement, libérer le stock) en remontant les étapes, avec des activités idempotentes",
-          "competencyScores": { "compensation-patterns": 33, "deterministic-activities": 33 },
+          "competencyScores": {
+            "compensation-patterns": 33,
+            "deterministic-activities": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 2 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "La compensation (pattern saga) annule proprement ce qui a été fait ; l'idempotence garantit qu'une reprise ne compense pas deux fois."
         },
         {
           "id": "leave-partial",
           "label": "Laisser la commande en l'état et traiter le cas plus tard manuellement",
-          "competencyScores": { "compensation-patterns": 12 },
+          "competencyScores": {
+            "compensation-patterns": 12
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Partiel : un paiement débité sans expédition reste en suspens, source de litiges et de travail manuel."
         },
         {
           "id": "retry-whole-from-start",
           "label": "Relancer tout le workflow depuis le début, y compris le débit déjà effectué",
-          "competencyScores": { "compensation-patterns": 0, "deterministic-activities": 0 },
+          "competencyScores": {
+            "compensation-patterns": 0,
+            "deterministic-activities": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Rejouer des activités à effet de bord non idempotentes depuis le début provoque un second débit."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "replay-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "replay-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +182,53 @@
       "context": "Après le crash d'une instance, le workflow a repris et un client a été débité deux fois. La logique de débit vivait dans l'orchestrateur, rejoué lors de la reprise.",
       "event": "Comment rendre la reprise sûre ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["deterministic-activities", "compensation-patterns"],
+      "competencies": [
+        "deterministic-activities",
+        "compensation-patterns"
+      ],
       "choices": [
         {
           "id": "isolate-idempotent-activity",
           "label": "Déplacer le débit dans une activité idempotente (clé d'idempotence), garder l'orchestrateur déterministe, et rembourser le débit en trop par compensation",
-          "competencyScores": { "deterministic-activities": 34, "compensation-patterns": 33 },
+          "competencyScores": {
+            "deterministic-activities": 34,
+            "compensation-patterns": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un orchestrateur déterministe plus une activité idempotente rendent le rejeu inoffensif ; la compensation corrige le débit déjà passé."
         },
         {
           "id": "keep-logic-in-orchestrator",
           "label": "Garder la logique de débit dans l'orchestrateur et désactiver les reprises automatiques",
-          "competencyScores": { "deterministic-activities": 0, "compensation-patterns": 0 },
+          "competencyScores": {
+            "deterministic-activities": 0,
+            "compensation-patterns": 0
+          },
           "effects": [
-            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "L'orchestrateur non déterministe rejoue l'effet de bord à chaque reprise : double débit irréversible (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

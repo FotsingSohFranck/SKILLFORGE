@@ -4,8 +4,17 @@
   "title": "Les trois briques du noyau sous pression",
   "objective": "Stabiliser un hôte saturé en appliquant les bons mécanismes du noyau : limites de ressources via cgroups, isolation via namespaces et placement des données mutables hors de la couche copy-on-write.",
   "briefing": "Tu es ingénieur run. Sur un hôte partagé, un conteneur emballé dévore toute la RAM et affame les voisins, pendant qu'une base de données conteneurisée réécrit en continu de gros fichiers et ralentit tout. On te demande de rétablir un partage équitable et des performances saines, uniquement en t'appuyant sur namespaces, cgroups et le système de fichiers en couches.",
-  "competencies": ["cgroups-ressources", "union-fs-cow", "namespaces-isolation"],
-  "competencyWeights": { "cgroups-ressources": 34, "union-fs-cow": 33, "namespaces-isolation": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "cgroups-ressources",
+    "union-fs-cow",
+    "namespaces-isolation"
+  ],
+  "competencyWeights": {
+    "cgroups-ressources": 34,
+    "union-fs-cow": 33,
+    "namespaces-isolation": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "tame-resources",
@@ -24,38 +33,61 @@
       "context": "Un conteneur bugué consomme toute la mémoire et tout le CPU de la machine ; les autres conteneurs deviennent inutilisables.",
       "event": "Comment empêcher un conteneur d'étouffer les autres ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["cgroups-ressources"],
+      "competencies": [
+        "cgroups-ressources"
+      ],
       "choices": [
         {
           "id": "set-cgroup-limits",
           "label": "Fixer des limites via cgroups (--memory et --cpus) sur chaque conteneur pour plafonner RAM et CPU",
-          "competencyScores": { "cgroups-ressources": 34 },
+          "competencyScores": {
+            "cgroups-ressources": 34
+          },
           "effects": [
-            { "variable": "saturationRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "saturationRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Les cgroups mesurent et plafonnent les ressources d'un groupe de processus : même buggé, le conteneur ne peut plus dépasser son budget, et un dépassement mémoire le fait OOM-kill sans emporter l'hôte."
         },
         {
           "id": "add-ram",
           "label": "Ajouter de la RAM à la machine pour que tout le monde ait de la marge",
-          "competencyScores": { "cgroups-ressources": 12 },
+          "competencyScores": {
+            "cgroups-ressources": 12
+          },
           "effects": [
-            { "variable": "saturationRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "saturationRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Repousse le problème sans le régler : sans limites, le conteneur emballé finira par avaler aussi la RAM supplémentaire et réaffamer les voisins."
         },
         {
           "id": "no-limits",
           "label": "Ne rien limiter : laisser l'ordonnanceur du noyau se débrouiller",
-          "competencyScores": { "cgroups-ressources": 0 },
+          "competencyScores": {
+            "cgroups-ressources": 0
+          },
           "effects": [
-            { "variable": "saturationRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "saturationRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans cgroups, le voisin bruyant peut monopoliser toute la machine et déclencher des OOM kills sur les mauvais conteneurs : exactement la panne en cours."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "place-write-heavy-data" }
+        {
+          "whenState": "default",
+          "nextNodeId": "place-write-heavy-data"
+        }
       ],
       "terminal": false
     },
@@ -65,40 +97,70 @@
       "context": "La base conteneurisée modifie sans cesse de gros fichiers issus des couches de l'image. Latence et espace disque grimpent de façon déroutante.",
       "event": "Où placer ces données très réécrites ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["union-fs-cow"],
+      "competencies": [
+        "union-fs-cow"
+      ],
       "choices": [
         {
           "id": "use-volume",
           "label": "Monter un volume pour les données de la base : les écritures court-circuitent l'overlay et évitent le copy-up",
-          "competencyScores": { "union-fs-cow": 33 },
+          "competencyScores": {
+            "union-fs-cow": 33
+          },
           "effects": [
-            { "variable": "perfRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "perfRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Modifier un gros fichier d'une couche basse déclenche un copy-up complet vers la couche d'écriture (lent et gourmand). Un volume écrit directement, sans couches ni copy-on-write : c'est la bonne place pour des données mutables et volumineuses."
         },
         {
           "id": "bigger-disk",
           "label": "Agrandir le disque de l'hôte pour absorber la croissance de la couche d'écriture",
-          "competencyScores": { "union-fs-cow": 15 },
+          "competencyScores": {
+            "union-fs-cow": 15
+          },
           "effects": [
-            { "variable": "perfRisk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "perfRisk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Soulage l'espace mais pas la latence : chaque modification recopie toujours le gros fichier via copy-up. On traite la conséquence, pas la cause."
         },
         {
           "id": "write-in-layer",
           "label": "Laisser la base écrire dans la couche du conteneur, c'est transparent",
-          "competencyScores": { "union-fs-cow": 0 },
+          "competencyScores": {
+            "union-fs-cow": 0
+          },
           "effects": [
-            { "variable": "perfRisk", "op": "INCREASE", "value": 3 },
-            { "variable": "durabiliteRisk", "op": "INCREASE", "value": 2 }
+            {
+              "variable": "perfRisk",
+              "op": "INCREASE",
+              "value": 3
+            },
+            {
+              "variable": "durabiliteRisk",
+              "op": "INCREASE",
+              "value": 2
+            }
           ],
           "rationale": "On accumule les copy-up coûteux ET on met des données durables dans une couche jetable : lenteur garantie et perte des données à la recréation du conteneur."
         }
       ],
       "transitions": [
-        { "whenState": "durabiliteRisk >= 2", "nextNodeId": "data-loss-incident" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "durabiliteRisk >= 2",
+          "nextNodeId": "data-loss-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -108,30 +170,53 @@
       "context": "Après une recréation du conteneur, les données de la base ont disparu : elles vivaient dans la couche d'écriture éphémère. Un confrère propose aussi d'isoler ce service.",
       "event": "Comment sauver la durabilité et bien isoler le service ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["union-fs-cow", "namespaces-isolation"],
+      "competencies": [
+        "union-fs-cow",
+        "namespaces-isolation"
+      ],
       "choices": [
         {
           "id": "volume-and-isolate",
           "label": "Déplacer les données vers un volume persistant (hors couche copy-on-write) et isoler le service via ses namespaces dédiés, sans partager ceux de l'hôte",
-          "competencyScores": { "union-fs-cow": 25, "namespaces-isolation": 25 },
+          "competencyScores": {
+            "union-fs-cow": 25,
+            "namespaces-isolation": 25
+          },
           "effects": [
-            { "variable": "durabiliteRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "durabiliteRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le volume survit à la recréation du conteneur (l'éphémère ne touche plus les données), et les namespaces isolent correctement le service sans casser la cloison avec l'hôte."
         },
         {
           "id": "accept-loss",
           "label": "Accepter la perte : on restaurera depuis une vieille sauvegarde si besoin, et on partage le namespace PID de l'hôte pour simplifier",
-          "competencyScores": { "union-fs-cow": 0, "namespaces-isolation": 0 },
+          "competencyScores": {
+            "union-fs-cow": 0,
+            "namespaces-isolation": 0
+          },
           "effects": [
-            { "variable": "durabiliteDonnees", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "durabiliteDonnees",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On laisse les données dans l'éphémère (perte à chaque recréation) et on casse l'isolation en partageant les namespaces de l'hôte : durabilité et isolation sacrifiées (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "durabiliteDonnees < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "durabiliteDonnees < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

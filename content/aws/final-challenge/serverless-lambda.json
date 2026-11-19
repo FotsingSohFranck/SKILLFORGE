@@ -4,8 +4,17 @@
   "title": "Exposer une API serverless qui tient la charge",
   "objective": "Concevoir une fonction Lambda derrière API Gateway qui monte en charge proprement, en maîtrisant les déclencheurs et le démarrage à froid, sans saturer les services en aval.",
   "briefing": "Tu construis une API publique de validation de formulaires, portée par une fonction Lambda exposée via API Gateway. Le trafic est irrégulier : calme la nuit, en pics brutaux aux campagnes marketing. L'équipe veut maintenir une connexion à une base relationnelle depuis la fonction et ignore les effets du démarrage à froid. Tu dois rendre l'API fiable sous pics avant la prochaine campagne.",
-  "competencies": ["conception-serverless", "api-gateway", "gestion-demarrage-froid"],
-  "competencyWeights": { "conception-serverless": 35, "api-gateway": 30, "gestion-demarrage-froid": 35 },
+  "introConcept": "fc-cloud",
+  "competencies": [
+    "conception-serverless",
+    "api-gateway",
+    "gestion-demarrage-froid"
+  ],
+  "competencyWeights": {
+    "conception-serverless": 35,
+    "api-gateway": 30,
+    "gestion-demarrage-froid": 35
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "exposer-api",
@@ -24,38 +33,65 @@
       "context": "API Gateway sert de porte d'entrée HTTP et route chaque requête vers la bonne fonction. Lambda monte en charge toute seule et redescend à zéro.",
       "event": "Comment exposer et déclencher la fonction de validation ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["conception-serverless", "api-gateway"],
+      "competencies": [
+        "conception-serverless",
+        "api-gateway"
+      ],
       "choices": [
         {
           "id": "http-api-lambda",
           "label": "Relier une HTTP API d'API Gateway à la Lambda, qui valide et répond par requête, en restant sans état",
-          "competencyScores": { "conception-serverless": 35, "api-gateway": 25 },
+          "competencyScores": {
+            "conception-serverless": 35,
+            "api-gateway": 25
+          },
           "effects": [
-            { "variable": "risque", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risque",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "API Gateway route vers la fonction qui traite chaque requête et redescend à zéro : le modèle serverless au bon endroit, sans état conservé."
         },
         {
           "id": "lambda-boucle",
           "label": "Faire tourner une seule invocation Lambda en boucle longue qui interroge une file et traite les requêtes",
-          "competencyScores": { "conception-serverless": 12, "api-gateway": 8 },
+          "competencyScores": {
+            "conception-serverless": 12,
+            "api-gateway": 8
+          },
           "effects": [
-            { "variable": "risque", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risque",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Détourner Lambda en processus permanent va contre son modèle événementiel et bute sur les limites de durée d'exécution."
         },
         {
           "id": "exposer-lambda-direct",
           "label": "Exposer la Lambda directement sur Internet sans passerelle, pour éviter une couche",
-          "competencyScores": { "conception-serverless": 0, "api-gateway": 0 },
+          "competencyScores": {
+            "conception-serverless": 0,
+            "api-gateway": 0
+          },
           "effects": [
-            { "variable": "risque", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risque",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans API Gateway, on perd routage, authentification et limitation de débit au bord : la fonction est exposée sans garde-fou."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "gerer-montee-charge" }
+        {
+          "whenState": "default",
+          "nextNodeId": "gerer-montee-charge"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Aux campagnes, la fonction monte à des milliers d'invocations concurrentes. Chaque invocation subit un démarrage à froid et veut sa connexion à la base.",
       "event": "Comment gérer démarrage à froid et pics sans casser l'aval ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["gestion-demarrage-froid", "conception-serverless"],
+      "competencies": [
+        "gestion-demarrage-froid",
+        "conception-serverless"
+      ],
       "choices": [
         {
           "id": "concurrence-et-pool",
           "label": "Plafonner la concurrence, passer par un proxy de connexions pour la base et préchauffer la fonction avant les campagnes",
-          "competencyScores": { "gestion-demarrage-froid": 35, "conception-serverless": 15 },
+          "competencyScores": {
+            "gestion-demarrage-froid": 35,
+            "conception-serverless": 15
+          },
           "effects": [
-            { "variable": "risque", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "risque",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "On borne la montée en charge et on mutualise les connexions : l'aval tient, et le préchauffage amortit le démarrage à froid aux pics."
         },
         {
           "id": "augmenter-memoire",
           "label": "Augmenter seulement la mémoire de la fonction pour réduire le démarrage à froid, sans limiter la concurrence",
-          "competencyScores": { "gestion-demarrage-froid": 15, "conception-serverless": 8 },
+          "competencyScores": {
+            "gestion-demarrage-froid": 15,
+            "conception-serverless": 8
+          },
           "effects": [
-            { "variable": "risque", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risque",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Plus de mémoire accélère un peu, mais sans borne de concurrence ni pool, les pics ouvrent toujours trop de connexions à la base."
         },
         {
           "id": "connexion-par-invocation",
           "label": "Laisser chaque invocation ouvrir sa propre connexion à la base, sans limite de concurrence",
-          "competencyScores": { "gestion-demarrage-froid": 0, "conception-serverless": 0 },
+          "competencyScores": {
+            "gestion-demarrage-froid": 0,
+            "conception-serverless": 0
+          },
           "effects": [
-            { "variable": "risque", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risque",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Des milliers d'invocations ouvrent des milliers de connexions : la base épuise ses connexions et tombe. Anti-pattern serverless classique."
         }
       ],
       "transitions": [
-        { "whenState": "risque >= 3", "nextNodeId": "incident-aval" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "risque >= 3",
+          "nextNodeId": "incident-aval"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +173,53 @@
       "context": "La campagne a déclenché des milliers d'invocations concurrentes ; la base a épuisé ses connexions et rejette les requêtes.",
       "event": "Comment rétablir et pérenniser l'API ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["gestion-demarrage-froid", "conception-serverless"],
+      "competencies": [
+        "gestion-demarrage-froid",
+        "conception-serverless"
+      ],
       "choices": [
         {
           "id": "proxy-et-limite",
           "label": "Introduire un proxy de connexions et plafonner la concurrence de la fonction pour protéger l'aval",
-          "competencyScores": { "gestion-demarrage-froid": 30, "conception-serverless": 20 },
+          "competencyScores": {
+            "gestion-demarrage-froid": 30,
+            "conception-serverless": 20
+          },
           "effects": [
-            { "variable": "risque", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risque",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On traite la cause : connexions mutualisées et concurrence bornée, la base ne peut plus être submergée."
         },
         {
           "id": "relancer-sans-borne",
           "label": "Redémarrer la base et laisser la fonction monter sans limite au prochain pic",
-          "competencyScores": { "gestion-demarrage-froid": 0, "conception-serverless": 0 },
+          "competencyScores": {
+            "gestion-demarrage-froid": 0,
+            "conception-serverless": 0
+          },
           "effects": [
-            { "variable": "stabilite", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "stabilite",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "La prochaine campagne resaturera la base à l'identique : rien n'a changé sur la concurrence. Faute éliminatoire."
         }
       ],
       "transitions": [
-        { "whenState": "stabilite < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "stabilite < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

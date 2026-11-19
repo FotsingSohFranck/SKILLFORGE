@@ -4,8 +4,17 @@
   "title": "Le socle Linux sous le conteneur",
   "objective": "Faire démarrer, s'arrêter proprement et tourner en moindre privilège un conteneur, en maîtrisant les permissions, la gestion des signaux par PID 1 et les capabilities Linux.",
   "briefing": "Tu es développeur chargé de fiabiliser un conteneur maison. À l'arrêt, l'application est tuée brutalement et perd des requêtes en cours ; au démarrage, un script d'entrée refuse de se lancer ; et l'app doit écouter sur le port 80 sans tourner en root. Objectif : un conteneur qui démarre, s'arrête gracieusement et respecte le moindre privilège, uniquement avec des notions Linux.",
-  "competencies": ["permissions-linux", "signaux-processus", "capabilities-moindre-privilege"],
-  "competencyWeights": { "permissions-linux": 34, "signaux-processus": 33, "capabilities-moindre-privilege": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "permissions-linux",
+    "signaux-processus",
+    "capabilities-moindre-privilege"
+  ],
+  "competencyWeights": {
+    "permissions-linux": 34,
+    "signaux-processus": 33,
+    "capabilities-moindre-privilege": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "fix-entrypoint",
@@ -24,38 +33,61 @@
       "context": "Le Dockerfile copie entrypoint.sh puis l'exécute, mais Docker répond « permission denied ». Le fichier existe pourtant bien dans l'image.",
       "event": "Quelle est la cause et comment corriges-tu ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["permissions-linux"],
+      "competencies": [
+        "permissions-linux"
+      ],
       "choices": [
         {
           "id": "chmod-exec",
           "label": "Le bit d'exécution (x) manque : ajouter le droit avec RUN chmod +x entrypoint.sh (ou copier un fichier déjà exécutable)",
-          "competencyScores": { "permissions-linux": 34 },
+          "competencyScores": {
+            "permissions-linux": 34
+          },
           "effects": [
-            { "variable": "bootRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "bootRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Linux refuse de lancer un fichier sans le droit d'exécution. Ajouter le bit x règle la cause exacte, visible dans ls -l (-rw-r--r-- devient -rwxr-xr-x)."
         },
         {
           "id": "run-as-root",
           "label": "Forcer le conteneur à tourner en root pour passer outre le refus de permission",
-          "competencyScores": { "permissions-linux": 12 },
+          "competencyScores": {
+            "permissions-linux": 12
+          },
           "effects": [
-            { "variable": "bootRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "bootRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Root passe outre les permissions mais ne corrige pas la cause et affaiblit la sécurité du conteneur : on soigne le symptôme au prix du moindre privilège."
         },
         {
           "id": "chmod-777",
           "label": "Faire chmod 777 sur tout le dossier de l'application pour en finir",
-          "competencyScores": { "permissions-linux": 0 },
+          "competencyScores": {
+            "permissions-linux": 0
+          },
           "effects": [
-            { "variable": "bootRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "bootRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Donner tous les droits à tout le monde ouvre une faille (n'importe quel processus peut modifier les binaires) sans comprendre le problème, qui n'est que le bit x du script."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "graceful-shutdown" }
+        {
+          "whenState": "default",
+          "nextNodeId": "graceful-shutdown"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +97,65 @@
       "context": "Le script d'entrée lance l'application comme processus enfant du shell. À docker stop, l'application ne reçoit pas SIGTERM et se fait tuer par SIGKILL après le délai de grâce.",
       "event": "Comment garantir que l'application reçoive l'ordre d'arrêt propre ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["signaux-processus"],
+      "competencies": [
+        "signaux-processus"
+      ],
       "choices": [
         {
           "id": "exec-pid1",
           "label": "Terminer le script par exec app : le processus applicatif remplace le shell et devient PID 1, recevant directement SIGTERM",
-          "competencyScores": { "signaux-processus": 33 },
+          "competencyScores": {
+            "signaux-processus": 33
+          },
           "effects": [
-            { "variable": "arretRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "arretRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "En PID 1, l'application capte SIGTERM et peut finir ses requêtes et fermer ses connexions avant de partir, au lieu d'être tuée brutalement. C'est l'arrêt gracieux attendu."
         },
         {
           "id": "trap-forward",
           "label": "Garder le shell en PID 1 mais intercepter SIGTERM avec trap pour relayer le signal à l'application",
-          "competencyScores": { "signaux-processus": 18 },
+          "competencyScores": {
+            "signaux-processus": 18
+          },
           "effects": [
-            { "variable": "arretRisk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "arretRisk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Ça marche si le trap est écrit correctement, mais c'est fragile et facile à casser : exec reste la solution simple et robuste."
         },
         {
           "id": "raise-grace-period",
           "label": "Augmenter le délai de grâce avant SIGKILL pour laisser le temps à l'application",
-          "competencyScores": { "signaux-processus": 0 },
+          "competencyScores": {
+            "signaux-processus": 0
+          },
           "effects": [
-            { "variable": "arretRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "arretRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le problème n'est pas le délai mais que SIGTERM va au shell, pas à l'application : attendre plus longtemps finit quand même par un SIGKILL en pleine action."
         }
       ],
       "transitions": [
-        { "whenState": "arretRisk >= 3", "nextNodeId": "shutdown-incident" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "arretRisk >= 3",
+          "nextNodeId": "shutdown-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +165,53 @@
       "context": "À chaque déploiement, l'application est tuée par SIGKILL en plein traitement. Et pour couronner le tout, elle doit écouter sur le port 80 sans rester en root.",
       "event": "Comment stabiliser l'arrêt et respecter le moindre privilège ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["signaux-processus", "capabilities-moindre-privilege"],
+      "competencies": [
+        "signaux-processus",
+        "capabilities-moindre-privilege"
+      ],
       "choices": [
         {
           "id": "pid1-plus-capability",
           "label": "Faire de l'application le PID 1 (exec) pour capter SIGTERM, et la faire tourner en utilisateur non-root avec la seule capability CAP_NET_BIND_SERVICE pour le port 80",
-          "competencyScores": { "signaux-processus": 20, "capabilities-moindre-privilege": 30 },
+          "competencyScores": {
+            "signaux-processus": 20,
+            "capabilities-moindre-privilege": 30
+          },
           "effects": [
-            { "variable": "arretRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "arretRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'arrêt devient gracieux (PID 1 reçoit SIGTERM) et on n'accorde que le privilège strictement nécessaire (lier un port < 1024) sans donner tout root : moindre privilège appliqué."
         },
         {
           "id": "ignore-and-root",
           "label": "Laisser l'arrêt brutal et tourner en root complet, c'est le plus simple",
-          "competencyScores": { "signaux-processus": 0, "capabilities-moindre-privilege": 0 },
+          "competencyScores": {
+            "signaux-processus": 0,
+            "capabilities-moindre-privilege": 0
+          },
           "effects": [
-            { "variable": "arretPropre", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "arretPropre",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On continue de couper des requêtes à chaque déploiement et on expose l'hôte à un conteneur root : double faute d'exploitation (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "arretPropre < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "arretPropre < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

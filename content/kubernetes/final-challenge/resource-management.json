@@ -4,8 +4,17 @@
   "title": "Dimensionner sans étouffer ni gaspiller",
   "objective": "Poser des requests/limits justes, exploiter les classes de QoS et borner les namespaces par quotas, pour éviter les OOM et le throttling tout en gardant une bonne densité.",
   "briefing": "Tu es ingénieur plateforme. Sur un cluster partagé, une équipe se plaint de pods tués par manque de mémoire tandis qu'une autre voit ses services ramer sans raison apparente ; en parallèle, un namespace consomme tout le cluster. Tu dois régler les requests et limits au bon niveau, choisir la bonne qualité de service et encadrer les namespaces, sans figer la densité ni provoquer d'éviction en cascade.",
-  "competencies": ["resource-sizing", "qos-classes", "namespace-quotas"],
-  "competencyWeights": { "resource-sizing": 40, "qos-classes": 30, "namespace-quotas": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "resource-sizing",
+    "qos-classes",
+    "namespace-quotas"
+  ],
+  "competencyWeights": {
+    "resource-sizing": 40,
+    "qos-classes": 30,
+    "namespace-quotas": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "set-requests-limits",
@@ -24,38 +33,65 @@
       "context": "Les pods d'une équipe n'ont ni requests ni limits ; certains sont tués pour dépassement mémoire (OOMKilled), d'autres semblent bridés en CPU.",
       "event": "Comment dimensionnes-tu les ressources ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["resource-sizing", "qos-classes"],
+      "competencies": [
+        "resource-sizing",
+        "qos-classes"
+      ],
       "choices": [
         {
           "id": "measure-then-set",
           "label": "Mesurer l'usage réel, poser des requests proches de la consommation habituelle et des limits mémoire couvrant les pics, en sachant que la mémoire n'est pas compressible",
-          "competencyScores": { "resource-sizing": 40, "qos-classes": 20 },
+          "competencyScores": {
+            "resource-sizing": 40,
+            "qos-classes": 20
+          },
           "effects": [
-            { "variable": "resourceRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "resourceRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On règle sur des mesures, pas au doigt mouillé. La mémoire dépassée tue le pod (OOM), donc la limit mémoire doit couvrir les pics ; les requests garantissent le socle nécessaire."
         },
         {
           "id": "high-limits-no-requests",
           "label": "Mettre des limits très hautes et aucune request pour « laisser de la marge »",
-          "competencyScores": { "resource-sizing": 12, "qos-classes": 8 },
+          "competencyScores": {
+            "resource-sizing": 12,
+            "qos-classes": 8
+          },
           "effects": [
-            { "variable": "resourceRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "resourceRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Sans requests, le scheduler ne réserve rien et le pod est en QoS BestEffort, premier évincé sous pression : des limits hautes ne protègent pas."
         },
         {
           "id": "no-limits-at-all",
           "label": "Ne poser ni requests ni limits et laisser les pods se servir librement",
-          "competencyScores": { "resource-sizing": 0, "qos-classes": 0 },
+          "competencyScores": {
+            "resource-sizing": 0,
+            "qos-classes": 0
+          },
           "effects": [
-            { "variable": "resourceRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "resourceRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans aucune borne, un pod glouton affame les autres et tout le monde devient BestEffort : instabilité et évictions garanties."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "bound-namespace" }
+        {
+          "whenState": "default",
+          "nextNodeId": "bound-namespace"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "Un namespace monopolise le cluster. Il faut garantir une part équitable et des valeurs par défaut aux pods qui n'en déclarent pas.",
       "event": "Comment bornes-tu la consommation par namespace ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["namespace-quotas", "resource-sizing"],
+      "competencies": [
+        "namespace-quotas",
+        "resource-sizing"
+      ],
       "choices": [
         {
           "id": "quota-and-limitrange",
           "label": "Poser un ResourceQuota par namespace et un LimitRange qui applique des requests/limits par défaut aux pods qui n'en déclarent pas",
-          "competencyScores": { "namespace-quotas": 30, "resource-sizing": 15 },
+          "competencyScores": {
+            "namespace-quotas": 30,
+            "resource-sizing": 15
+          },
           "effects": [
-            { "variable": "resourceRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "resourceRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Le ResourceQuota plafonne la part d'un namespace et le LimitRange évite les pods sans bornes : la cohabitation devient équitable et prévisible."
         },
         {
           "id": "quota-only",
           "label": "Poser seulement un ResourceQuota, sans valeurs par défaut pour les pods",
-          "competencyScores": { "namespace-quotas": 15 },
+          "competencyScores": {
+            "namespace-quotas": 15
+          },
           "effects": [
-            { "variable": "resourceRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "resourceRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Avec un quota mais sans LimitRange, un pod sans requests peut être refusé par le quota ou rester BestEffort : couverture incomplète."
         },
         {
           "id": "trust-teams",
           "label": "Faire confiance aux équipes pour s'autoréguler, sans quota ni LimitRange",
-          "competencyScores": { "namespace-quotas": 0, "resource-sizing": 0 },
+          "competencyScores": {
+            "namespace-quotas": 0,
+            "resource-sizing": 0
+          },
           "effects": [
-            { "variable": "resourceRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "resourceRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans garde-fou, le namespace glouton continuera d'étouffer les autres : c'est l'état de départ, inchangé."
         }
       ],
       "transitions": [
-        { "whenState": "resourceRisk >= 3", "nextNodeId": "pressure-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "resourceRisk >= 3",
+          "nextNodeId": "pressure-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "Un nœud sous pression mémoire commence à évincer des pods ; des services critiques sans requests tombent les premiers.",
       "event": "Comment stabilises-tu et protèges-tu les charges critiques ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["qos-classes", "resource-sizing"],
+      "competencies": [
+        "qos-classes",
+        "resource-sizing"
+      ],
       "choices": [
         {
           "id": "guaranteed-critical",
           "label": "Donner aux charges critiques des requests = limits (QoS Guaranteed) pour les protéger de l'éviction, et ajuster la densité des nœuds",
-          "competencyScores": { "qos-classes": 25, "resource-sizing": 18 },
+          "competencyScores": {
+            "qos-classes": 25,
+            "resource-sizing": 18
+          },
           "effects": [
-            { "variable": "resourceRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "resourceRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "La QoS Guaranteed place les pods critiques en dernier sur la liste d'éviction : sous pression, ce sont les charges délaissables qui cèdent, pas le cœur du service."
         },
         {
           "id": "disable-eviction",
           "label": "Désactiver les seuils d'éviction du kubelet pour que plus rien ne soit évincé",
-          "competencyScores": { "qos-classes": 0, "resource-sizing": 0 },
+          "competencyScores": {
+            "qos-classes": 0,
+            "resource-sizing": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Sans éviction, le nœud finit par manquer totalement de mémoire et l'OOM killer frappe au hasard, y compris les pods critiques, plus brutalement encore (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

@@ -4,8 +4,17 @@
   "title": "Faire tourner le sidecar comme il faut",
   "objective": "Garantir que chaque application dialogue avec Dapr via son propre sidecar et les API stables, sans contourner le modèle ni ignorer le control plane.",
   "briefing": "Tu intègres Dapr sur un service existant. Un collègue veut gagner du temps en appelant directement les dépendances et en traitant le sidecar comme un détail optionnel. Tu dois poser les bons réflexes : le sidecar à côté de l'app, les API HTTP/gRPC locales, et un control plane dont on dépend. Contraintes : ne pas coupler l'app à l'infrastructure, garder l'app indépendante du langage.",
-  "competencies": ["sidecar-model", "stable-api-boundary", "control-plane-awareness"],
-  "competencyWeights": { "sidecar-model": 34, "stable-api-boundary": 33, "control-plane-awareness": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "sidecar-model",
+    "stable-api-boundary",
+    "control-plane-awareness"
+  ],
+  "competencyWeights": {
+    "sidecar-model": 34,
+    "stable-api-boundary": 33,
+    "control-plane-awareness": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "wire-sidecar",
@@ -24,39 +33,70 @@
       "context": "L'application doit joindre un store d'état et un autre service. Deux façons de câbler cela se présentent.",
       "event": "Comment l'application accède-t-elle aux capacités distribuées ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["sidecar-model", "stable-api-boundary"],
+      "competencies": [
+        "sidecar-model",
+        "stable-api-boundary"
+      ],
       "choices": [
         {
           "id": "call-local-sidecar",
           "label": "Appeler uniquement le sidecar local sur localhost (ports HTTP/gRPC Dapr), via les API stables /v1.0, sans connaître l'adresse réelle des dépendances",
-          "competencyScores": { "sidecar-model": 34, "stable-api-boundary": 33 },
+          "competencyScores": {
+            "sidecar-model": 34,
+            "stable-api-boundary": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "C'est le modèle sidecar : l'app parle à son co-processus local par une API uniforme ; Dapr gère la plomberie et l'app reste agnostique."
         },
         {
           "id": "shared-sidecar-pool",
           "label": "Partager un seul sidecar central entre plusieurs applications pour économiser des ressources",
-          "competencyScores": { "sidecar-model": 12, "stable-api-boundary": 10 },
+          "competencyScores": {
+            "sidecar-model": 12,
+            "stable-api-boundary": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Médiocre : un sidecar est dédié à une app (une app-id, une identité, un cycle de vie). Un pool partagé casse l'isolation et l'identité."
         },
         {
           "id": "call-deps-directly",
           "label": "Appeler directement les dépendances par leurs adresses réseau, le sidecar n'est qu'un bonus",
-          "competencyScores": { "sidecar-model": 0, "stable-api-boundary": 0 },
+          "competencyScores": {
+            "sidecar-model": 0,
+            "stable-api-boundary": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "On recouple l'app au réseau et on perd tout ce que le sidecar apporte : on retombe dans le problème que Dapr résout."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "handle-controlplane" }
+        {
+          "whenState": "default",
+          "nextNodeId": "handle-controlplane"
+        }
       ],
       "terminal": false
     },
@@ -66,40 +106,73 @@
       "context": "Les sidecars ne sont pas autonomes : Sentry gère les certificats mTLS, Placement sert les acteurs, l'injecteur ajoute les sidecars. L'équipe se demande quoi surveiller.",
       "event": "Comment traiter le control plane ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["stable-api-boundary", "control-plane-awareness"],
+      "competencies": [
+        "stable-api-boundary",
+        "control-plane-awareness"
+      ],
       "choices": [
         {
           "id": "treat-as-dependency",
           "label": "Considérer le control plane (Sentry, Placement, Operator, Injector) comme une dépendance de plateforme à superviser et à rendre hautement disponible",
-          "competencyScores": { "stable-api-boundary": 33, "control-plane-awareness": 33 },
+          "competencyScores": {
+            "stable-api-boundary": 33,
+            "control-plane-awareness": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 2 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Le plan de données (sidecars) s'appuie sur le control plane : le superviser et l'HA évite les dégradations silencieuses (certs, placement)."
         },
         {
           "id": "ignore-controlplane",
           "label": "Ignorer le control plane tant que les appels passent, on verra en cas de problème",
-          "competencyScores": { "control-plane-awareness": 12 },
+          "competencyScores": {
+            "control-plane-awareness": 12
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Partiel : les pannes du control plane (rotation de certs, placement acteurs) se paient plus tard, sans visibilité."
         },
         {
           "id": "bypass-sidecar-apis",
           "label": "Contourner les API du sidecar et parler aux composants d'infrastructure en direct pour ne pas dépendre du control plane",
-          "competencyScores": { "stable-api-boundary": 0, "control-plane-awareness": 0 },
+          "competencyScores": {
+            "stable-api-boundary": 0,
+            "control-plane-awareness": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "On détruit la frontière d'API stable : l'app redevient couplée à chaque backend et perd l'abstraction de Dapr."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "injection-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "injection-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +182,53 @@
       "context": "En production, les appels au sidecar échouent par connexion refusée sur localhost. Le pod n'a pas de conteneur daprd : l'annotation d'injection manque, mais le code suppose Dapr présent.",
       "event": "Comment diagnostiquer et corriger ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["sidecar-model", "control-plane-awareness"],
+      "competencies": [
+        "sidecar-model",
+        "control-plane-awareness"
+      ],
       "choices": [
         {
           "id": "fix-injection",
           "label": "Constater l'absence du sidecar, rétablir l'annotation dapr.io/enabled pour que l'injecteur ajoute daprd, et vérifier que l'app ne démarre son trafic qu'une fois le sidecar prêt",
-          "competencyScores": { "sidecar-model": 34, "control-plane-awareness": 33 },
+          "competencyScores": {
+            "sidecar-model": 34,
+            "control-plane-awareness": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "La cause est l'injection manquante : rétablir le sidecar et attendre sa disponibilité restaure le modèle et les garanties."
         },
         {
           "id": "hardcode-bypass",
           "label": "Contourner en codant en dur les adresses des backends dans l'app pour qu'elle marche sans sidecar",
-          "competencyScores": { "sidecar-model": 0, "control-plane-awareness": 0 },
+          "competencyScores": {
+            "sidecar-model": 0,
+            "control-plane-awareness": 0
+          },
           "effects": [
-            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "L'app tourne sans sidecar mais sans mTLS, résilience ni traçage, en se croyant protégée : exécution incohérente et non sécurisée (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

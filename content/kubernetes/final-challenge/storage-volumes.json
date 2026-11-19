@@ -4,8 +4,17 @@
   "title": "Du stockage persistant qui survit aux pods",
   "objective": "Provisionner du stockage durable via PVC et StorageClass, placer le volume dans la bonne zone grâce au volumeBindingMode, et maîtriser la rétention des disques des applications avec état.",
   "briefing": "Tu es ingénieur plateforme. Une base de données déployée en StatefulSet perd ses données à chaque recréation de pod, un volume a été provisionné dans une zone différente de celle du pod (qui reste donc en Pending), et un PVC supprimé a emporté un disque de production avec lui. Tu dois mettre en place un stockage persistant correct, correctement placé, et dont le cycle de vie protège les données.",
-  "competencies": ["persistent-storage", "storage-provisioning", "volume-topology"],
-  "competencyWeights": { "persistent-storage": 40, "storage-provisioning": 30, "volume-topology": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "persistent-storage",
+    "storage-provisioning",
+    "volume-topology"
+  ],
+  "competencyWeights": {
+    "persistent-storage": 40,
+    "storage-provisioning": 30,
+    "volume-topology": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "persist-data",
@@ -24,38 +33,65 @@
       "context": "La base en StatefulSet écrit aujourd'hui dans un volume éphémère : tout disparaît quand le pod est recréé.",
       "event": "Comment donnes-tu à la base un stockage qui survit aux pods ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["persistent-storage", "storage-provisioning"],
+      "competencies": [
+        "persistent-storage",
+        "storage-provisioning"
+      ],
       "choices": [
         {
           "id": "pvc-template-storageclass",
           "label": "Utiliser volumeClaimTemplates avec une StorageClass qui provisionne dynamiquement un PersistentVolume par pod, indépendant du cycle de vie du pod",
-          "competencyScores": { "persistent-storage": 40, "storage-provisioning": 22 },
+          "competencyScores": {
+            "persistent-storage": 40,
+            "storage-provisioning": 22
+          },
           "effects": [
-            { "variable": "storageRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "storageRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le PVC lié à un PV provisionné dynamiquement vit indépendamment du pod : à la recréation, le StatefulSet rebranche le même volume et les données restent."
         },
         {
           "id": "hostpath-volume",
           "label": "Monter un hostPath sur le nœud pour stocker les données « localement et simplement »",
-          "competencyScores": { "persistent-storage": 12, "storage-provisioning": 8 },
+          "competencyScores": {
+            "persistent-storage": 12,
+            "storage-provisioning": 8
+          },
           "effects": [
-            { "variable": "storageRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "storageRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "hostPath lie les données à un nœud précis : si le pod est reprogrammé ailleurs, il ne retrouve pas son disque, et le nœud devient un point de défaillance."
         },
         {
           "id": "emptydir-faster",
           "label": "Garder un volume emptyDir car il est rapide et sans configuration",
-          "competencyScores": { "persistent-storage": 0, "storage-provisioning": 0 },
+          "competencyScores": {
+            "persistent-storage": 0,
+            "storage-provisioning": 0
+          },
           "effects": [
-            { "variable": "storageRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "storageRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "emptyDir est éphémère et disparaît avec le pod : c'est exactement la cause de la perte de données de départ."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "place-volume" }
+        {
+          "whenState": "default",
+          "nextNodeId": "place-volume"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "Dans un cluster multi-zones, un volume a été créé dans une zone et le pod programmé dans une autre : le pod reste en Pending car le disque n'est pas attachable à distance.",
       "event": "Comment évites-tu le volume créé dans la mauvaise zone ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["volume-topology", "storage-provisioning"],
+      "competencies": [
+        "volume-topology",
+        "storage-provisioning"
+      ],
       "choices": [
         {
           "id": "wait-for-first-consumer",
           "label": "Configurer la StorageClass en volumeBindingMode: WaitForFirstConsumer pour décider d'abord où le pod ira, puis créer le volume dans la même zone",
-          "competencyScores": { "volume-topology": 30, "storage-provisioning": 15 },
+          "competencyScores": {
+            "volume-topology": 30,
+            "storage-provisioning": 15
+          },
           "effects": [
-            { "variable": "storageRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "storageRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "WaitForFirstConsumer retarde la création du volume jusqu'au placement du pod : le disque naît dans la bonne zone, plus de pod en Pending."
         },
         {
           "id": "immediate-binding",
           "label": "Garder le binding Immediate et déplacer le pod vers la zone du volume après coup",
-          "competencyScores": { "volume-topology": 12 },
+          "competencyScores": {
+            "volume-topology": 12
+          },
           "effects": [
-            { "variable": "storageRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "storageRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "En Immediate, le volume est créé avant de savoir où ira le pod : on court derrière les incompatibilités de zone au lieu de les prévenir."
         },
         {
           "id": "replicate-cross-zone",
           "label": "Forcer l'attachement du disque à travers les zones en ignorant la topologie",
-          "competencyScores": { "volume-topology": 0, "storage-provisioning": 0 },
+          "competencyScores": {
+            "volume-topology": 0,
+            "storage-provisioning": 0
+          },
           "effects": [
-            { "variable": "storageRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "storageRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "La plupart des disques bloc ne s'attachent pas entre zones : ignorer la topologie laisse le pod sans volume, en Pending indéfiniment."
         }
       ],
       "transitions": [
-        { "whenState": "storageRisk >= 3", "nextNodeId": "retention-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "storageRisk >= 3",
+          "nextNodeId": "retention-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "Lors d'un nettoyage, la suppression d'un StatefulSet et de ses PVC risque d'effacer définitivement les disques de données, dont la reclaimPolicy est Delete.",
       "event": "Comment protèges-tu les données au moment de la suppression ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["persistent-storage", "volume-topology"],
+      "competencies": [
+        "persistent-storage",
+        "volume-topology"
+      ],
       "choices": [
         {
           "id": "retain-and-snapshot",
           "label": "Mettre la reclaimPolicy à Retain (ou prendre un snapshot) avant toute suppression, et détacher le PVC de la suppression en cascade",
-          "competencyScores": { "persistent-storage": 25, "volume-topology": 15 },
+          "competencyScores": {
+            "persistent-storage": 25,
+            "volume-topology": 15
+          },
           "effects": [
-            { "variable": "storageRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "storageRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Retain conserve le PV même après suppression du PVC, et un snapshot offre un filet : les données survivent à une erreur de manipulation."
         },
         {
           "id": "delete-pvc-now",
           "label": "Supprimer PVC et StatefulSet tout de suite pour « faire le ménage » et recréer au besoin",
-          "competencyScores": { "persistent-storage": 0, "volume-topology": 0 },
+          "competencyScores": {
+            "persistent-storage": 0,
+            "volume-topology": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Avec reclaimPolicy Delete et sans sauvegarde, supprimer le PVC détruit définitivement le disque de production (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

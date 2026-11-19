@@ -4,8 +4,17 @@
   "title": "Isoler une base de données avec des NetworkPolicies",
   "objective": "Poser une posture de refus par défaut puis n'autoriser que le frontend à joindre la base sur son port, et diagnostiquer un flux mal filtré sans supprimer les policies pour débloquer.",
   "briefing": "Tu es développeur chargé de protéger une base de données qui tourne en production. Par défaut, tout pod peut la joindre. On te demande de poser une vraie isolation réseau : refuser par défaut, puis n'ouvrir que le flux du frontend vers la base sur le bon port. Le piège serait de tout rouvrir au premier souci de connectivité.",
-  "competencies": ["default-deny", "policy-selectors", "traffic-rules"],
-  "competencyWeights": { "default-deny": 35, "policy-selectors": 30, "traffic-rules": 35 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "default-deny",
+    "policy-selectors",
+    "traffic-rules"
+  ],
+  "competencyWeights": {
+    "default-deny": 35,
+    "policy-selectors": 30,
+    "traffic-rules": 35
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-default-posture",
@@ -24,38 +33,65 @@
       "context": "Sans aucune policy, tout pod du cluster peut joindre la base sur n'importe quel port.",
       "event": "Par quoi commences-tu pour isoler la base ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["default-deny", "policy-selectors"],
+      "competencies": [
+        "default-deny",
+        "policy-selectors"
+      ],
       "choices": [
         {
           "id": "deny-by-default",
           "label": "Une NetworkPolicy de refus par défaut (podSelector {}, policyTypes Ingress, ingress: []) puis autoriser explicitement",
-          "competencyScores": { "default-deny": 35, "policy-selectors": 10 },
+          "competencyScores": {
+            "default-deny": 35,
+            "policy-selectors": 10
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "exposureRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Refuser par défaut puis ouvrir au cas par cas est la bonne posture : rien ne passe sans autorisation explicite."
         },
         {
           "id": "allow-broad-first",
           "label": "Tout autoriser largement d'abord, quitte à restreindre plus tard",
-          "competencyScores": { "default-deny": 10, "policy-selectors": 5 },
+          "competencyScores": {
+            "default-deny": 10,
+            "policy-selectors": 5
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "exposureRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Ouvrir d'abord laisse une fenêtre où tout passe, et le resserrage est souvent repoussé : mauvaise posture de départ."
         },
         {
           "id": "no-policy-trust-cni",
           "label": "Ne poser aucune policy, le CNI s'en chargera bien tout seul",
-          "competencyScores": { "default-deny": 0, "policy-selectors": 0 },
+          "competencyScores": {
+            "default-deny": 0,
+            "policy-selectors": 0
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "exposureRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans policy, tout le trafic est autorisé par défaut : la base reste joignable par n'importe quel pod."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-allow-rule" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-allow-rule"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Seuls les pods app=frontend doivent joindre la base (app=db) sur le port 5432 en TCP.",
       "event": "Comment écris-tu la règle d'autorisation ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["traffic-rules", "policy-selectors"],
+      "competencies": [
+        "traffic-rules",
+        "policy-selectors"
+      ],
       "choices": [
         {
           "id": "ingress-from-frontend-port",
           "label": "Une policy sur app=db avec ingress from podSelector app=frontend et ports: TCP 5432",
-          "competencyScores": { "traffic-rules": 35, "policy-selectors": 15 },
+          "competencyScores": {
+            "traffic-rules": 35,
+            "policy-selectors": 15
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "exposureRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "La policy cible la base, n'ouvre l'entrée qu'aux pods frontend et limite au port 5432 : tout le reste est refusé."
         },
         {
           "id": "allow-whole-namespace",
           "label": "Autoriser tout le namespace via un namespaceSelector large",
-          "competencyScores": { "traffic-rules": 12, "policy-selectors": 8 },
+          "competencyScores": {
+            "traffic-rules": 12,
+            "policy-selectors": 8
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "exposureRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Ouvrir à tout le namespace laisse d'autres pods que le frontend joindre la base : l'autorisation est trop large."
         },
         {
           "id": "allow-all-pods",
           "label": "Autoriser tous les pods en entrée, pour être sûr que le frontend passe",
-          "competencyScores": { "traffic-rules": 0, "policy-selectors": 0 },
+          "competencyScores": {
+            "traffic-rules": 0,
+            "policy-selectors": 0
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "exposureRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Autoriser tout le monde annule l'isolation : la base redevient ouverte, ce que la policy devait empêcher."
         }
       ],
       "transitions": [
-        { "whenState": "exposureRisk >= 3", "nextNodeId": "policy-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "exposureRisk >= 3",
+          "nextNodeId": "policy-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +173,53 @@
       "context": "Un pod non autorisé joint quand même la base, ou au contraire tout le trafic légitime est bloqué.",
       "event": "Comment réagis-tu ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["traffic-rules", "default-deny"],
+      "competencies": [
+        "traffic-rules",
+        "default-deny"
+      ],
       "choices": [
         {
           "id": "inspect-and-adjust",
           "label": "Relire policyTypes et les selectors, tester avec deux pods (bon et mauvais label), ajuster la règle from et les ports",
-          "competencyScores": { "traffic-rules": 25, "default-deny": 10 },
+          "competencyScores": {
+            "traffic-rules": 25,
+            "default-deny": 10
+          },
           "effects": [
-            { "variable": "exposureRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "exposureRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On vérifie les selectors et on teste les deux cas : la policy autorise le frontend et bloque le reste, comme prévu."
         },
         {
           "id": "delete-policies",
           "label": "Supprimer les NetworkPolicies pour débloquer le trafic au plus vite",
-          "competencyScores": { "traffic-rules": 0, "default-deny": 0 },
+          "competencyScores": {
+            "traffic-rules": 0,
+            "default-deny": 0
+          },
           "effects": [
-            { "variable": "dataExposure", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataExposure",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Retirer les policies rouvre la base à tous les pods en production : on annule l'isolation au lieu de corriger (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataExposure < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataExposure < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

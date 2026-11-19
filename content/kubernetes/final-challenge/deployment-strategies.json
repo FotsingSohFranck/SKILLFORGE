@@ -4,8 +4,17 @@
   "title": "Livrer une version risquée sans tout casser",
   "objective": "Choisir la stratégie de déploiement adaptée (rolling, blue-green, canary) selon le risque, limiter l'exposition d'une version douteuse et pouvoir revenir en arrière sans casser la compatibilité.",
   "briefing": "Tu es ingénieur de livraison. Une nouvelle version porte un changement de comportement sensible et une migration de schéma ; l'équipe veut la sortir vite mais une régression toucherait des paiements. Le rollback doit être instantané et aucune bascule ne doit rendre les données illisibles. Tu dois choisir la bonne stratégie de déploiement et sécuriser la mise en production.",
-  "competencies": ["deployment-strategy", "canary-release", "rollback-safety"],
-  "competencyWeights": { "deployment-strategy": 35, "canary-release": 35, "rollback-safety": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "deployment-strategy",
+    "canary-release",
+    "rollback-safety"
+  ],
+  "competencyWeights": {
+    "deployment-strategy": 35,
+    "canary-release": 35,
+    "rollback-safety": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "pick-strategy",
@@ -24,38 +33,65 @@
       "context": "La version change un comportement de paiement et nécessite une migration. Une régression aurait un impact financier direct.",
       "event": "Quelle stratégie de déploiement retiens-tu ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["deployment-strategy", "canary-release"],
+      "competencies": [
+        "deployment-strategy",
+        "canary-release"
+      ],
       "choices": [
         {
           "id": "canary-small-fraction",
           "label": "Déployer en canary : router d'abord une petite fraction du trafic vers la v2, observer les métriques, puis augmenter progressivement",
-          "competencyScores": { "deployment-strategy": 35, "canary-release": 30 },
+          "competencyScores": {
+            "deployment-strategy": 35,
+            "canary-release": 30
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "releaseRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le canary limite l'exposition d'une version risquée à une fraction du trafic : on détecte la régression sur peu d'utilisateurs avant de généraliser."
         },
         {
           "id": "blue-green-instant",
           "label": "Faire un blue-green et basculer 100 % du trafic d'un coup vers la v2 une fois déployée",
-          "competencyScores": { "deployment-strategy": 18, "canary-release": 10 },
+          "competencyScores": {
+            "deployment-strategy": 18,
+            "canary-release": 10
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Le blue-green permet un rollback rapide, mais basculer tout le trafic d'un coup expose tous les paiements à la régression dès la première seconde."
         },
         {
           "id": "big-bang-rollout",
           "label": "Pousser la v2 sur toutes les répliques en une fois pour livrer au plus vite",
-          "competencyScores": { "deployment-strategy": 0, "canary-release": 0 },
+          "competencyScores": {
+            "deployment-strategy": 0,
+            "canary-release": 0
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un big-bang sur une version risquée touchant les paiements maximise l'impact d'une régression : aucune marge pour détecter avant de généraliser."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "handle-migration" }
+        {
+          "whenState": "default",
+          "nextNodeId": "handle-migration"
+        }
       ],
       "terminal": false
     },
@@ -65,41 +101,77 @@
       "context": "La migration de schéma accompagne la v2. Pendant le canary, anciennes et nouvelles versions coexistent et lisent la même base.",
       "event": "Comment gères-tu la migration pour garder un rollback sûr ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["rollback-safety", "deployment-strategy"],
+      "competencies": [
+        "rollback-safety",
+        "deployment-strategy"
+      ],
       "choices": [
         {
           "id": "backward-compatible-expand",
           "label": "Faire une migration rétrocompatible (expand/contract) : ajouter sans casser, déployer la v2, puis nettoyer plus tard, en gardant la possibilité de revenir en arrière",
-          "competencyScores": { "rollback-safety": 30, "deployment-strategy": 15 },
+          "competencyScores": {
+            "rollback-safety": 30,
+            "deployment-strategy": 15
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "releaseRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Un schéma rétrocompatible laisse les deux versions cohabiter et permet un rollback instantané : on ne se coupe jamais la route de retour."
         },
         {
           "id": "migrate-then-canary",
           "label": "Appliquer toute la migration d'un bloc avant le canary, en supposant qu'elle « devrait » rester compatible",
-          "competencyScores": { "rollback-safety": 12 },
+          "competencyScores": {
+            "rollback-safety": 12
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Migrer tout d'un bloc sans garantie de compatibilité fragilise le rollback : si la v1 ne lit plus le schéma, le retour arrière devient impossible."
         },
         {
           "id": "destructive-migration",
           "label": "Faire une migration destructive (renommer/supprimer des colonnes) en même temps que la bascule pour « ne pas traîner de dette »",
-          "competencyScores": { "rollback-safety": 0, "deployment-strategy": 0 },
+          "competencyScores": {
+            "rollback-safety": 0,
+            "deployment-strategy": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 },
-            { "variable": "releaseRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            },
+            {
+              "variable": "releaseRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une migration destructive irréversible rend les données illisibles par la v1 et bloque tout rollback : la pire combinaison avec un changement risqué (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "releaseRisk >= 3", "nextNodeId": "regression-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "releaseRisk >= 3",
+          "nextNodeId": "regression-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +181,53 @@
       "context": "Le canary révèle une hausse d'erreurs sur les paiements de la fraction exposée à la v2.",
       "event": "Comment réagis-tu ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["canary-release", "rollback-safety"],
+      "competencies": [
+        "canary-release",
+        "rollback-safety"
+      ],
       "choices": [
         {
           "id": "roll-back-canary",
           "label": "Couper le trafic vers la v2, revenir à la version stable, analyser les traces de la régression puis corriger avant de retenter",
-          "competencyScores": { "canary-release": 25, "rollback-safety": 18 },
+          "competencyScores": {
+            "canary-release": 25,
+            "rollback-safety": 18
+          },
           "effects": [
-            { "variable": "releaseRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "releaseRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le canary a fait son travail : on retire la v2 du trafic, le rollback rétrocompatible est instantané, et on corrige sur la base des données observées."
         },
         {
           "id": "ramp-up-anyway",
           "label": "Augmenter quand même la part de trafic vers la v2 en espérant que les erreurs se résorbent à l'échelle",
-          "competencyScores": { "canary-release": 0, "rollback-safety": 0 },
+          "competencyScores": {
+            "canary-release": 0,
+            "rollback-safety": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Généraliser une version qui casse des paiements répand la régression à tous les clients et corrompt des transactions (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

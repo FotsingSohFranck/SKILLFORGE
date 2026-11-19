@@ -4,8 +4,17 @@
   "title": "Dapr bien posé sur Kubernetes",
   "objective": "Déployer Dapr sur Kubernetes correctement : injection du sidecar par annotations, composants et configurations appliqués comme ressources, en évitant les pods sans sidecar et les composants manquants.",
   "briefing": "Tu déploies une application Dapr sur un cluster Kubernetes. Certains pods démarrent sans sidecar, et un composant référencé par une app n'a jamais été appliqué. Les appels Dapr échouent de façon intermittente. Ton rôle : fiabiliser l'injection du sidecar et le déploiement des ressources Dapr. Contraintes : control plane dans dapr-system, manifests versionnés, pas de pod Dapr sans sidecar.",
-  "competencies": ["sidecar-injection", "component-deployment", "control-plane-ops"],
-  "competencyWeights": { "sidecar-injection": 34, "component-deployment": 33, "control-plane-ops": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "sidecar-injection",
+    "component-deployment",
+    "control-plane-ops"
+  ],
+  "competencyWeights": {
+    "sidecar-injection": 34,
+    "component-deployment": 33,
+    "control-plane-ops": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "configure-injection",
@@ -24,39 +33,70 @@
       "context": "Les pods doivent recevoir le conteneur daprd. L'injecteur du control plane agit sur les pods correctement annotés.",
       "event": "Comment faire injecter le sidecar ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["sidecar-injection", "control-plane-ops"],
+      "competencies": [
+        "sidecar-injection",
+        "control-plane-ops"
+      ],
       "choices": [
         {
           "id": "annotations",
           "label": "Annoter les pods avec dapr.io/enabled, dapr.io/app-id et dapr.io/app-port, et laisser l'injecteur du control plane ajouter daprd à l'admission",
-          "competencyScores": { "sidecar-injection": 34, "control-plane-ops": 33 },
+          "competencyScores": {
+            "sidecar-injection": 34,
+            "control-plane-ops": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Sur Kubernetes, le sidecar s'injecte par annotations au niveau du template de pod : l'injecteur ajoute daprd automatiquement, de façon déclarative."
         },
         {
           "id": "manual-container",
           "label": "Ajouter à la main le conteneur daprd dans chaque Deployment, sans annotations",
-          "competencyScores": { "sidecar-injection": 12, "control-plane-ops": 10 },
+          "competencyScores": {
+            "sidecar-injection": 12,
+            "control-plane-ops": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Médiocre : définir daprd à la main contourne l'injecteur, se désynchronise des versions et devient ingérable à l'échelle."
         },
         {
           "id": "no-annotations",
           "label": "Déployer les pods sans annotation et supposer que Dapr s'attache tout seul",
-          "competencyScores": { "sidecar-injection": 0, "control-plane-ops": 0 },
+          "competencyScores": {
+            "sidecar-injection": 0,
+            "control-plane-ops": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans annotation, aucun sidecar n'est injecté : les appels Dapr des pods échoueront."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "deploy-resources" }
+        {
+          "whenState": "default",
+          "nextNodeId": "deploy-resources"
+        }
       ],
       "terminal": false
     },
@@ -66,40 +106,73 @@
       "context": "Les apps référencent un store et un pub/sub. Ces composants sont des ressources Kubernetes à appliquer dans le bon namespace.",
       "event": "Comment gérer les ressources Dapr ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["component-deployment", "control-plane-ops"],
+      "competencies": [
+        "component-deployment",
+        "control-plane-ops"
+      ],
       "choices": [
         {
           "id": "apply-manifests",
           "label": "Appliquer Components et Configuration comme manifests versionnés dans le bon namespace, et vérifier leur présence avant de déployer les apps qui en dépendent",
-          "competencyScores": { "component-deployment": 33, "control-plane-ops": 33 },
+          "competencyScores": {
+            "component-deployment": 33,
+            "control-plane-ops": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 2 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Les composants sont des CRD Dapr : versionnés et appliqués avant les apps, ils garantissent que les building blocks référencés existent."
         },
         {
           "id": "apply-later",
           "label": "Déployer d'abord les apps et appliquer les composants ensuite, quand on y pensera",
-          "competencyScores": { "component-deployment": 12 },
+          "competencyScores": {
+            "component-deployment": 12
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Partiel : une app qui démarre avant son composant échoue à l'initialisation du building block."
         },
         {
           "id": "kubectl-edit-live",
           "label": "Créer les composants à la volée par kubectl edit directement sur le cluster, sans manifest",
-          "competencyScores": { "component-deployment": 0, "control-plane-ops": 0 },
+          "competencyScores": {
+            "component-deployment": 0,
+            "control-plane-ops": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Des ressources créées à la main et non versionnées dérivent, se perdent et rendent le cluster non reproductible."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "injection-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "injection-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +182,53 @@
       "context": "Une partie des pods d'un Deployment tourne sans daprd : l'annotation d'injection est sur le Deployment mais pas propagée au template de pod. Le code suppose pourtant Dapr présent.",
       "event": "Comment rétablir une injection fiable ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["sidecar-injection", "component-deployment"],
+      "competencies": [
+        "sidecar-injection",
+        "component-deployment"
+      ],
       "choices": [
         {
           "id": "annotate-pod-template",
           "label": "Placer les annotations Dapr sur le template de pod (spec.template.metadata), confirmer que l'injecteur ajoute daprd, et bloquer le trafic tant que le sidecar n'est pas prêt",
-          "competencyScores": { "sidecar-injection": 34, "component-deployment": 33 },
+          "competencyScores": {
+            "sidecar-injection": 34,
+            "component-deployment": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'injection se décide au niveau du pod : annoter le template garantit que chaque pod reçoit son sidecar avant de servir du trafic."
         },
         {
           "id": "ship-without-sidecar",
           "label": "Laisser tourner les pods sans sidecar puisque l'app répond quand même sur certaines routes",
-          "competencyScores": { "sidecar-injection": 0, "component-deployment": 0 },
+          "competencyScores": {
+            "sidecar-injection": 0,
+            "component-deployment": 0
+          },
           "effects": [
-            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Des pods sans sidecar traitent du trafic sans mTLS ni résilience en se croyant protégés : état incohérent et non sécurisé (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

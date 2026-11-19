@@ -4,8 +4,17 @@
   "title": "Libérer les threads sans jamais bloquer",
   "objective": "Tenir une forte concurrence en modèle non bloquant (WebFlux, R2DBC) en libérant le thread pendant l'I/O, sans jamais introduire d'appel bloquant dans le pipeline réactif qui épuiserait le pool.",
   "briefing": "Sous forte concurrence, un service de SkillForge refuse des requêtes alors que le CPU est presque inactif : les threads sont tous bloqués à attendre la base. L'application est réactive, mais un développeur a glissé un appel bloquant (.block()) dans un pipeline pour « simplifier ». Ton rôle est de restaurer le modèle non bloquant de bout en bout. Contrainte : la règle d'or de SkillForge, jamais de blocage dans un pipeline réactif.",
-  "competencies": ["non-blocking-io", "reactive-pipeline", "thread-pool-management"],
-  "competencyWeights": { "non-blocking-io": 40, "reactive-pipeline": 35, "thread-pool-management": 25 },
+  "introConcept": "fc-data",
+  "competencies": [
+    "non-blocking-io",
+    "reactive-pipeline",
+    "thread-pool-management"
+  ],
+  "competencyWeights": {
+    "non-blocking-io": 40,
+    "reactive-pipeline": 35,
+    "thread-pool-management": 25
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "diagnostiquer-l-attente",
@@ -24,38 +33,64 @@
       "context": "Le service refuse des requêtes, mais le CPU plafonne à 15 %. Les threads sont bloqués à attendre des réponses de la base et du réseau.",
       "event": "Quelle lecture fais-tu de la situation ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["non-blocking-io", "thread-pool-management"],
+      "competencies": [
+        "non-blocking-io",
+        "thread-pool-management"
+      ],
       "choices": [
         {
           "id": "free-thread-on-io",
           "label": "Reconnaître une famine de threads due à l'attente bloquante : libérer le thread pendant l'I/O avec un pipeline non bloquant (WebFlux + R2DBC) pour que peu de threads absorbent des milliers de requêtes en attente",
-          "competencyScores": { "non-blocking-io": 40, "thread-pool-management": 20 },
+          "competencyScores": {
+            "non-blocking-io": 40,
+            "thread-pool-management": 20
+          },
           "effects": [
-            { "variable": "blockingRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "blockingRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le service manque de threads, pas de puissance : en modèle non bloquant, le thread n'attend pas l'I/O et quelques threads suffisent à encaisser l'attente."
         },
         {
           "id": "more-threads",
           "label": "Augmenter fortement la taille du pool de threads pour avoir plus de threads à bloquer",
-          "competencyScores": { "thread-pool-management": 12 },
+          "competencyScores": {
+            "thread-pool-management": 12
+          },
           "effects": [
-            { "variable": "blockingRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "blockingRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Plus de threads bloqués repousse un peu la limite mais consomme de la mémoire et sature la base : on traite le symptôme, pas le modèle bloquant."
         },
         {
           "id": "add-cpu",
           "label": "Ajouter des processeurs à la machine, le CPU doit être le problème",
-          "competencyScores": { "non-blocking-io": 0, "thread-pool-management": 0 },
+          "competencyScores": {
+            "non-blocking-io": 0,
+            "thread-pool-management": 0
+          },
           "effects": [
-            { "variable": "blockingRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "blockingRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le CPU est inactif : ajouter des processeurs ne change rien à des threads qui attendent. On investit à côté du problème."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "garder-le-pipeline-reactif" }
+        {
+          "whenState": "default",
+          "nextNodeId": "garder-le-pipeline-reactif"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +100,68 @@
       "context": "En relisant le code, tu trouves un .block() au milieu d'un Mono pour récupérer une valeur d'un appel distant, ainsi qu'un accès JDBC bloquant glissé dans le flux.",
       "event": "Comment rends-tu le pipeline réellement non bloquant ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["reactive-pipeline", "non-blocking-io"],
+      "competencies": [
+        "reactive-pipeline",
+        "non-blocking-io"
+      ],
       "choices": [
         {
           "id": "compose-reactively",
           "label": "Supprimer le .block() et composer le flux de façon réactive (flatMap/map), remplacer l'accès JDBC par R2DBC, et ne jamais bloquer dans le pipeline",
-          "competencyScores": { "reactive-pipeline": 35, "non-blocking-io": 20 },
+          "competencyScores": {
+            "reactive-pipeline": 35,
+            "non-blocking-io": 20
+          },
           "effects": [
-            { "variable": "blockingRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "blockingRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Composer au lieu de bloquer garde le thread libre pendant l'I/O ; R2DBC remplace le JDBC bloquant. Le modèle non bloquant est préservé de bout en bout."
         },
         {
           "id": "block-offthread",
           "label": "Garder le .block() mais le déplacer sur un pool de threads séparé « pour isoler le blocage »",
-          "competencyScores": { "reactive-pipeline": 10 },
+          "competencyScores": {
+            "reactive-pipeline": 10
+          },
           "effects": [
-            { "variable": "blockingRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "blockingRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Déporter le blocage limite les dégâts mais réintroduit un pool bloquant borné qui redevient le goulot sous charge : on s'éloigne du vrai réactif."
         },
         {
           "id": "block-everywhere",
           "label": "Laisser le .block() et l'accès JDBC dans le pipeline, c'est plus simple à lire",
-          "competencyScores": { "reactive-pipeline": 0, "non-blocking-io": 0 },
+          "competencyScores": {
+            "reactive-pipeline": 0,
+            "non-blocking-io": 0
+          },
           "effects": [
-            { "variable": "blockingRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "blockingRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Bloquer dans un pipeline réactif immobilise les threads d'event-loop : c'est exactement ce qui épuise le pool et fige le service."
         }
       ],
       "transitions": [
-        { "whenState": "blockingRisk >= 3", "nextNodeId": "incident-pool-fige" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "blockingRisk >= 3",
+          "nextNodeId": "incident-pool-fige"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +171,53 @@
       "context": "Un appel bloquant est resté dans le pipeline. Sous charge, tous les threads d'event-loop sont immobilisés à attendre, et le service ne répond plus à aucune requête.",
       "event": "Comment débloques-tu le service ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["non-blocking-io", "reactive-pipeline"],
+      "competencies": [
+        "non-blocking-io",
+        "reactive-pipeline"
+      ],
       "choices": [
         {
           "id": "remove-blocking",
           "label": "Retirer l'appel bloquant du pipeline, repasser l'accès données en R2DBC non bloquant, et vérifier que les threads se libèrent et que le service répond de nouveau",
-          "competencyScores": { "non-blocking-io": 40, "reactive-pipeline": 15 },
+          "competencyScores": {
+            "non-blocking-io": 40,
+            "reactive-pipeline": 15
+          },
           "effects": [
-            { "variable": "blockingRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "blockingRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans blocage, les threads d'event-loop rendent la main pendant l'I/O et encaissent de nouveau la concurrence : le service repart."
         },
         {
           "id": "restart-and-keep",
           "label": "Redémarrer le service et garder le code bloquant, en espérant que la charge redescende",
-          "competencyScores": { "non-blocking-io": 0, "reactive-pipeline": 0 },
+          "competencyScores": {
+            "non-blocking-io": 0,
+            "reactive-pipeline": 0
+          },
           "effects": [
-            { "variable": "availability", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "availability",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Le blocage resté en place refige l'event-loop dès que la charge remonte : le service retombe indisponible (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "availability < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "availability < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

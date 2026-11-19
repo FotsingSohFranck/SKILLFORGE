@@ -4,8 +4,17 @@
   "title": "Exécuter un stack fiable et durci",
   "objective": "Faire tourner un stack multi-services robuste : orchestration par Compose, politiques de redémarrage et healthchecks justes, limites de ressources, config externalisée et PID 1 sain.",
   "briefing": "Tu es ingénieur run. Une application et sa base doivent tourner ensemble de façon fiable. Aujourd'hui tout est lancé par des docker run manuels sans ordre ni limites, un service est considéré « up » dès qu'il démarre même s'il n'est pas prêt, et des processus zombies s'accumulent. On te demande d'assainir l'exécution.",
-  "competencies": ["compose-orchestration", "durcissement-runtime", "config-externe"],
-  "competencyWeights": { "compose-orchestration": 34, "durcissement-runtime": 33, "config-externe": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "compose-orchestration",
+    "durcissement-runtime",
+    "config-externe"
+  ],
+  "competencyWeights": {
+    "compose-orchestration": 34,
+    "durcissement-runtime": 33,
+    "config-externe": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "orchestrate-stack",
@@ -24,38 +33,61 @@
       "context": "L'app et la base sont lancées à la main, dans un ordre incertain, sans politique de redémarrage. Au reboot de l'hôte, plus rien ne remonte correctement.",
       "event": "Comment orchestres-tu ce stack de façon reproductible ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["compose-orchestration"],
+      "competencies": [
+        "compose-orchestration"
+      ],
       "choices": [
         {
           "id": "compose-with-policies",
           "label": "Décrire le stack en compose.yaml (réseau et dépendances gérés), avec des politiques de redémarrage adaptées (ex. unless-stopped) sur chaque service",
-          "competencyScores": { "compose-orchestration": 34 },
+          "competencyScores": {
+            "compose-orchestration": 34
+          },
           "effects": [
-            { "variable": "fragiliteRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "fragiliteRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Compose crée le réseau, résout les services par nom et gère les dépendances ; les politiques de redémarrage assurent la reprise après reboot. Le stack devient reproductible et déclaratif."
         },
         {
           "id": "shell-script",
           "label": "Écrire un script shell qui enchaîne les docker run dans le bon ordre, avec des pauses entre chaque",
-          "competencyScores": { "compose-orchestration": 15 },
+          "competencyScores": {
+            "compose-orchestration": 15
+          },
           "effects": [
-            { "variable": "fragiliteRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "fragiliteRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Mieux que rien, mais fragile : des sleep arbitraires ne garantissent pas la disponibilité réelle, et le réseau/DNS entre services reste à gérer à la main. Compose fait tout cela proprement."
         },
         {
           "id": "manual-forever",
           "label": "Garder les docker run manuels, l'équipe connaît l'ordre",
-          "competencyScores": { "compose-orchestration": 0 },
+          "competencyScores": {
+            "compose-orchestration": 0
+          },
           "effects": [
-            { "variable": "fragiliteRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "fragiliteRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Non reproductible et non résilient : au moindre reboot ou changement d'équipe, le stack ne remonte pas correctement."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "harden-runtime" }
+        {
+          "whenState": "default",
+          "nextNodeId": "harden-runtime"
+        }
       ],
       "terminal": false
     },
@@ -65,40 +97,74 @@
       "context": "Un service est marqué « prêt » dès qu'il démarre, sans vérifier qu'il répond vraiment, aucune limite de ressources n'est posée, et la config (dont un mot de passe) est écrite en dur.",
       "event": "Comment fiabilises-tu et sécurises-tu l'exécution ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["durcissement-runtime", "config-externe"],
+      "competencies": [
+        "durcissement-runtime",
+        "config-externe"
+      ],
       "choices": [
         {
           "id": "healthcheck-limits-env",
           "label": "Ajouter un healthcheck qui teste la vraie disponibilité, poser des limites de ressources (mémoire/CPU), et injecter la config par variables d'environnement et secrets",
-          "competencyScores": { "durcissement-runtime": 28, "config-externe": 28 },
+          "competencyScores": {
+            "durcissement-runtime": 28,
+            "config-externe": 28
+          },
           "effects": [
-            { "variable": "runtimeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "runtimeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le healthcheck distingue « démarré » de « prêt », les limites protègent l'hôte du voisin bruyant, et la config externalisée permet à la même image de servir tous les environnements sans secret figé."
         },
         {
           "id": "sleep-and-env-file",
           "label": "Attendre quelques secondes avant d'appeler le service, et externaliser une partie de la config",
-          "competencyScores": { "durcissement-runtime": 12, "config-externe": 18 },
+          "competencyScores": {
+            "durcissement-runtime": 12,
+            "config-externe": 18
+          },
           "effects": [
-            { "variable": "runtimeRisk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "runtimeRisk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "L'externalisation partielle est bonne, mais sans healthcheck ni limites le service reste fragile et non protégé : un délai fixe ne prouve pas la disponibilité."
         },
         {
           "id": "bake-config-in",
           "label": "Figer toute la configuration (mot de passe inclus) dans l'image pour que ce soit autonome",
-          "competencyScores": { "durcissement-runtime": 0, "config-externe": 0 },
+          "competencyScores": {
+            "durcissement-runtime": 0,
+            "config-externe": 0
+          },
           "effects": [
-            { "variable": "runtimeRisk", "op": "INCREASE", "value": 3 },
-            { "variable": "fuiteConfig", "op": "INCREASE", "value": 2 }
+            {
+              "variable": "runtimeRisk",
+              "op": "INCREASE",
+              "value": 3
+            },
+            {
+              "variable": "fuiteConfig",
+              "op": "INCREASE",
+              "value": 2
+            }
           ],
           "rationale": "Un secret figé dans l'image fuite avec elle et empêche de réutiliser la même image ailleurs : la config doit venir de l'extérieur."
         }
       ],
       "transitions": [
-        { "whenState": "fuiteConfig >= 2", "nextNodeId": "config-incident" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "fuiteConfig >= 2",
+          "nextNodeId": "config-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -108,30 +174,53 @@
       "context": "Le secret codé dans l'image a fuité, et le conteneur accumule des processus zombies car son PID 1 ne les récolte pas.",
       "event": "Comment corriges-tu durablement ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["config-externe", "durcissement-runtime"],
+      "competencies": [
+        "config-externe",
+        "durcissement-runtime"
+      ],
       "choices": [
         {
           "id": "externalize-and-init",
           "label": "Sortir la config vers l'environnement et des secrets (et révoquer le secret exposé), et donner un vrai init en PID 1 (init intégré) pour récolter les zombies et relayer les signaux",
-          "competencyScores": { "config-externe": 25, "durcissement-runtime": 20 },
+          "competencyScores": {
+            "config-externe": 25,
+            "durcissement-runtime": 20
+          },
           "effects": [
-            { "variable": "runtimeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "runtimeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "La config externalisée rend l'image réutilisable et sûre, et un init en PID 1 récolte les processus zombies et transmet SIGTERM : exécution saine et propre."
         },
         {
           "id": "ignore-both",
           "label": "Laisser le secret dans l'image et ignorer les zombies, ça finit par se tasser",
-          "competencyScores": { "config-externe": 0, "durcissement-runtime": 0 },
+          "competencyScores": {
+            "config-externe": 0,
+            "durcissement-runtime": 0
+          },
           "effects": [
-            { "variable": "configSaine", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "configSaine",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On conserve un secret fuité dans l'image et on laisse les zombies épuiser la table des processus : configuration malsaine maintenue (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "configSaine < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "configSaine < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

@@ -4,8 +4,17 @@
   "title": "Exposer une API sans dépendre des IP des pods",
   "objective": "Rendre une API web joignable de l'intérieur puis de l'extérieur du cluster, avec une adresse stable et un routage HTTP propre, sans jamais pointer vers l'IP d'un pod.",
   "briefing": "Ton équipe veut exposer une API web en HTTPS sur api.exemple.fr. Une première tentative pointait directement vers l'IP d'un pod, et tout a cassé dès que le pod a été recréé avec une nouvelle IP. Tu dois rebâtir l'accès sur les bons objets réseau : Service, DNS interne et Ingress.",
-  "competencies": ["services-adresse-stable", "dns-interne", "ingress-routage"],
-  "competencyWeights": { "services-adresse-stable": 40, "dns-interne": 30, "ingress-routage": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "services-adresse-stable",
+    "dns-interne",
+    "ingress-routage"
+  ],
+  "competencyWeights": {
+    "services-adresse-stable": 40,
+    "dns-interne": 30,
+    "ingress-routage": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "joindre-interne",
@@ -24,39 +33,70 @@
       "context": "Les pods de l'API sont éphémères et changent d'IP à chaque recréation. Un Service fournit une adresse réseau stable devant un groupe de pods, sélectionnés par leurs labels, et répartit le trafic.",
       "event": "Comment rendre l'API joignable de façon stable dans le cluster ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["services-adresse-stable", "dns-interne"],
+      "competencies": [
+        "services-adresse-stable",
+        "dns-interne"
+      ],
       "choices": [
         {
           "id": "service-clusterip",
           "label": "Créer un Service ClusterIP avec un selector sur le label app=web : adresse interne stable devant les pods",
-          "competencyScores": { "services-adresse-stable": 40, "dns-interne": 15 },
+          "competencyScores": {
+            "services-adresse-stable": 40,
+            "dns-interne": 15
+          },
           "effects": [
-            { "variable": "integrity", "op": "INCREASE", "value": 1 },
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            },
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le Service donne une IP et un nom constants et suit les pods par leurs labels : quand un pod change d'IP, le Service reste joignable. C'est le socle de la communication interne."
         },
         {
           "id": "ip-fixe-pod",
           "label": "Noter l'IP actuelle d'un pod et configurer les clients pour l'appeler directement",
-          "competencyScores": { "services-adresse-stable": 5, "dns-interne": 0 },
+          "competencyScores": {
+            "services-adresse-stable": 5,
+            "dns-interne": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "L'IP d'un pod change sans prévenir à chaque recréation : c'est précisément le bug qu'on vient de subir. Rien n'est stable."
         },
         {
           "id": "hostname-manuel",
           "label": "Coder en dur les noms d'hôtes des nœuds dans les clients pour joindre les pods",
-          "competencyScores": { "services-adresse-stable": 0, "dns-interne": 0 },
+          "competencyScores": {
+            "services-adresse-stable": 0,
+            "dns-interne": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "On lie les clients à l'emplacement physique des pods, qui bougent entre nœuds. Fragile et ingérable : aucune abstraction réseau."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "exposer-externe" }
+        {
+          "whenState": "default",
+          "nextNodeId": "exposer-externe"
+        }
       ],
       "terminal": false
     },
@@ -66,40 +106,74 @@
       "context": "Il faut maintenant exposer l'API en HTTPS sur api.exemple.fr. L'Ingress route le trafic HTTP et HTTPS (couche 7) selon l'hôte et le chemin, se place devant des Services, et n'agit qu'avec un Ingress controller installé.",
       "event": "Comment exposes-tu l'API vers l'extérieur ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["ingress-routage", "dns-interne"],
+      "competencies": [
+        "ingress-routage",
+        "dns-interne"
+      ],
       "choices": [
         {
           "id": "ingress-controller",
           "label": "Installer un Ingress controller, puis déclarer un Ingress qui route api.exemple.fr vers le Service, TLS géré à ce niveau",
-          "competencyScores": { "ingress-routage": 30, "dns-interne": 15 },
+          "competencyScores": {
+            "ingress-routage": 30,
+            "dns-interne": 15
+          },
           "effects": [
-            { "variable": "integrity", "op": "INCREASE", "value": 1 },
-            { "variable": "risk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            },
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "L'Ingress route en couche 7 selon l'hôte et centralise le HTTPS, en s'appuyant sur le Service ; l'Ingress controller est indispensable pour que les règles agissent réellement."
         },
         {
           "id": "ingress-sans-controller",
           "label": "Créer l'objet Ingress seul, sans installer d'Ingress controller",
-          "competencyScores": { "ingress-routage": 10, "dns-interne": 5 },
+          "competencyScores": {
+            "ingress-routage": 10,
+            "dns-interne": 5
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un objet Ingress n'est qu'un jeu de règles : sans Ingress controller pour les appliquer, il n'a strictement aucun effet."
         },
         {
           "id": "loadbalancer-par-pod",
           "label": "Exposer chaque pod par un Service LoadBalancer dédié avec sa propre IP publique",
-          "competencyScores": { "ingress-routage": 0, "dns-interne": 0 },
+          "competencyScores": {
+            "ingress-routage": 0,
+            "dns-interne": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un LoadBalancer par pod est coûteux, rigide et casse dès qu'un pod est recréé. On recrée le problème d'adresses volatiles, en plus cher."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "incident-acces" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "incident-acces"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -109,40 +183,74 @@
       "context": "Des pods ont été recréés sur d'autres nœuds et l'accès configuré sur des IP volatiles s'effondre. Les clients externes tombent en erreur.",
       "event": "Comment rétablir un accès durable ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["services-adresse-stable", "ingress-routage"],
+      "competencies": [
+        "services-adresse-stable",
+        "ingress-routage"
+      ],
       "choices": [
         {
           "id": "service-plus-ingress",
           "label": "Remettre un Service ClusterIP devant les pods et un Ingress (avec controller) qui route le domaine vers ce Service",
-          "competencyScores": { "services-adresse-stable": 25, "ingress-routage": 20 },
+          "competencyScores": {
+            "services-adresse-stable": 25,
+            "ingress-routage": 20
+          },
           "effects": [
-            { "variable": "integrity", "op": "INCREASE", "value": 1 },
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            },
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On rétablit la chaîne saine : client vers Ingress controller, vers Service, vers pods. L'adresse d'entrée et l'adresse interne sont de nouveau stables."
         },
         {
           "id": "dns-vers-pods",
           "label": "Mettre à jour un enregistrement DNS externe vers l'IP du nouveau pod à chaque changement",
-          "competencyScores": { "services-adresse-stable": 8, "ingress-routage": 8 },
+          "competencyScores": {
+            "services-adresse-stable": 8,
+            "ingress-routage": 8
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Course perdue d'avance : les pods changent d'IP plus vite qu'on ne met à jour le DNS. Rustine, pas solution."
         },
         {
           "id": "laisser-ip-volatiles",
           "label": "Garder l'accès par IP de pods et relancer les clients manuellement quand ça casse",
-          "competencyScores": { "services-adresse-stable": 0, "ingress-routage": 0 },
+          "competencyScores": {
+            "services-adresse-stable": 0,
+            "ingress-routage": 0
+          },
           "effects": [
-            { "variable": "integrity", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "L'accès reste fondé sur des IP volatiles : le service retombe à chaque recréation de pod, sans point d'entrée stable (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

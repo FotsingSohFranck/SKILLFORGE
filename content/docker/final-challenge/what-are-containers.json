@@ -4,8 +4,17 @@
   "title": "Isoler sans multiplier les machines",
   "objective": "Isoler des applications aux dépendances conflictuelles de façon portable et reproductible, en calibrant l'isolation selon le niveau de confiance du code, sans compromettre l'hôte.",
   "briefing": "Tu es ingénieur plateforme. L'équipe veut héberger sur une infra partagée plusieurs applications aux dépendances incompatibles (l'une exige Python 3.9, l'autre Python 3.12), dont un service qui exécute du code soumis par des clients. On te demande de trancher l'approche d'exécution puis la discipline d'exploitation, sans multiplier les serveurs ni exposer l'hôte. Contrainte : la même unité doit tourner à l'identique du poste de dev à la production.",
-  "competencies": ["modele-conteneur", "immutabilite-ephemere", "frontiere-isolation"],
-  "competencyWeights": { "modele-conteneur": 34, "immutabilite-ephemere": 33, "frontiere-isolation": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "modele-conteneur",
+    "immutabilite-ephemere",
+    "frontiere-isolation"
+  ],
+  "competencyWeights": {
+    "modele-conteneur": 34,
+    "immutabilite-ephemere": 33,
+    "frontiere-isolation": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-execution",
@@ -24,38 +33,65 @@
       "context": "Deux applications exigent des versions de Python incompatibles, et un troisième service exécute du code client potentiellement hostile. Tout doit tenir sur une infra partagée.",
       "event": "Quel modèle d'exécution retiens-tu ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["modele-conteneur", "frontiere-isolation"],
+      "competencies": [
+        "modele-conteneur",
+        "frontiere-isolation"
+      ],
       "choices": [
         {
           "id": "containers-plus-hardening",
           "label": "Conteneuriser chaque application (processus isolé partageant le noyau, léger et portable), et renforcer l'isolation du service client non fiable (micro-VM ou gVisor)",
-          "competencyScores": { "modele-conteneur": 30, "frontiere-isolation": 28 },
+          "competencyScores": {
+            "modele-conteneur": 30,
+            "frontiere-isolation": 28
+          },
           "effects": [
-            { "variable": "escapeRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "escapeRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Chaque application embarque ses propres dépendances dans une bulle isolée : fin du dependency hell, et la même image tourne partout. On calibre l'isolation selon le modèle de menace : un conteneur standard suffit pour du code de confiance, pas pour du code hostile multi-tenant."
         },
         {
           "id": "one-vm-per-app",
           "label": "Dédier une machine virtuelle complète à chaque application pour être tranquille",
-          "competencyScores": { "modele-conteneur": 15, "frontiere-isolation": 16 },
+          "competencyScores": {
+            "modele-conteneur": 15,
+            "frontiere-isolation": 16
+          },
           "effects": [
-            { "variable": "escapeRisk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "escapeRisk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "L'isolation est forte mais chaque VM démarre un OS entier : lourd, lent, peu dense, et on perd la portabilité « build once, run anywhere ». Correct sur la sécurité, coûteux sur tout le reste."
         },
         {
           "id": "all-bare-metal",
           "label": "Tout faire tourner directement sur l'OS de l'hôte (bare metal) pour la performance maximale",
-          "competencyScores": { "modele-conteneur": 0, "frontiere-isolation": 0 },
+          "competencyScores": {
+            "modele-conteneur": 0,
+            "frontiere-isolation": 0
+          },
           "effects": [
-            { "variable": "escapeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "escapeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Aucune isolation ni empaquetage : les dépendances se télescopent (Python 3.9 contre 3.12) et le code client s'exécute à nu sur l'hôte. C'est exactement le problème que les conteneurs résolvent."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "operate-containers" }
+        {
+          "whenState": "default",
+          "nextNodeId": "operate-containers"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,65 @@
       "context": "Un réglage de configuration doit changer en urgence en production. L'équipe veut agir vite.",
       "event": "Comment appliques-tu le changement ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["immutabilite-ephemere"],
+      "competencies": [
+        "immutabilite-ephemere"
+      ],
       "choices": [
         {
           "id": "rebuild-redeploy",
           "label": "Modifier le Dockerfile ou les variables d'environnement, reconstruire l'image versionnée, puis redéployer",
-          "competencyScores": { "immutabilite-ephemere": 33 },
+          "competencyScores": {
+            "immutabilite-ephemere": 33
+          },
           "effects": [
-            { "variable": "driftRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "driftRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le conteneur reste immuable et jetable : le changement vit dans l'image versionnée, reproductible à l'identique et survivant à toute recréation."
         },
         {
           "id": "mounted-config",
           "label": "Monter depuis l'extérieur un fichier de configuration modifié (volume), sans toucher au conteneur",
-          "competencyScores": { "immutabilite-ephemere": 18 },
+          "competencyScores": {
+            "immutabilite-ephemere": 18
+          },
           "effects": [
-            { "variable": "driftRisk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "driftRisk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "La config vient de l'extérieur, ce qui est acceptable, mais le changement n'est pas tracé dans l'image : à documenter et versionner pour rester reproductible."
         },
         {
           "id": "exec-live-edit",
           "label": "Entrer dans le conteneur de production (docker exec) et éditer les fichiers à la main",
-          "competencyScores": { "immutabilite-ephemere": 0 },
+          "competencyScores": {
+            "immutabilite-ephemere": 0
+          },
           "effects": [
-            { "variable": "driftRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "driftRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Anti-pattern : la modification est perdue au prochain redéploiement et l'état réel diverge de l'image. Le conteneur n'est plus immuable ni reproductible."
         }
       ],
       "transitions": [
-        { "whenState": "driftRisk >= 3", "nextNodeId": "drift-incident" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "driftRisk >= 3",
+          "nextNodeId": "drift-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +169,53 @@
       "context": "Un conteneur patché à la main a redémarré et a perdu tous ses correctifs. L'état de la production ne correspond plus à aucune image connue.",
       "event": "Comment rétablir une base saine et durable ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["immutabilite-ephemere", "frontiere-isolation"],
+      "competencies": [
+        "immutabilite-ephemere",
+        "frontiere-isolation"
+      ],
       "choices": [
         {
           "id": "codify-everything",
           "label": "Reporter tous les correctifs dans le Dockerfile versionné, rendre les conteneurs stateless et jetables, et sortir la config vers l'environnement et des volumes",
-          "competencyScores": { "immutabilite-ephemere": 30, "frontiere-isolation": 8 },
+          "competencyScores": {
+            "immutabilite-ephemere": 30,
+            "frontiere-isolation": 8
+          },
           "effects": [
-            { "variable": "driftRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "driftRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'invariant « immuable et reproductible » redevient structurel : on peut tuer et recréer n'importe quel conteneur sans rien perdre, et rolling update et auto-réparation deviennent fiables."
         },
         {
           "id": "keep-patching",
           "label": "Continuer à repatcher les conteneurs vivants à chaque incident, c'est plus rapide",
-          "competencyScores": { "immutabilite-ephemere": 0, "frontiere-isolation": 0 },
+          "competencyScores": {
+            "immutabilite-ephemere": 0,
+            "frontiere-isolation": 0
+          },
           "effects": [
-            { "variable": "reproductibilite", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "reproductibilite",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On entretient la dérive : l'état réel s'éloigne définitivement de l'image, personne ne sait plus ce qui tourne. Atteinte directe à la reproductibilité (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "reproductibilite < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "reproductibilite < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

@@ -4,8 +4,17 @@
   "title": "Refondre une classe qui viole SOLID",
   "objective": "Rendre un service de facturation extensible et testable en appliquant SRP, OCP et DIP là où le code change et fait mal, sans sombrer dans la sur-abstraction.",
   "briefing": "Tu hérites d'un InvoiceService qui calcule les taxes, met en forme le PDF et envoie l'email, le tout dans une seule classe, avec un gros switch sur le type de client et un new SmtpClient() en dur. Chaque nouveau type de client et chaque changement d'envoi casse quelque chose, et rien n'est testable sans serveur mail. Ta mission : refondre cette classe en t'appuyant sur SOLID, avec discernement.",
-  "competencies": ["single-responsibility", "open-closed", "dependency-inversion"],
-  "competencyWeights": { "single-responsibility": 35, "open-closed": 35, "dependency-inversion": 30 },
+  "introConcept": "fc-architecture",
+  "competencies": [
+    "single-responsibility",
+    "open-closed",
+    "dependency-inversion"
+  ],
+  "competencyWeights": {
+    "single-responsibility": 35,
+    "open-closed": 35,
+    "dependency-inversion": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "split-responsibilities",
@@ -24,38 +33,65 @@
       "context": "InvoiceService a trois raisons de changer : les règles fiscales (compta), le rendu PDF (présentation) et l'envoi (infrastructure). Trois acteurs, un seul fichier.",
       "event": "Comment découper les responsabilités ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["single-responsibility", "open-closed"],
+      "competencies": [
+        "single-responsibility",
+        "open-closed"
+      ],
       "choices": [
         {
           "id": "collaborators-by-actor",
           "label": "Extraire des collaborateurs alignés sur les acteurs : InvoiceCalculator, InvoiceRenderer, InvoiceSender, orchestrés par un use case mince",
-          "competencyScores": { "single-responsibility": 35, "open-closed": 10 },
+          "competencyScores": {
+            "single-responsibility": 35,
+            "open-closed": 10
+          },
           "effects": [
-            { "variable": "fragility", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "fragility",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un découpage par acteur donne une seule raison de changer par classe : une évolution fiscale n'impacte plus le rendu ni l'envoi."
         },
         {
           "id": "interface-per-method",
           "label": "Créer une interface par méthode de la classe pour « faire du SOLID à fond », même là où il n'y aura jamais qu'une implémentation",
-          "competencyScores": { "single-responsibility": 12, "open-closed": 5 },
+          "competencyScores": {
+            "single-responsibility": 12,
+            "open-closed": 5
+          },
           "effects": [
-            { "variable": "fragility", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "fragility",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Maximiser les abstractions n'est pas SOLID : on noie le flux sous des indirections inutiles (violation de KISS/YAGNI), sans traiter les vrais axes d'acteurs."
         },
         {
           "id": "keep-god-class",
           "label": "Garder la classe unique, « ça marche », et ajouter juste des commentaires de section",
-          "competencyScores": { "single-responsibility": 0, "open-closed": 0 },
+          "competencyScores": {
+            "single-responsibility": 0,
+            "open-closed": 0
+          },
           "effects": [
-            { "variable": "fragility", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "fragility",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "On conserve trois acteurs dans une classe : le couplage accidentel reste, chaque changement d'un acteur menace les autres."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "handle-variation" }
+        {
+          "whenState": "default",
+          "nextNodeId": "handle-variation"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "Le switch (customerType) est édité à chaque nouveau type de client, au risque de casser les cas existants. De nouveaux types arrivent régulièrement.",
       "event": "Comment ajouter un type de client sans rouvrir le calcul ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["open-closed", "dependency-inversion"],
+      "competencies": [
+        "open-closed",
+        "dependency-inversion"
+      ],
       "choices": [
         {
           "id": "polymorphic-pricing",
           "label": "Remplacer le switch par une interface PricingPolicy et une implémentation par type ; ajouter un type = ajouter une classe",
-          "competencyScores": { "open-closed": 30, "dependency-inversion": 15 },
+          "competencyScores": {
+            "open-closed": 30,
+            "dependency-inversion": 15
+          },
           "effects": [
-            { "variable": "fragility", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "fragility",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Le polymorphisme rend le code ouvert à l'extension et fermé à la modification : le calcul éprouvé n'est plus jamais rouvert pour un nouveau type."
         },
         {
           "id": "bigger-switch",
           "label": "Garder le switch mais le centraliser dans une seule méthode « propre » qu'on éditera à chaque type",
-          "competencyScores": { "open-closed": 10 },
+          "competencyScores": {
+            "open-closed": 10
+          },
           "effects": [
-            { "variable": "fragility", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "fragility",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Centraliser le switch ne le ferme pas : on rouvre toujours le même code éprouvé à chaque ajout, avec le même risque de régression."
         },
         {
           "id": "copy-paste-branch",
           "label": "Dupliquer la méthode de calcul pour chaque type et appeler la bonne copie selon le cas",
-          "competencyScores": { "open-closed": 0, "dependency-inversion": 0 },
+          "competencyScores": {
+            "open-closed": 0,
+            "dependency-inversion": 0
+          },
           "effects": [
-            { "variable": "fragility", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "fragility",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "La duplication multiplie les endroits à corriger pour toute règle commune : extension coûteuse et bugs divergents garantis."
         }
       ],
       "transitions": [
-        { "whenState": "fragility >= 3", "nextNodeId": "coupling-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "fragility >= 3",
+          "nextNodeId": "coupling-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "Le use case fait toujours new SmtpClient() en dur. On ne peut pas le tester sans envoyer de vrais emails, et le métier veut ajouter un canal SMS.",
       "event": "Comment découpler le métier de l'infrastructure ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["dependency-inversion", "single-responsibility"],
+      "competencies": [
+        "dependency-inversion",
+        "single-responsibility"
+      ],
       "choices": [
         {
           "id": "port-and-inject",
           "label": "Introduire un port InvoiceSender possédé par le métier, injecté par constructeur ; l'adaptateur SMTP (puis SMS) l'implémente côté infrastructure",
-          "competencyScores": { "dependency-inversion": 30, "single-responsibility": 5 },
+          "competencyScores": {
+            "dependency-inversion": 30,
+            "single-responsibility": 5
+          },
           "effects": [
-            { "variable": "fragility", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "fragility",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "La dépendance pointe désormais du détail vers l'abstraction : le métier se teste avec un faux sender et change de canal sans être rouvert."
         },
         {
           "id": "autowire-concrete",
           "label": "Garder new SmtpClient(), ou l'injecter en concret avec le conteneur, « puisqu'on utilise Spring, le DIP est respecté »",
-          "competencyScores": { "dependency-inversion": 0, "single-responsibility": 0 },
+          "competencyScores": {
+            "dependency-inversion": 0,
+            "single-responsibility": 0
+          },
           "effects": [
-            { "variable": "coupling", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "coupling",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un conteneur n'impose pas le DIP : dépendre d'un type concret garde le métier soudé à SMTP, non testable et fermé au changement (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "coupling < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "coupling < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

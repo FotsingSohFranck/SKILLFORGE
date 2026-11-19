@@ -4,8 +4,17 @@
   "title": "De l'image à la production, sans coupure ni surenchère",
   "objective": "Mettre une image en production de façon maîtrisée : pipeline CI/CD qui construit et pousse, déploiement sans coupure, et choix d'une cible (PaaS vs orchestrateur) proportionnée au besoin.",
   "briefing": "Tu es ingénieur chargé de la mise en production d'un service conteneurisé. Aujourd'hui l'image est construite à la main sur un poste puis copiée sur le serveur, les déploiements coupent le service, et la direction veut « un cluster Kubernetes » pour une seule petite application. On te demande d'industrialiser le déploiement sans sur-dimensionner.",
-  "competencies": ["pipeline-cicd", "deploiement-sans-coupure", "choix-orchestrateur"],
-  "competencyWeights": { "pipeline-cicd": 34, "deploiement-sans-coupure": 33, "choix-orchestrateur": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "pipeline-cicd",
+    "deploiement-sans-coupure",
+    "choix-orchestrateur"
+  ],
+  "competencyWeights": {
+    "pipeline-cicd": 34,
+    "deploiement-sans-coupure": 33,
+    "choix-orchestrateur": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "build-pipeline",
@@ -24,38 +33,61 @@
       "context": "L'image est buildée sur le poste d'un développeur puis copiée par scp sur le serveur. Personne ne sait exactement de quel commit vient l'image en prod.",
       "event": "Comment industrialises-tu la construction et la livraison ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["pipeline-cicd"],
+      "competencies": [
+        "pipeline-cicd"
+      ],
       "choices": [
         {
           "id": "ci-build-push",
           "label": "Mettre en place un pipeline CI qui construit l'image à chaque commit, la tague par version/commit et la pousse sur un registre, d'où la prod la tire",
-          "competencyScores": { "pipeline-cicd": 34 },
+          "competencyScores": {
+            "pipeline-cicd": 34
+          },
           "effects": [
-            { "variable": "tracabiliteRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "tracabiliteRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le pipeline rend le build reproductible et tracé (chaque image correspond à un commit), et le registre devient la source unique de distribution : fini les copies manuelles opaques."
         },
         {
           "id": "shared-build-host",
           "label": "Centraliser le build sur une machine partagée où chacun lance le build à la main",
-          "competencyScores": { "pipeline-cicd": 14 },
+          "competencyScores": {
+            "pipeline-cicd": 14
+          },
           "effects": [
-            { "variable": "tracabiliteRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "tracabiliteRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un peu mieux qu'un poste perso, mais toujours manuel et non tracé : pas de lien automatique commit → image ni de registre comme source de vérité."
         },
         {
           "id": "scp-forever",
           "label": "Continuer le build local puis scp vers le serveur, ça marche",
-          "competencyScores": { "pipeline-cicd": 0 },
+          "competencyScores": {
+            "pipeline-cicd": 0
+          },
           "effects": [
-            { "variable": "tracabiliteRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "tracabiliteRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Non reproductible et non traçable : on ne sait pas ce qui tourne, et un rollback propre est impossible. Exactement le problème à résoudre."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "deploy-and-target" }
+        {
+          "whenState": "default",
+          "nextNodeId": "deploy-and-target"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +97,69 @@
       "context": "Chaque mise à jour arrête l'ancien conteneur avant de démarrer le nouveau, provoquant une coupure. Et on pousse pour un cluster Kubernetes complet alors qu'il s'agit d'une seule petite application.",
       "event": "Comment déploies-tu sans coupure et choisis-tu la cible ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["deploiement-sans-coupure", "choix-orchestrateur"],
+      "competencies": [
+        "deploiement-sans-coupure",
+        "choix-orchestrateur"
+      ],
       "choices": [
         {
           "id": "rolling-right-sized",
           "label": "Déployer sans coupure (rolling update avec healthcheck, l'ancien reste servant jusqu'à ce que le nouveau soit prêt) sur une cible proportionnée (PaaS ou Swarm pour une petite app, pas un cluster complet)",
-          "competencyScores": { "deploiement-sans-coupure": 28, "choix-orchestrateur": 28 },
+          "competencyScores": {
+            "deploiement-sans-coupure": 28,
+            "choix-orchestrateur": 28
+          },
           "effects": [
-            { "variable": "deployRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "deployRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le rolling update avec sonde de disponibilité évite toute coupure, et dimensionner la cible au besoin réel évite la complexité inutile d'un orchestrateur lourd pour une seule app."
         },
         {
           "id": "k8s-but-no-rolling",
           "label": "Monter le cluster Kubernetes comme demandé, mais garder le déploiement stop-puis-start",
-          "competencyScores": { "deploiement-sans-coupure": 10, "choix-orchestrateur": 12 },
+          "competencyScores": {
+            "deploiement-sans-coupure": 10,
+            "choix-orchestrateur": 12
+          },
           "effects": [
-            { "variable": "deployRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "deployRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "On ajoute une grosse complexité (cluster) sans régler la coupure ni justifier le sur-dimensionnement : effort maximal, bénéfice minimal."
         },
         {
           "id": "stop-start-k8s",
           "label": "Cluster complet et déploiement par arrêt total puis redémarrage, c'est plus simple à raisonner",
-          "competencyScores": { "deploiement-sans-coupure": 0, "choix-orchestrateur": 0 },
+          "competencyScores": {
+            "deploiement-sans-coupure": 0,
+            "choix-orchestrateur": 0
+          },
           "effects": [
-            { "variable": "deployRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "deployRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "On cumule coupure de service et infrastructure disproportionnée : ni disponibilité ni sobriété, les deux objectifs sont manqués."
         }
       ],
       "transitions": [
-        { "whenState": "tracabiliteRisk >= 3", "nextNodeId": "untraceable-incident" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "tracabiliteRisk >= 3",
+          "nextNodeId": "untraceable-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +169,53 @@
       "context": "Une mise à jour a introduit une régression, mais comme les images sont construites à la main sans registre ni version tracée, aucun rollback fiable n'est possible.",
       "event": "Comment rétablis-tu un déploiement maîtrisé ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["pipeline-cicd", "deploiement-sans-coupure"],
+      "competencies": [
+        "pipeline-cicd",
+        "deploiement-sans-coupure"
+      ],
       "choices": [
         {
           "id": "registry-versioned-rollback",
           "label": "Faire transiter chaque déploiement par le pipeline et le registre (images versionnées), permettant un rollback immédiat vers la version précédente via rolling update",
-          "competencyScores": { "pipeline-cicd": 25, "deploiement-sans-coupure": 20 },
+          "competencyScores": {
+            "pipeline-cicd": 25,
+            "deploiement-sans-coupure": 20
+          },
           "effects": [
-            { "variable": "tracabiliteRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "tracabiliteRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Des images versionnées dans un registre rendent chaque version redéployable à l'identique : on revient à la précédente sans coupure, et l'origine de ce qui tourne est tracée."
         },
         {
           "id": "manual-patch-prod",
           "label": "Repatcher l'image en prod à la main pour corriger, sans repasser par le pipeline",
-          "competencyScores": { "pipeline-cicd": 0, "deploiement-sans-coupure": 0 },
+          "competencyScores": {
+            "pipeline-cicd": 0,
+            "deploiement-sans-coupure": 0
+          },
           "effects": [
-            { "variable": "tracabiliteDeploiement", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "tracabiliteDeploiement",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On aggrave l'opacité : encore une image non tracée en prod, et toujours aucun rollback fiable possible (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "tracabiliteDeploiement < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "tracabiliteDeploiement < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

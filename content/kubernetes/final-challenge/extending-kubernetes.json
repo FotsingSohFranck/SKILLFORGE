@@ -4,8 +4,17 @@
   "title": "Encoder l'expertise dans un operator",
   "objective": "Étendre Kubernetes proprement avec un type custom (CRD) et un operator suivant la boucle de réconciliation, et poser des admission webhooks sans mettre le cluster en péril.",
   "briefing": "Tu es ingénieur plateforme. Les équipes réclament un objet de haut niveau pour déclarer leurs bases managées, et la sécurité veut imposer des règles à la création des objets. Les premières tentatives ont introduit un webhook qui, en tombant, a bloqué toute l'API du cluster, et un contrôleur maison qui agit par à-coups au lieu de réconcilier. Tu dois concevoir l'extension correctement, de la CRD à l'operator, sans fragiliser le chemin critique.",
-  "competencies": ["custom-resources", "operator-pattern", "admission-webhooks"],
-  "competencyWeights": { "custom-resources": 30, "operator-pattern": 40, "admission-webhooks": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "custom-resources",
+    "operator-pattern",
+    "admission-webhooks"
+  ],
+  "competencyWeights": {
+    "custom-resources": 30,
+    "operator-pattern": 40,
+    "admission-webhooks": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "model-crd",
@@ -24,38 +33,65 @@
       "context": "Les équipes veulent déclarer une « base managée » comme un objet Kubernetes, avec un spec et un status, géré par de la logique automatisée.",
       "event": "Comment introduis-tu ce nouveau type ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["custom-resources", "operator-pattern"],
+      "competencies": [
+        "custom-resources",
+        "operator-pattern"
+      ],
       "choices": [
         {
           "id": "crd-plus-operator",
           "label": "Définir une CRD pour le type (spec/status) et prévoir un operator qui le réconcilie, encodant l'expertise d'exploitation dans le code",
-          "competencyScores": { "custom-resources": 30, "operator-pattern": 22 },
+          "competencyScores": {
+            "custom-resources": 30,
+            "operator-pattern": 22
+          },
           "effects": [
-            { "variable": "extensionRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "extensionRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une CRD ajoute le type à l'API et l'operator l'exploite via la réconciliation : c'est le pattern canonique pour étendre Kubernetes avec de la logique métier."
         },
         {
           "id": "configmap-convention",
           "label": "Représenter la base managée par un ConfigMap suivant une convention de nommage, interprété par un script",
-          "competencyScores": { "custom-resources": 10, "operator-pattern": 8 },
+          "competencyScores": {
+            "custom-resources": 10,
+            "operator-pattern": 8
+          },
           "effects": [
-            { "variable": "extensionRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "extensionRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Détourner un ConfigMap prive du schéma, de la validation et du statut d'un vrai type : fragile et non idiomatique face à une CRD."
         },
         {
           "id": "external-db-outside",
           "label": "Gérer les bases entièrement hors du cluster avec des tickets manuels, sans objet Kubernetes",
-          "competencyScores": { "custom-resources": 0, "operator-pattern": 0 },
+          "competencyScores": {
+            "custom-resources": 0,
+            "operator-pattern": 0
+          },
           "effects": [
-            { "variable": "extensionRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "extensionRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Rester hors du modèle déclaratif ne répond pas au besoin d'objet natif réconcilié : pas d'automatisation, pas de self-service pour les équipes."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "reconcile-and-admit" }
+        {
+          "whenState": "default",
+          "nextNodeId": "reconcile-and-admit"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "Le contrôleur maison agit par à-coups et la sécurité veut valider les objets à la création via un admission webhook. Le chemin de l'API est critique.",
       "event": "Comment construis-tu l'operator et le webhook ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["operator-pattern", "admission-webhooks"],
+      "competencies": [
+        "operator-pattern",
+        "admission-webhooks"
+      ],
       "choices": [
         {
           "id": "reconcile-loop-scoped-webhook",
           "label": "Bâtir l'operator sur la boucle observer/comparer/agir (idempotente, avec status et finalizers), et cadrer le webhook : périmètre restreint, timeout court, failurePolicy réfléchie",
-          "competencyScores": { "operator-pattern": 40, "admission-webhooks": 22 },
+          "competencyScores": {
+            "operator-pattern": 40,
+            "admission-webhooks": 22
+          },
           "effects": [
-            { "variable": "extensionRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "extensionRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Une réconciliation idempotente converge vers l'état voulu quoi qu'il arrive ; un webhook au périmètre étroit, rapide et avec une failurePolicy pensée n'embarque pas tout le cluster s'il tombe."
         },
         {
           "id": "event-driven-no-status",
           "label": "Déclencher l'operator uniquement sur événement de création, sans réconciliation périodique ni gestion de status",
-          "competencyScores": { "operator-pattern": 15 },
+          "competencyScores": {
+            "operator-pattern": 15
+          },
           "effects": [
-            { "variable": "extensionRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "extensionRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Réagir seulement aux événements rate les dérives et les reprises après panne : sans boucle de réconciliation, l'état réel finit par diverger du spec."
         },
         {
           "id": "fail-closed-cluster-wide",
           "label": "Déployer un webhook bloquant sur tous les objets du cluster, en Fail (fail-closed), sans timeout ni périmètre restreint",
-          "competencyScores": { "operator-pattern": 0, "admission-webhooks": 0 },
+          "competencyScores": {
+            "operator-pattern": 0,
+            "admission-webhooks": 0
+          },
           "effects": [
-            { "variable": "extensionRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "extensionRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un webhook fail-closed, global et sans garde-fou met tout le cluster à sa merci : s'il tombe, plus aucun objet ne peut être créé, c'est exactement l'incident passé."
         }
       ],
       "transitions": [
-        { "whenState": "extensionRisk >= 3", "nextNodeId": "webhook-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "extensionRisk >= 3",
+          "nextNodeId": "webhook-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "Le webhook d'admission devient injoignable ; configuré en fail-closed sur tout le cluster, il fait échouer toute création ou modification d'objet.",
       "event": "Comment débloques-tu le cluster et sécurises-tu le webhook ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["admission-webhooks", "operator-pattern"],
+      "competencies": [
+        "admission-webhooks",
+        "operator-pattern"
+      ],
       "choices": [
         {
           "id": "scope-timeout-failpolicy",
           "label": "Restreindre le webhook aux seules ressources concernées, lui donner un timeout court et une failurePolicy adaptée, et exclure les namespaces système",
-          "competencyScores": { "admission-webhooks": 25, "operator-pattern": 15 },
+          "competencyScores": {
+            "admission-webhooks": 25,
+            "operator-pattern": 15
+          },
           "effects": [
-            { "variable": "extensionRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "extensionRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "En réduisant le périmètre, en bornant le temps et en pensant la failurePolicy, l'indisponibilité du webhook ne peut plus bloquer tout le cluster."
         },
         {
           "id": "leave-fail-closed-global",
           "label": "Laisser le webhook fail-closed et global en place, en comptant sur sa « haute disponibilité » pour qu'il ne retombe jamais",
-          "competencyScores": { "admission-webhooks": 0, "operator-pattern": 0 },
+          "competencyScores": {
+            "admission-webhooks": 0,
+            "operator-pattern": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un webhook bloquant et global reste un point unique de défaillance sur le chemin critique de l'API : au prochain incident, le cluster se regèle (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

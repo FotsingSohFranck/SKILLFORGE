@@ -4,8 +4,17 @@
   "title": "Assembler les briques d'une application métier",
   "objective": "Structurer une application de commandes avec repository, use cases et DTO aux bonnes frontières, gérer une transaction cohérente via Unit of Work et la concurrence par verrou optimiste, sans laisser fuir les entités de persistance ni perdre de mise à jour.",
   "briefing": "Tu structures une application de gestion de commandes. Aujourd'hui, les contrôleurs manipulent directement les entités ORM, renvoient ces entités au client, et deux utilisateurs qui éditent la même commande s'écrasent mutuellement sans s'en apercevoir. Ta mission : assembler les briques standard (repository, use case, DTO, Unit of Work) et traiter la concurrence proprement.",
-  "competencies": ["repository-pattern", "use-case-orchestration", "persistence-mapping"],
-  "competencyWeights": { "repository-pattern": 35, "use-case-orchestration": 35, "persistence-mapping": 30 },
+  "introConcept": "fc-architecture",
+  "competencies": [
+    "repository-pattern",
+    "use-case-orchestration",
+    "persistence-mapping"
+  ],
+  "competencyWeights": {
+    "repository-pattern": 35,
+    "use-case-orchestration": 35,
+    "persistence-mapping": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-access",
@@ -24,38 +33,65 @@
       "context": "Les contrôleurs appellent directement l'ORM et promènent les entités de persistance dans toute l'application, jusqu'à les sérialiser vers le client.",
       "event": "Comment organiser l'accès aux données et les frontières ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["repository-pattern", "persistence-mapping"],
+      "competencies": [
+        "repository-pattern",
+        "persistence-mapping"
+      ],
       "choices": [
         {
           "id": "repository-plus-dto",
           "label": "Un Repository qui cache le stockage et renvoie des objets de domaine ; des DTO distincts pour l'API, avec un mapping explicite aux frontières",
-          "competencyScores": { "repository-pattern": 35, "persistence-mapping": 15 },
+          "competencyScores": {
+            "repository-pattern": 35,
+            "persistence-mapping": 15
+          },
           "effects": [
-            { "variable": "leak", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "leak",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le Repository agit comme un bibliothécaire qui cache le rangement réel ; les DTO protègent l'API des entités internes. Chaque couche parle son propre modèle."
         },
         {
           "id": "repo-return-entities",
           "label": "Ajouter un Repository mais lui faire renvoyer les entités ORM, exposées telles quelles jusqu'au contrôleur",
-          "competencyScores": { "repository-pattern": 12, "persistence-mapping": 5 },
+          "competencyScores": {
+            "repository-pattern": 12,
+            "persistence-mapping": 5
+          },
           "effects": [
-            { "variable": "leak", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "leak",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un Repository qui laisse fuir les entités de persistance ne protège rien : le schéma et l'ORM contaminent toujours le domaine et l'API."
         },
         {
           "id": "orm-everywhere",
           "label": "Garder l'accès ORM direct dans les contrôleurs et renvoyer les entités au client, c'est moins de code",
-          "competencyScores": { "repository-pattern": 0, "persistence-mapping": 0 },
+          "competencyScores": {
+            "repository-pattern": 0,
+            "persistence-mapping": 0
+          },
           "effects": [
-            { "variable": "leak", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "leak",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Exposer les entités ORM soude l'API au schéma de base : tout changement de table casse les clients, et le lazy loading explose à la sérialisation."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-orchestration" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-orchestration"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "Passer une commande touche le stock, le paiement et la commande elle-même. Ces écritures doivent réussir ou échouer ensemble.",
       "event": "Comment orchestrer le cas d'usage et sa transaction ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["use-case-orchestration", "repository-pattern"],
+      "competencies": [
+        "use-case-orchestration",
+        "repository-pattern"
+      ],
       "choices": [
         {
           "id": "usecase-unit-of-work",
           "label": "Un use case mince qui orchestre les étapes et délimite une Unit of Work : tout est validé en une transaction cohérente, ou rien",
-          "competencyScores": { "use-case-orchestration": 35, "repository-pattern": 10 },
+          "competencyScores": {
+            "use-case-orchestration": 35,
+            "repository-pattern": 10
+          },
           "effects": [
-            { "variable": "leak", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "leak",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Le use case orchestre comme un chef d'orchestre et l'Unit of Work est le caddie réglé en une fois à la caisse : tout réussit ou rien, l'état reste cohérent."
         },
         {
           "id": "logic-in-controller",
           "label": "Mettre l'enchaînement dans le contrôleur et committer chaque étape séparément au fil de l'eau",
-          "competencyScores": { "use-case-orchestration": 10 },
+          "competencyScores": {
+            "use-case-orchestration": 10
+          },
           "effects": [
-            { "variable": "leak", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "leak",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Des commits séparés laissent des états partiels si une étape échoue : stock décrémenté sans commande, ou paiement sans stock. Pas d'atomicité."
         },
         {
           "id": "autocommit-everywhere",
           "label": "Laisser chaque repository committer tout seul en autocommit, sans transaction englobante",
-          "competencyScores": { "use-case-orchestration": 0, "repository-pattern": 0 },
+          "competencyScores": {
+            "use-case-orchestration": 0,
+            "repository-pattern": 0
+          },
           "effects": [
-            { "variable": "leak", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "leak",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'autocommit par repository rend toute opération multi-étapes incohérente en cas d'échec partiel : l'invariant transactionnel est impossible à tenir."
         }
       ],
       "transitions": [
-        { "whenState": "leak >= 3", "nextNodeId": "lost-update-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "leak >= 3",
+          "nextNodeId": "lost-update-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "Deux gestionnaires éditent la même commande ; le second enregistre et écrase en silence les changements du premier. Personne ne voit le conflit.",
       "event": "Comment empêcher les mises à jour perdues ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["persistence-mapping", "use-case-orchestration"],
+      "competencies": [
+        "persistence-mapping",
+        "use-case-orchestration"
+      ],
       "choices": [
         {
           "id": "optimistic-version",
           "label": "Ajouter un verrou optimiste par numéro de version : à l'enregistrement, on vérifie que la version attendue n'a pas changé, sinon on rejette et on redemande",
-          "competencyScores": { "persistence-mapping": 25, "use-case-orchestration": 10 },
+          "competencyScores": {
+            "persistence-mapping": 25,
+            "use-case-orchestration": 10
+          },
           "effects": [
-            { "variable": "leak", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "leak",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le verrou optimiste par version détecte le conflit au commit : la seconde écriture échoue au lieu d'écraser, et l'utilisateur rejoue sur des données à jour."
         },
         {
           "id": "last-write-wins",
           "label": "Garder le dernier qui écrit gagne, sans détection : les conflits sont rares de toute façon",
-          "competencyScores": { "persistence-mapping": 0, "use-case-orchestration": 0 },
+          "competencyScores": {
+            "persistence-mapping": 0,
+            "use-case-orchestration": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Sans détection de concurrence, des modifications sont perdues silencieusement : l'intégrité des commandes n'est plus garantie (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

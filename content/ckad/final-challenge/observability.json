@@ -4,8 +4,17 @@
   "title": "Rendre une application observable et diagnostiquable",
   "objective": "Empêcher qu'un pod reçoive du trafic avant d'être prêt grâce aux bonnes sondes, puis diagnostiquer un pod défaillant avec les bons outils, sans masquer les symptômes.",
   "briefing": "Tu es développeur d'astreinte. Un pod répond correctement mais est parfois ajouté au Service avant d'être prêt, provoquant des erreurs ; un autre pod est carrément en échec. On te demande de rendre l'application observable (sondes) et de savoir lire ce que le cluster raconte (describe, logs, top) plutôt que de redémarrer à l'aveugle.",
-  "competencies": ["health-probes", "diagnostics", "log-inspection"],
-  "competencyWeights": { "health-probes": 35, "diagnostics": 35, "log-inspection": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "health-probes",
+    "diagnostics",
+    "log-inspection"
+  ],
+  "competencyWeights": {
+    "health-probes": 35,
+    "diagnostics": 35,
+    "log-inspection": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-probe",
@@ -24,38 +33,61 @@
       "context": "Le pod est parfois inclus dans le Service avant d'être prêt, ce qui provoque des erreurs côté clients.",
       "event": "Quelle sonde ajoutes-tu ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["health-probes"],
+      "competencies": [
+        "health-probes"
+      ],
       "choices": [
         {
           "id": "readiness-probe",
           "label": "Une readinessProbe : tant qu'elle échoue, le pod est retiré des endpoints du Service",
-          "competencyScores": { "health-probes": 35 },
+          "competencyScores": {
+            "health-probes": 35
+          },
           "effects": [
-            { "variable": "obsRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "obsRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "La readiness empêche le trafic d'arriver avant que l'app soit prête, sans redémarrer le pod : exactement le besoin."
         },
         {
           "id": "liveness-only",
           "label": "Une livenessProbe seule, en espérant que ça règle aussi le trafic prématuré",
-          "competencyScores": { "health-probes": 12 },
+          "competencyScores": {
+            "health-probes": 12
+          },
           "effects": [
-            { "variable": "obsRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "obsRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "La liveness redémarre un conteneur bloqué mais ne contrôle pas l'ajout au Service : le trafic prématuré continue."
         },
         {
           "id": "no-probe-more-replicas",
           "label": "N'ajouter aucune sonde et augmenter le nombre de répliques",
-          "competencyScores": { "health-probes": 0 },
+          "competencyScores": {
+            "health-probes": 0
+          },
           "effects": [
-            { "variable": "obsRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "obsRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Plus de répliques, c'est juste plus de pods qui reçoivent du trafic avant d'être prêts : on multiplie les erreurs."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-diagnosis" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-diagnosis"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +97,69 @@
       "context": "Un autre pod ne fonctionne pas, et il faut comprendre pourquoi avant d'agir.",
       "event": "Comment établis-tu la cause ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["diagnostics", "log-inspection"],
+      "competencies": [
+        "diagnostics",
+        "log-inspection"
+      ],
       "choices": [
         {
           "id": "describe-logs-top",
           "label": "kubectl describe pod (section Events), kubectl logs --previous et kubectl top pour relier symptôme et cause",
-          "competencyScores": { "diagnostics": 35, "log-inspection": 20 },
+          "competencyScores": {
+            "diagnostics": 35,
+            "log-inspection": 20
+          },
           "effects": [
-            { "variable": "obsRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "obsRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Les Events, les logs de l'instance plantée et la consommation donnent la cause réelle : on observe avant d'agir."
         },
         {
           "id": "current-logs-only",
           "label": "Ne lire que les logs courants du conteneur, sans --previous ni describe",
-          "competencyScores": { "diagnostics": 10, "log-inspection": 10 },
+          "competencyScores": {
+            "diagnostics": 10,
+            "log-inspection": 10
+          },
           "effects": [
-            { "variable": "obsRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "obsRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Les logs courants sont souvent vides après un redémarrage : sans --previous ni Events, on passe à côté de la cause."
         },
         {
           "id": "restart-blindly",
           "label": "Redémarrer le pod en boucle jusqu'à ce qu'il tienne, sans rien regarder",
-          "competencyScores": { "diagnostics": 0, "log-inspection": 0 },
+          "competencyScores": {
+            "diagnostics": 0,
+            "log-inspection": 0
+          },
           "effects": [
-            { "variable": "obsRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "obsRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Redémarrer sans diagnostic ne corrige rien et masque le problème : il reviendra, probablement en pire."
         }
       ],
       "transitions": [
-        { "whenState": "obsRisk >= 3", "nextNodeId": "observability-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "obsRisk >= 3",
+          "nextNodeId": "observability-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +169,53 @@
       "context": "Le service renvoie des erreurs par intermittence et la cause reste floue.",
       "event": "Comment réagis-tu ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["health-probes", "diagnostics"],
+      "competencies": [
+        "health-probes",
+        "diagnostics"
+      ],
       "choices": [
         {
           "id": "fix-probes-confirm",
           "label": "Régler correctement readiness et liveness, puis confirmer la stabilisation par les logs et describe",
-          "competencyScores": { "health-probes": 20, "diagnostics": 10 },
+          "competencyScores": {
+            "health-probes": 20,
+            "diagnostics": 10
+          },
           "effects": [
-            { "variable": "obsRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "obsRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Des sondes correctes retirent les pods non prêts du trafic ; on vérifie ensuite que les erreurs disparaissent réellement."
         },
         {
           "id": "hide-with-replicas",
           "label": "Masquer les erreurs en augmentant les répliques et ignorer les logs",
-          "competencyScores": { "health-probes": 0, "diagnostics": 0 },
+          "competencyScores": {
+            "health-probes": 0,
+            "diagnostics": 0
+          },
           "effects": [
-            { "variable": "prodHealth", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "prodHealth",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On dilue le symptôme sans le traiter : l'application reste défaillante en production, sans alerte ni correction (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "prodHealth < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "prodHealth < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

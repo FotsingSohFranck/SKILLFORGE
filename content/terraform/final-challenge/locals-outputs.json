@@ -4,8 +4,17 @@
   "title": "Brancher deux modules sans fuite",
   "objective": "Composer des modules via des locals bien nommés et des outputs propres, en exposant les bonnes valeurs et en protégeant les données sensibles contre l'affichage et la journalisation.",
   "briefing": "Deux modules doivent se brancher : le module réseau produit des identifiants que le module applicatif consomme. Aujourd'hui les mêmes expressions sont recalculées partout, et un mot de passe de base généré apparaît en clair dans la sortie d'un apply archivé par la CI. On te demande d'assainir cette interface.",
-  "competencies": ["locals-design", "output-interface", "sensitive-handling"],
-  "competencyWeights": { "locals-design": 35, "output-interface": 35, "sensitive-handling": 30 },
+  "introConcept": "fc-cloud",
+  "competencies": [
+    "locals-design",
+    "output-interface",
+    "sensitive-handling"
+  ],
+  "competencyWeights": {
+    "locals-design": 35,
+    "output-interface": 35,
+    "sensitive-handling": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-interface",
@@ -24,38 +33,65 @@
       "context": "Le module réseau calcule plusieurs fois la même expression et n'expose rien explicitement ; l'autre module lit des attributs internes.",
       "event": "Comment structurer le branchement entre modules ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["locals-design", "output-interface"],
+      "competencies": [
+        "locals-design",
+        "output-interface"
+      ],
       "choices": [
         {
           "id": "locals-and-outputs",
           "label": "Factoriser les expressions répétées dans des locals nommés et exposer uniquement les valeurs utiles en outputs explicites",
-          "competencyScores": { "locals-design": 35, "output-interface": 25 },
+          "competencyScores": {
+            "locals-design": 35,
+            "output-interface": 25
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Les locals suppriment la répétition ; les outputs forment l'interface stable que l'autre module consomme. Composition propre."
         },
         {
           "id": "outputs-everything",
           "label": "Exposer en output tous les attributs internes du module, pour que l'autre module pioche ce dont il a besoin",
-          "competencyScores": { "locals-design": 10, "output-interface": 15 },
+          "competencyScores": {
+            "locals-design": 10,
+            "output-interface": 15
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Tout exposer gonfle l'interface et fige des détails internes : le couplage devient fragile. Partiellement correct."
         },
         {
           "id": "reach-into-internals",
           "label": "Laisser l'autre module référencer directement les ressources internes du module réseau",
-          "competencyScores": { "locals-design": 0, "output-interface": 0 },
+          "competencyScores": {
+            "locals-design": 0,
+            "output-interface": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Court-circuiter l'interface casse l'encapsulation : tout changement interne du module réseau brise le consommateur."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-sensitive" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-sensitive"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,68 @@
       "context": "Un mot de passe de base généré transite par un output et se retrouve affiché dans la sortie d'apply.",
       "event": "Comment gérer cette valeur sensible ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["sensitive-handling", "output-interface"],
+      "competencies": [
+        "sensitive-handling",
+        "output-interface"
+      ],
       "choices": [
         {
           "id": "mark-sensitive",
           "label": "Marquer la variable et l'output comme sensitive pour masquer la valeur dans les plans et les logs",
-          "competencyScores": { "sensitive-handling": 30, "output-interface": 10 },
+          "competencyScores": {
+            "sensitive-handling": 30,
+            "output-interface": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "sensitive empêche l'affichage et la journalisation en clair : la valeur circule sans fuiter dans les sorties. Réflexe attendu."
         },
         {
           "id": "shorten-output",
           "label": "Garder l'output visible mais ne montrer que les premiers caractères du secret",
-          "competencyScores": { "sensitive-handling": 10 },
+          "competencyScores": {
+            "sensitive-handling": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Une troncature n'est pas une protection : un secret partiel fuite reste un secret fuité, et le state garde la valeur entière."
         },
         {
           "id": "output-plain",
           "label": "Laisser l'output en clair : c'est pratique pour déboguer les branchements",
-          "competencyScores": { "sensitive-handling": 0, "output-interface": 0 },
+          "competencyScores": {
+            "sensitive-handling": 0,
+            "output-interface": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le secret s'affiche et finit dans les logs de CI archivés : c'est précisément l'incident à éviter."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "leak-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "leak-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +172,53 @@
       "context": "Un apply a affiché le mot de passe en clair et la CI a archivé ces logs, accessibles à plusieurs équipes.",
       "event": "Comment réagir ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["sensitive-handling", "output-interface"],
+      "competencies": [
+        "sensitive-handling",
+        "output-interface"
+      ],
       "choices": [
         {
           "id": "rotate-and-mark",
           "label": "Faire tourner le secret exposé, marquer l'output sensitive, et purger les logs archivés qui le contiennent",
-          "competencyScores": { "sensitive-handling": 30, "output-interface": 10 },
+          "competencyScores": {
+            "sensitive-handling": 30,
+            "output-interface": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un secret vu doit être renouvelé ; on masque ensuite la sortie pour l'avenir. Traitement complet de la fuite."
         },
         {
           "id": "assume-private-logs",
           "label": "Ne rien faire : les logs de CI sont internes, le secret reste utilisable",
-          "competencyScores": { "sensitive-handling": 0, "output-interface": 0 },
+          "competencyScores": {
+            "sensitive-handling": 0,
+            "output-interface": 0
+          },
           "effects": [
-            { "variable": "secretSafety", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "secretSafety",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Des logs internes sont lus et conservés largement : le secret est compromis tant qu'il n'est pas renouvelé (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "secretSafety < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "secretSafety < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

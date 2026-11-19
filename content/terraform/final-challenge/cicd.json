@@ -4,8 +4,17 @@
   "title": "Un pipeline Terraform sûr",
   "objective": "Automatiser plan et apply dans un pipeline avec une séparation plan/apply et des identifiants protégés, pour que les changements d'infrastructure soient revus et traçables, sans exposer de secret ni appliquer sans contrôle.",
   "briefing": "L'infrastructure est encore appliquée depuis les postes des développeurs, avec des identifiants cloud personnels. Un apply non revu a introduit une régression impossible à tracer. On te demande de mettre en place un pipeline d'intégration continue qui applique Terraform à la place des postes, sans transformer la CI en nouvelle faille de sécurité.",
-  "competencies": ["pipeline-automation", "pipeline-security", "drift-detection"],
-  "competencyWeights": { "pipeline-automation": 40, "pipeline-security": 35, "drift-detection": 25 },
+  "introConcept": "fc-cloud",
+  "competencies": [
+    "pipeline-automation",
+    "pipeline-security",
+    "drift-detection"
+  ],
+  "competencyWeights": {
+    "pipeline-automation": 40,
+    "pipeline-security": 35,
+    "drift-detection": 25
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-flow",
@@ -24,38 +33,65 @@
       "context": "On veut que chaque changement soit vu avant d'être appliqué, et appliqué par la CI, pas par un poste.",
       "event": "Comment organiser le pipeline ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["pipeline-automation", "drift-detection"],
+      "competencies": [
+        "pipeline-automation",
+        "drift-detection"
+      ],
       "choices": [
         {
           "id": "plan-on-pr-apply-on-merge",
           "label": "Produire un plan sur chaque pull request pour revue, et n'appliquer qu'après fusion, le plan validé servant de référence",
-          "competencyScores": { "pipeline-automation": 40, "drift-detection": 15 },
+          "competencyScores": {
+            "pipeline-automation": 40,
+            "drift-detection": 15
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Plan en revue puis apply après fusion rend chaque changement visible, approuvé et traçable. C'est le flux standard."
         },
         {
           "id": "apply-on-every-push",
           "label": "Appliquer automatiquement à chaque push sur la branche principale, sans étape de plan dédiée",
-          "competencyScores": { "pipeline-automation": 18, "drift-detection": 8 },
+          "competencyScores": {
+            "pipeline-automation": 18,
+            "drift-detection": 8
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Automatiser c'est bien, mais appliquer sans revue de plan prive l'équipe du contrôle avant impact. Partiellement correct."
         },
         {
           "id": "keep-local-apply",
           "label": "Garder l'apply manuel depuis les postes et n'automatiser que les tests de syntaxe",
-          "competencyScores": { "pipeline-automation": 0, "drift-detection": 0 },
+          "competencyScores": {
+            "pipeline-automation": 0,
+            "drift-detection": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Appliquer depuis les postes laisse les changements non tracés et non revus : c'est le problème d'origine."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-secrets" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-secrets"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Le pipeline a besoin d'identifiants cloud pour appliquer ; ils ne doivent ni traîner en clair ni donner tous les droits.",
       "event": "Comment gérer ces accès ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["pipeline-security", "pipeline-automation"],
+      "competencies": [
+        "pipeline-security",
+        "pipeline-automation"
+      ],
       "choices": [
         {
           "id": "oidc-least-privilege",
           "label": "Utiliser une identité de courte durée (OIDC) avec des droits minimaux, sans aucun secret long terme stocké",
-          "competencyScores": { "pipeline-security": 30, "pipeline-automation": 10 },
+          "competencyScores": {
+            "pipeline-security": 30,
+            "pipeline-automation": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Des identifiants éphémères et restreints suppriment le secret permanent et limitent la casse en cas de fuite. Pratique de référence."
         },
         {
           "id": "ci-secret-store",
           "label": "Stocker une clé long terme dans le coffre de secrets du CI et l'injecter au job",
-          "competencyScores": { "pipeline-security": 15, "pipeline-automation": 8 },
+          "competencyScores": {
+            "pipeline-security": 15,
+            "pipeline-automation": 8
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Mieux qu'en clair, mais une clé long terme large reste un risque élevé si le job ou les logs fuient. Correct sans être optimal."
         },
         {
           "id": "plain-env-vars",
           "label": "Mettre la clé en variable d'environnement en clair dans la définition du pipeline",
-          "competencyScores": { "pipeline-security": 0, "pipeline-automation": 0 },
+          "competencyScores": {
+            "pipeline-security": 0,
+            "pipeline-automation": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une clé en clair dans le pipeline finit dans les logs et l'historique : accès privilégié exposé. Faute majeure."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "leak-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "leak-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +173,53 @@
       "context": "Les identifiants cloud du job apparaissent en clair dans les logs d'exécution, consultables par de nombreux comptes.",
       "event": "Comment réagir ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["pipeline-security", "pipeline-automation"],
+      "competencies": [
+        "pipeline-security",
+        "pipeline-automation"
+      ],
       "choices": [
         {
           "id": "rotate-and-oidc",
           "label": "Révoquer et renouveler immédiatement les identifiants exposés, puis basculer sur une identité éphémère à droits minimaux",
-          "competencyScores": { "pipeline-security": 30, "pipeline-automation": 10 },
+          "competencyScores": {
+            "pipeline-security": 30,
+            "pipeline-automation": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On neutralise la fuite par rotation puis on supprime le secret permanent : cause traitée durablement."
         },
         {
           "id": "mask-in-logs",
           "label": "Ajouter un masquage des logs pour l'avenir et garder la même clé, déjà exposée",
-          "competencyScores": { "pipeline-security": 0, "pipeline-automation": 0 },
+          "competencyScores": {
+            "pipeline-security": 0,
+            "pipeline-automation": 0
+          },
           "effects": [
-            { "variable": "credentialSafety", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "credentialSafety",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Masquer n'efface pas une clé déjà vue : elle reste valide et exploitable. Fuite non traitée (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "credentialSafety < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "credentialSafety < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

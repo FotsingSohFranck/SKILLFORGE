@@ -4,8 +4,17 @@
   "title": "Exposer une application et la garder sous contrôle",
   "objective": "Exposer un Deployment par un Service adapté, router le HTTP externe via un Ingress, et restreindre les flux par une NetworkPolicy, sans exposer de pods sensibles sans contrôle réseau.",
   "briefing": "Tu es développeur chargé d'exposer une application. Un Service doit lui donner une adresse stable en interne, un Ingress doit router le trafic HTTP externe, et une NetworkPolicy doit limiter qui peut parler à qui. L'erreur facile : tout ouvrir en LoadBalancer sans isolation, ou contourner un Service défaillant en exposant directement les pods.",
-  "competencies": ["service-exposure", "ingress-routing", "network-isolation"],
-  "competencyWeights": { "service-exposure": 35, "ingress-routing": 35, "network-isolation": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "service-exposure",
+    "ingress-routing",
+    "network-isolation"
+  ],
+  "competencyWeights": {
+    "service-exposure": 35,
+    "ingress-routing": 35,
+    "network-isolation": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-exposure",
@@ -24,38 +33,61 @@
       "context": "Les pods du Deployment sont éphémères et changent d'IP ; il faut un point d'accès stable interne.",
       "event": "Comment exposes-tu l'application aux autres services du cluster ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["service-exposure"],
+      "competencies": [
+        "service-exposure"
+      ],
       "choices": [
         {
           "id": "clusterip-service",
           "label": "Un Service ClusterIP (kubectl expose) avec le bon selector et targetPort, puis vérifier les endpoints",
-          "competencyScores": { "service-exposure": 35 },
+          "competencyScores": {
+            "service-exposure": 35
+          },
           "effects": [
-            { "variable": "netRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "netRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "ClusterIP donne une IP et un nom DNS stables en interne ; vérifier les endpoints confirme que le selector cible bien les pods."
         },
         {
           "id": "nodeport-for-internal",
           "label": "Un Service NodePort, même si l'accès ne doit rester qu'interne",
-          "competencyScores": { "service-exposure": 12 },
+          "competencyScores": {
+            "service-exposure": 12
+          },
           "effects": [
-            { "variable": "netRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "netRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "NodePort ouvre un port sur chaque nœud : exposition externe inutile pour un besoin purement interne."
         },
         {
           "id": "hardcode-pod-ip",
           "label": "Ne pas créer de Service et câbler l'IP d'un pod en dur dans les clients",
-          "competencyScores": { "service-exposure": 0 },
+          "competencyScores": {
+            "service-exposure": 0
+          },
           "effects": [
-            { "variable": "netRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "netRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Les IP de pods changent sans cesse : coder une IP en dur casse dès le premier redémarrage. Le Service existe pour ça."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-routing-and-isolation" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-routing-and-isolation"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +97,69 @@
       "context": "Le trafic HTTP externe doit atteindre les bons Services, et les pods ne doivent accepter que les flux nécessaires.",
       "event": "Comment organises-tu routage et isolation ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["ingress-routing", "network-isolation"],
+      "competencies": [
+        "ingress-routing",
+        "network-isolation"
+      ],
       "choices": [
         {
           "id": "ingress-plus-policy",
           "label": "Un Ingress (host/path) devant les Services et une NetworkPolicy qui refuse par défaut puis autorise les flux voulus",
-          "competencyScores": { "ingress-routing": 35, "network-isolation": 20 },
+          "competencyScores": {
+            "ingress-routing": 35,
+            "network-isolation": 20
+          },
           "effects": [
-            { "variable": "netRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "netRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "L'Ingress route le HTTP par hôte/chemin via un controller, la policy refuse par défaut et n'ouvre que le nécessaire : exposition maîtrisée."
         },
         {
           "id": "ingress-no-controller-no-policy",
           "label": "Déclarer un Ingress sans se soucier du controller, et ne poser aucune NetworkPolicy",
-          "competencyScores": { "ingress-routing": 12, "network-isolation": 0 },
+          "competencyScores": {
+            "ingress-routing": 12,
+            "network-isolation": 0
+          },
           "effects": [
-            { "variable": "netRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "netRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un Ingress sans controller ne route rien, et sans policy tout pod peut joindre tout pod : routage inerte, isolation nulle."
         },
         {
           "id": "loadbalancer-open-all",
           "label": "Tout exposer en LoadBalancer, sans Ingress ni NetworkPolicy",
-          "competencyScores": { "ingress-routing": 0, "network-isolation": 0 },
+          "competencyScores": {
+            "ingress-routing": 0,
+            "network-isolation": 0
+          },
           "effects": [
-            { "variable": "netRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "netRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Exposer chaque service en LoadBalancer sans isolation ouvre tout au monde : coûteux, non routé finement, et dangereux."
         }
       ],
       "transitions": [
-        { "whenState": "netRisk >= 3", "nextNodeId": "network-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "netRisk >= 3",
+          "nextNodeId": "network-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +169,53 @@
       "context": "Le Service a des endpoints vides (trafic qui n'arrive pas) et, par ailleurs, aucun flux n'est restreint entre pods.",
       "event": "Comment réagis-tu ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["service-exposure", "network-isolation"],
+      "competencies": [
+        "service-exposure",
+        "network-isolation"
+      ],
       "choices": [
         {
           "id": "fix-selector-add-deny",
           "label": "Vérifier kubectl get endpoints, aligner le selector sur les labels des pods, puis poser une NetworkPolicy deny par défaut",
-          "competencyScores": { "service-exposure": 20, "network-isolation": 10 },
+          "competencyScores": {
+            "service-exposure": 20,
+            "network-isolation": 10
+          },
           "effects": [
-            { "variable": "netRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "netRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On rétablit le routage en corrigeant le selector, puis on referme les flux par défaut : le trafic redevient maîtrisé."
         },
         {
           "id": "expose-pods-nodeport",
           "label": "Contourner en exposant directement les pods en NodePort pour que le trafic passe coûte que coûte",
-          "competencyScores": { "service-exposure": 0, "network-isolation": 0 },
+          "competencyScores": {
+            "service-exposure": 0,
+            "network-isolation": 0
+          },
           "effects": [
-            { "variable": "prodExposure", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "prodExposure",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Exposer des pods sensibles sans contrôle réseau ouvre la production à tous : on crée un trou de sécurité (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "prodExposure < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "prodExposure < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

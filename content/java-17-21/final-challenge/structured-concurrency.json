@@ -4,8 +4,17 @@
   "title": "Traiter un groupe de tâches comme une seule unité",
   "objective": "Coordonner des sous-tâches concurrentes avec StructuredTaskScope pour les traiter comme une unité avec annulation et propagation d'erreur, sans laisser une sous-tâche orpheline fournir un résultat partiel.",
   "briefing": "Tu assembles une réponse à partir de plusieurs appels concurrents (profil, préférences, solde). Le code actuel lance les sous-tâches séparément, et quand l'une échoue, les autres continuent et la réponse est construite avec des données partielles. Contraintes : le groupe de tâches réussit ou échoue en bloc, annulation propagée, pas de sous-tâche qui fuit après l'échec d'une autre.",
-  "competencies": ["structured-task-scope", "fork-join-unit", "error-cancellation"],
-  "competencyWeights": { "structured-task-scope": 34, "fork-join-unit": 33, "error-cancellation": 33 },
+  "introConcept": "fc-code",
+  "competencies": [
+    "structured-task-scope",
+    "fork-join-unit",
+    "error-cancellation"
+  ],
+  "competencyWeights": {
+    "structured-task-scope": 34,
+    "fork-join-unit": 33,
+    "error-cancellation": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "d1",
@@ -24,38 +33,65 @@
       "context": "Les trois appels sont soumis indépendamment à un executor, puis leurs Future sont attendus un par un.",
       "event": "Comment traiter ces sous-tâches comme un tout ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["structured-task-scope", "fork-join-unit"],
+      "competencies": [
+        "structured-task-scope",
+        "fork-join-unit"
+      ],
       "choices": [
         {
           "id": "d1-scope-fork-join",
           "label": "Ouvrir un StructuredTaskScope, fork chaque sous-tâche, puis join pour attendre l'unité entière avant d'assembler la réponse",
-          "competencyScores": { "structured-task-scope": 34, "fork-join-unit": 33 },
+          "competencyScores": {
+            "structured-task-scope": 34,
+            "fork-join-unit": 33
+          },
           "effects": [
-            { "variable": "coordinationRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "coordinationRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le scope lie le cycle de vie des sous-tâches à un bloc : fork puis join les traite comme une seule unité, sans sous-tâche qui survit au bloc."
         },
         {
           "id": "d1-separate-futures",
           "label": "Garder les Future séparés mais les regrouper dans une liste pour les attendre ensemble",
-          "competencyScores": { "structured-task-scope": 12, "fork-join-unit": 10 },
+          "competencyScores": {
+            "structured-task-scope": 12,
+            "fork-join-unit": 10
+          },
           "effects": [
-            { "variable": "coordinationRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "coordinationRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Une liste de Future n'impose aucune relation de cycle de vie : rien n'annule les autres si l'une échoue, le cœur du problème persiste."
         },
         {
           "id": "d1-fire-and-forget",
           "label": "Lancer les sous-tâches en fire-and-forget et assembler ce qui est disponible au moment voulu",
-          "competencyScores": { "structured-task-scope": 0, "fork-join-unit": 0 },
+          "competencyScores": {
+            "structured-task-scope": 0,
+            "fork-join-unit": 0
+          },
           "effects": [
-            { "variable": "coordinationRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "coordinationRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans coordination, on assemble une réponse à partir de résultats incomplets et on laisse des tâches orphelines tourner : incohérence garantie."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "d2" }
+        {
+          "whenState": "default",
+          "nextNodeId": "d2"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Si l'appel au solde échoue, poursuivre les autres est inutile ; il faut arrêter le groupe et remonter l'erreur.",
       "event": "Comment gérer l'échec d'une sous-tâche ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["fork-join-unit", "error-cancellation"],
+      "competencies": [
+        "fork-join-unit",
+        "error-cancellation"
+      ],
       "choices": [
         {
           "id": "d2-shutdown-on-failure",
           "label": "Utiliser une stratégie d'échec rapide (ShutdownOnFailure) qui annule les sous-tâches restantes dès qu'une échoue et propage l'exception au bloc",
-          "competencyScores": { "fork-join-unit": 31, "error-cancellation": 33 },
+          "competencyScores": {
+            "fork-join-unit": 31,
+            "error-cancellation": 33
+          },
           "effects": [
-            { "variable": "coordinationRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "coordinationRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "À la première erreur, les autres sous-tâches sont annulées et l'exception remonte : le groupe échoue en bloc, sans travail inutile ni résultat partiel."
         },
         {
           "id": "d2-collect-then-check",
           "label": "Laisser toutes les sous-tâches finir, puis vérifier à la fin si l'une a échoué avant d'assembler",
-          "competencyScores": { "fork-join-unit": 12, "error-cancellation": 10 },
+          "competencyScores": {
+            "fork-join-unit": 12,
+            "error-cancellation": 10
+          },
           "effects": [
-            { "variable": "coordinationRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "coordinationRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Attendre la fin de tout gaspille des ressources sur des tâches devenues inutiles et retarde la détection de l'échec."
         },
         {
           "id": "d2-default-on-fail",
           "label": "Remplacer le résultat d'une sous-tâche échouée par une valeur par défaut et continuer l'assemblage",
-          "competencyScores": { "fork-join-unit": 0, "error-cancellation": 0 },
+          "competencyScores": {
+            "fork-join-unit": 0,
+            "error-cancellation": 0
+          },
           "effects": [
-            { "variable": "coordinationRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "coordinationRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Substituer une valeur par défaut fabrique une réponse plausible mais fausse : c'est précisément le résultat partiel à proscrire."
         }
       ],
       "transitions": [
-        { "whenState": "coordinationRisk >= 3", "nextNodeId": "incident" },
-        { "whenState": "default", "nextNodeId": "success" }
+        {
+          "whenState": "coordinationRisk >= 3",
+          "nextNodeId": "incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "success"
+        }
       ],
       "terminal": false
     },
@@ -107,39 +173,69 @@
       "context": "Une réponse livrée mélangeait des données à jour et des valeurs par défaut issues d'une sous-tâche échouée restée non détectée.",
       "event": "Comment réagir pour garantir la cohérence du résultat ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["structured-task-scope", "error-cancellation"],
+      "competencies": [
+        "structured-task-scope",
+        "error-cancellation"
+      ],
       "choices": [
         {
           "id": "incident-scope-fail-fast",
           "label": "Encadrer l'assemblage dans un StructuredTaskScope à échec rapide qui annule et propage, refuser toute réponse partielle, et tester le cas d'échec d'une sous-tâche",
-          "competencyScores": { "structured-task-scope": 34, "error-cancellation": 33 },
+          "competencyScores": {
+            "structured-task-scope": 34,
+            "error-cancellation": 33
+          },
           "effects": [
-            { "variable": "coordinationRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "coordinationRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le scope à échec rapide garantit soit une réponse complète, soit une erreur nette ; le test verrouille ce comportement tout-ou-rien."
         },
         {
           "id": "incident-flag-partial",
           "label": "Marquer la réponse comme partielle quand une sous-tâche a échoué et la livrer quand même",
-          "competencyScores": { "structured-task-scope": 10, "error-cancellation": 8 },
+          "competencyScores": {
+            "structured-task-scope": 10,
+            "error-cancellation": 8
+          },
           "effects": [
-            { "variable": "coordinationRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "coordinationRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Étiqueter une réponse partielle est mieux que rien mais laisse circuler des données incomplètes que les appelants peuvent ignorer."
         },
         {
           "id": "incident-keep-defaults",
           "label": "Conserver les valeurs par défaut pour les sous-tâches échouées et livrer la réponse comme complète",
-          "competencyScores": { "structured-task-scope": 0, "error-cancellation": 0 },
+          "competencyScores": {
+            "structured-task-scope": 0,
+            "error-cancellation": 0
+          },
           "effects": [
-            { "variable": "consistencyIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "consistencyIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Présenter une réponse partielle comme complète propage des données incohérentes, échec éliminatoire."
         }
       ],
       "transitions": [
-        { "whenState": "consistencyIntegrity < 0", "nextNodeId": "failed" },
-        { "whenState": "default", "nextNodeId": "success" }
+        {
+          "whenState": "consistencyIntegrity < 0",
+          "nextNodeId": "failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "success"
+        }
       ],
       "terminal": false
     },

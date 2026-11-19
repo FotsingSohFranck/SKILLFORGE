@@ -4,8 +4,17 @@
   "title": "Dimensionner les charges, cadrer le namespace",
   "objective": "Régler requests et limits d'un conteneur OOMKilled en boucle, puis cadrer un namespace partagé avec LimitRange et ResourceQuota, sans qu'une charge ne sature le nœud au détriment des autres.",
   "briefing": "Tu es développeur sur un namespace partagé entre plusieurs équipes. Un de tes conteneurs est tué en boucle (OOMKilled) et un autre menace de consommer tout le nœud. On te demande de dimensionner correctement les charges et de poser des garde-fous au niveau du namespace, pour que personne ne monopolise le cluster partagé.",
-  "competencies": ["resource-requests-limits", "qos-classes", "namespace-quotas"],
-  "competencyWeights": { "resource-requests-limits": 40, "qos-classes": 30, "namespace-quotas": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "resource-requests-limits",
+    "qos-classes",
+    "namespace-quotas"
+  ],
+  "competencyWeights": {
+    "resource-requests-limits": 40,
+    "qos-classes": 30,
+    "namespace-quotas": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-container-sizing",
@@ -24,38 +33,65 @@
       "context": "Un conteneur dépasse sa limite mémoire et redémarre en boucle (OOMKilled), visible dans la colonne RESTARTS.",
       "event": "Comment règles-tu ses ressources ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["resource-requests-limits", "qos-classes"],
+      "competencies": [
+        "resource-requests-limits",
+        "qos-classes"
+      ],
       "choices": [
         {
           "id": "proper-requests-limits",
           "label": "Fixer requests et limits mémoire adaptés à l'empreinte réelle, et le CPU en millicores",
-          "competencyScores": { "resource-requests-limits": 40, "qos-classes": 10 },
+          "competencyScores": {
+            "resource-requests-limits": 40,
+            "qos-classes": 10
+          },
           "effects": [
-            { "variable": "nodeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "nodeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une limite mémoire supérieure à l'empreinte réelle stoppe les OOMKilled ; les requests garantissent le placement. Dimensionnement juste."
         },
         {
           "id": "huge-limit-no-request",
           "label": "Augmenter énormément la limit mémoire sans déclarer de request",
-          "competencyScores": { "resource-requests-limits": 12, "qos-classes": 5 },
+          "competencyScores": {
+            "resource-requests-limits": 12,
+            "qos-classes": 5
+          },
           "effects": [
-            { "variable": "nodeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "nodeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Sans request, le scheduler ne réserve rien et le pod reste fragile face à la pression mémoire : solution bancale."
         },
         {
           "id": "remove-all-limits",
           "label": "Retirer toutes les limites pour que le conteneur ne soit plus jamais tué",
-          "competencyScores": { "resource-requests-limits": 0, "qos-classes": 0 },
+          "competencyScores": {
+            "resource-requests-limits": 0,
+            "qos-classes": 0
+          },
           "effects": [
-            { "variable": "nodeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "nodeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans limite (BestEffort), le conteneur peut dévorer la mémoire du nœud et faire tomber les voisins : pire que le symptôme."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-namespace-guardrails" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-namespace-guardrails"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Le namespace est partagé ; il faut plafonner le total consommé et fournir des valeurs par défaut aux conteneurs sans ressources.",
       "event": "Quels objets poses-tu ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["namespace-quotas", "qos-classes"],
+      "competencies": [
+        "namespace-quotas",
+        "qos-classes"
+      ],
       "choices": [
         {
           "id": "quota-and-limitrange",
           "label": "Un ResourceQuota pour le total du namespace et un LimitRange pour les defaults et bornes par conteneur",
-          "competencyScores": { "namespace-quotas": 30, "qos-classes": 15 },
+          "competencyScores": {
+            "namespace-quotas": 30,
+            "qos-classes": 15
+          },
           "effects": [
-            { "variable": "nodeRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "nodeRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Le ResourceQuota plafonne le total, le LimitRange remplit les ressources manquantes : les deux sont complémentaires et indispensables ensemble."
         },
         {
           "id": "quota-only",
           "label": "Ne poser qu'un ResourceQuota, sans LimitRange",
-          "competencyScores": { "namespace-quotas": 12, "qos-classes": 0 },
+          "competencyScores": {
+            "namespace-quotas": 12,
+            "qos-classes": 0
+          },
           "effects": [
-            { "variable": "nodeRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "nodeRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un ResourceQuota qui exige des requests fait échouer la création des pods sans ressources, faute de defaults : incomplet."
         },
         {
           "id": "no-guardrails",
           "label": "Ne rien poser et faire confiance aux équipes pour se limiter elles-mêmes",
-          "competencyScores": { "namespace-quotas": 0, "qos-classes": 0 },
+          "competencyScores": {
+            "namespace-quotas": 0,
+            "qos-classes": 0
+          },
           "effects": [
-            { "variable": "nodeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "nodeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans garde-fou, une seule charge mal dimensionnée peut monopoliser le cluster partagé : aucun cadrage, risque maximal."
         }
       ],
       "transitions": [
-        { "whenState": "nodeRisk >= 3", "nextNodeId": "resource-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "nodeRisk >= 3",
+          "nextNodeId": "resource-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +173,53 @@
       "context": "Une charge consomme tout le nœud et des pods voisins commencent à être expulsés.",
       "event": "Comment réagis-tu ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["resource-requests-limits", "namespace-quotas"],
+      "competencies": [
+        "resource-requests-limits",
+        "namespace-quotas"
+      ],
       "choices": [
         {
           "id": "diagnose-and-cap",
           "label": "Identifier la charge via kubectl top et describe (OOMKilled, eviction), ajuster ses requests/limits et renforcer le quota",
-          "competencyScores": { "resource-requests-limits": 25, "namespace-quotas": 10 },
+          "competencyScores": {
+            "resource-requests-limits": 25,
+            "namespace-quotas": 10
+          },
           "effects": [
-            { "variable": "nodeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "nodeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On remonte la charge fautive et on la borne, puis on durcit le cadrage du namespace : le nœud retrouve de la marge."
         },
         {
           "id": "raise-limits-forever",
           "label": "Augmenter sans fin les limites et ignorer les évictions des voisins",
-          "competencyScores": { "resource-requests-limits": 0, "namespace-quotas": 0 },
+          "competencyScores": {
+            "resource-requests-limits": 0,
+            "namespace-quotas": 0
+          },
           "effects": [
-            { "variable": "clusterStability", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "clusterStability",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Laisser une charge sans borne saturer le nœud fait expulser les applis de production : le cluster se déstabilise (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "clusterStability < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "clusterStability < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

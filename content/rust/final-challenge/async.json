@@ -4,8 +4,17 @@
   "title": "Un runtime async qui s'étouffe",
   "objective": "Concevoir un service asynchrone sur Tokio sans bloquer l'exécuteur, en gérant la concurrence des tâches et les appels bloquants pour préserver la réactivité.",
   "briefing": "Tu développes une passerelle API asynchrone sur Tokio. Sous charge, les requêtes se figent : un appel bloquant au milieu d'une fonction async paralyse les threads de l'exécuteur. Ta mission : rendre le service réactif en traitant correctement le code bloquant et la concurrence des tâches.",
-  "competencies": ["modele-async", "ordonnancement-taches", "eviter-blocage"],
-  "competencyWeights": { "modele-async": 30, "ordonnancement-taches": 30, "eviter-blocage": 40 },
+  "introConcept": "fc-code",
+  "competencies": [
+    "modele-async",
+    "ordonnancement-taches",
+    "eviter-blocage"
+  ],
+  "competencyWeights": {
+    "modele-async": 30,
+    "ordonnancement-taches": 30,
+    "eviter-blocage": 40
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "traiter-blocage",
@@ -24,31 +33,66 @@
       "context": "Une fonction async appelle une bibliothèque de hachage CPU-intensive et synchrone, directement sur le runtime.",
       "event": "Comment intégrer cet appel bloquant sans figer l'exécuteur ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["eviter-blocage", "modele-async"],
+      "competencies": [
+        "eviter-blocage",
+        "modele-async"
+      ],
       "choices": [
         {
           "id": "spawn-blocking",
           "label": "Déporter l'appel bloquant via spawn_blocking (ou un pool dédié) et l'attendre de façon asynchrone",
-          "competencyScores": { "eviter-blocage": 32, "modele-async": 20 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "competencyScores": {
+            "eviter-blocage": 32,
+            "modele-async": 20
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
           "rationale": "spawn_blocking isole le travail synchrone sur un pool prévu pour cela : les threads de l'exécuteur restent libres de progresser."
         },
         {
           "id": "augmenter-threads",
           "label": "Augmenter le nombre de threads worker du runtime pour absorber les blocages",
-          "competencyScores": { "eviter-blocage": 10, "modele-async": 8 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "competencyScores": {
+            "eviter-blocage": 10,
+            "modele-async": 8
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
           "rationale": "Ajouter des threads retarde la saturation sans la supprimer : sous charge, tous finissent bloqués par l'appel synchrone."
         },
         {
           "id": "appel-direct",
           "label": "Garder l'appel synchrone tel quel dans la fonction async, c'est plus simple",
-          "competencyScores": { "eviter-blocage": 0, "modele-async": 0 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "competencyScores": {
+            "eviter-blocage": 0,
+            "modele-async": 0
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
           "rationale": "Un appel bloquant occupe le thread de l'exécuteur pendant tout le calcul : les autres tâches ne progressent plus, exactement le symptôme."
         }
       ],
-      "transitions": [ { "whenState": "default", "nextNodeId": "gerer-concurrence" } ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "gerer-concurrence"
+        }
+      ],
       "terminal": false
     },
     {
@@ -57,33 +101,69 @@
       "context": "Chaque requête entrante doit interroger trois services amont. Le code actuel les await l'un après l'autre, séquentiellement.",
       "event": "Comment paralléliser les appels amont indépendants ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["ordonnancement-taches", "modele-async"],
+      "competencies": [
+        "ordonnancement-taches",
+        "modele-async"
+      ],
       "choices": [
         {
           "id": "join-concurrent",
           "label": "Lancer les trois futures et les attendre ensemble (join/try_join), avec un timeout par appel",
-          "competencyScores": { "ordonnancement-taches": 30, "modele-async": 18 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "competencyScores": {
+            "ordonnancement-taches": 30,
+            "modele-async": 18
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
           "rationale": "join fait progresser les trois futures concurremment sur le même thread : la latence devient celle du plus lent, pas la somme."
         },
         {
           "id": "spawn-sans-limite",
           "label": "spawn une tâche par appel sans borne ni timeout et récupérer les résultats plus tard",
-          "competencyScores": { "ordonnancement-taches": 10, "modele-async": 8 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "competencyScores": {
+            "ordonnancement-taches": 10,
+            "modele-async": 8
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
           "rationale": "Sans borne ni timeout, un amont lent fait s'accumuler les tâches sans limite : la mémoire et la pression sur l'exécuteur grimpent."
         },
         {
           "id": "sequentiel-await",
           "label": "Garder les trois await séquentiels pour simplifier le flux",
-          "competencyScores": { "ordonnancement-taches": 0, "modele-async": 0 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "competencyScores": {
+            "ordonnancement-taches": 0,
+            "modele-async": 0
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
           "rationale": "Attendre chaque appel à la suite additionne les latences : la requête est inutilement lente alors que les appels sont indépendants."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "incident-fige" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "incident-fige"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -93,26 +173,53 @@
       "context": "En heure de pointe, un appel bloquant resté sur le runtime principal fige tous les workers : timeouts en cascade sur toute la passerelle.",
       "event": "Comment rétablir la réactivité du service ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["eviter-blocage", "ordonnancement-taches"],
+      "competencies": [
+        "eviter-blocage",
+        "ordonnancement-taches"
+      ],
       "choices": [
         {
           "id": "isoler-bloquant-et-timeouts",
           "label": "Déporter tout code bloquant hors du runtime (spawn_blocking/pool dédié), imposer des timeouts et vérifier sous charge que l'exécuteur reste réactif",
-          "competencyScores": { "eviter-blocage": 30, "ordonnancement-taches": 10 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "competencyScores": {
+            "eviter-blocage": 30,
+            "ordonnancement-taches": 10
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
           "rationale": "L'exécuteur ne porte plus que des tâches non bloquantes : il reste réactif, et les timeouts bornent l'impact d'un amont lent."
         },
         {
           "id": "redemarrer-sous-charge",
           "label": "Laisser le code bloquant en place et redémarrer le service quand il se fige",
-          "competencyScores": { "eviter-blocage": 0, "ordonnancement-taches": 0 },
-          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "competencyScores": {
+            "eviter-blocage": 0,
+            "ordonnancement-taches": 0
+          },
+          "effects": [
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
           "rationale": "On laisse l'exécuteur se figer en production et on masque par des redémarrages : requêtes perdues, cause non traitée (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

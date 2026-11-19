@@ -4,8 +4,17 @@
   "title": "Durcir un conteneur de bout en bout",
   "objective": "Sécuriser une image et son exécution : scanner et réduire la surface de l'image, appliquer le moindre privilège au runtime, ne jamais exposer le socket Docker et garantir l'origine via signature.",
   "briefing": "Tu es ingénieur sécurité. Une image de prod tourne en root avec toutes les capabilities, un conteneur d'outillage a le socket Docker monté « pour piloter d'autres conteneurs », et rien ne vérifie l'origine des images déployées. On te demande de durcir la chaîne de bout en bout sans casser le service.",
-  "competencies": ["securite-image", "moindre-privilege-runtime", "chaine-approvisionnement"],
-  "competencyWeights": { "securite-image": 34, "moindre-privilege-runtime": 33, "chaine-approvisionnement": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "securite-image",
+    "moindre-privilege-runtime",
+    "chaine-approvisionnement"
+  ],
+  "competencyWeights": {
+    "securite-image": 34,
+    "moindre-privilege-runtime": 33,
+    "chaine-approvisionnement": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "harden-runtime",
@@ -24,38 +33,61 @@
       "context": "L'application tourne en root avec le jeu de capabilities par défaut au complet et un système de fichiers inscriptible. Elle n'a pourtant besoin que d'écouter un port et de lire sa config.",
       "event": "Comment appliques-tu le moindre privilège au runtime ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["moindre-privilege-runtime"],
+      "competencies": [
+        "moindre-privilege-runtime"
+      ],
       "choices": [
         {
           "id": "nonroot-capdrop-readonly",
           "label": "Faire tourner en utilisateur non-root, retirer toutes les capabilities puis n'ajouter que le strict nécessaire, et passer le système de fichiers en lecture seule",
-          "competencyScores": { "moindre-privilege-runtime": 33 },
+          "competencyScores": {
+            "moindre-privilege-runtime": 33
+          },
           "effects": [
-            { "variable": "runtimeRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "runtimeRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Non-root + cap-drop ALL + ajout minimal + read-only réduisent drastiquement ce qu'un attaquant peut faire s'il prend la main : moindre privilège appliqué au runtime."
         },
         {
           "id": "drop-some-caps",
           "label": "Garder root mais retirer quelques capabilities réputées dangereuses",
-          "competencyScores": { "moindre-privilege-runtime": 15 },
+          "competencyScores": {
+            "moindre-privilege-runtime": 15
+          },
           "effects": [
-            { "variable": "runtimeRisk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "runtimeRisk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un pas dans la bonne direction, mais rester root avec un système inscriptible laisse une large surface : il faut partir de cap-drop ALL et d'un utilisateur non privilégié."
         },
         {
           "id": "keep-root-all",
           "label": "Laisser root et toutes les capabilities : l'app fonctionne ainsi",
-          "competencyScores": { "moindre-privilege-runtime": 0 },
+          "competencyScores": {
+            "moindre-privilege-runtime": 0
+          },
           "effects": [
-            { "variable": "runtimeRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "runtimeRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Surface d'attaque maximale : un compromis du processus donne quasiment tout pouvoir dans le conteneur et facilite une évasion vers l'hôte."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "image-and-supply" }
+        {
+          "whenState": "default",
+          "nextNodeId": "image-and-supply"
+        }
       ],
       "terminal": false
     },
@@ -65,41 +97,79 @@
       "context": "L'image embarque des paquets vulnérables jamais scannés, et rien ne garantit son origine au déploiement. Un conteneur d'outillage a aussi le socket Docker monté.",
       "event": "Comment sécurises-tu l'image et sa provenance ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["securite-image", "chaine-approvisionnement"],
+      "competencies": [
+        "securite-image",
+        "chaine-approvisionnement"
+      ],
       "choices": [
         {
           "id": "scan-sign-no-socket",
           "label": "Scanner l'image en continu et réduire sa surface (base minimale), signer et vérifier les images au déploiement, et ne jamais monter le socket Docker (utiliser une API restreinte si pilotage requis)",
-          "competencyScores": { "securite-image": 28, "chaine-approvisionnement": 28 },
+          "competencyScores": {
+            "securite-image": 28,
+            "chaine-approvisionnement": 28
+          },
           "effects": [
-            { "variable": "supplyRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "supplyRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le scan traite les vulnérabilités de l'image, la signature atteste l'origine, et retirer le socket Docker supprime un chemin direct vers un root hôte : défense en profondeur cohérente."
         },
         {
           "id": "scan-once",
           "label": "Scanner l'image une fois avant la première mise en prod et garder le socket monté pour l'outillage",
-          "competencyScores": { "securite-image": 14, "chaine-approvisionnement": 12 },
+          "competencyScores": {
+            "securite-image": 14,
+            "chaine-approvisionnement": 12
+          },
           "effects": [
-            { "variable": "supplyRisk", "op": "INCREASE", "value": 1 },
-            { "variable": "socketRisk", "op": "INCREASE", "value": 2 }
+            {
+              "variable": "supplyRisk",
+              "op": "INCREASE",
+              "value": 1
+            },
+            {
+              "variable": "socketRisk",
+              "op": "INCREASE",
+              "value": 2
+            }
           ],
           "rationale": "Un scan unique vieillit vite (nouvelles CVE), l'origine n'est pas attestée, et surtout le socket Docker monté reste un accès root à l'hôte : danger majeur non traité."
         },
         {
           "id": "trust-everything",
           "label": "Ne rien scanner ni signer et garder le socket monté, on fait confiance",
-          "competencyScores": { "securite-image": 0, "chaine-approvisionnement": 0 },
+          "competencyScores": {
+            "securite-image": 0,
+            "chaine-approvisionnement": 0
+          },
           "effects": [
-            { "variable": "supplyRisk", "op": "INCREASE", "value": 3 },
-            { "variable": "socketRisk", "op": "INCREASE", "value": 2 }
+            {
+              "variable": "supplyRisk",
+              "op": "INCREASE",
+              "value": 3
+            },
+            {
+              "variable": "socketRisk",
+              "op": "INCREASE",
+              "value": 2
+            }
           ],
           "rationale": "Aucune maîtrise de l'image ni de son origine, et un socket Docker exposé : la chaîne est entièrement ouverte, de l'image à l'hôte."
         }
       ],
       "transitions": [
-        { "whenState": "socketRisk >= 2", "nextNodeId": "socket-escape-incident" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "socketRisk >= 2",
+          "nextNodeId": "socket-escape-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +179,53 @@
       "context": "Un conteneur compromis avait le socket Docker monté : l'attaquant s'en sert pour lancer un conteneur privilégié et viser l'hôte.",
       "event": "Comment refermes-tu ce chemin ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["moindre-privilege-runtime", "chaine-approvisionnement"],
+      "competencies": [
+        "moindre-privilege-runtime",
+        "chaine-approvisionnement"
+      ],
       "choices": [
         {
           "id": "remove-socket-defense-depth",
           "label": "Retirer le socket Docker des conteneurs, ajouter une défense en profondeur (seccomp, profil LSM, userns-remap) et exiger des images signées et scannées à l'admission",
-          "competencyScores": { "moindre-privilege-runtime": 25, "chaine-approvisionnement": 20 },
+          "competencyScores": {
+            "moindre-privilege-runtime": 25,
+            "chaine-approvisionnement": 20
+          },
           "effects": [
-            { "variable": "socketRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "socketRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On supprime l'accès root hôte offert par le socket et on empile des couches (seccomp/LSM/userns) : même un conteneur compromis ne peut plus atteindre l'hôte."
         },
         {
           "id": "keep-socket-monitor",
           "label": "Garder le socket monté mais surveiller les logs pour détecter les abus",
-          "competencyScores": { "moindre-privilege-runtime": 0, "chaine-approvisionnement": 0 },
+          "competencyScores": {
+            "moindre-privilege-runtime": 0,
+            "chaine-approvisionnement": 0
+          },
           "effects": [
-            { "variable": "surfaceHote", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "surfaceHote",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Surveiller ne retire pas le privilège : le socket reste un root hôte directement exploitable, la détection arrive trop tard (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "surfaceHote < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "surfaceHote < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

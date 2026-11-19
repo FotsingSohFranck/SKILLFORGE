@@ -4,8 +4,17 @@
   "title": "Invoquer sans coupler au réseau",
   "objective": "Appeler un service par son app-id via le sidecar, en conservant mTLS, résilience et contrôle d'accès, sans jamais coder d'IP ni de port en dur.",
   "briefing": "Tu es ingénieur sur le service commandes, qui doit appeler panier. L'équipe veut aller vite et un collègue propose d'appeler l'IP du pod en direct. En parallèle, la sécurité demande que seul commandes puisse invoquer certaines méthodes de panier. Ton rôle : router les appels par Dapr et verrouiller l'accès. Contraintes : services redéployés souvent, inter-namespaces, chiffrement obligatoire.",
-  "competencies": ["service-discovery", "invocation-resilience", "access-control"],
-  "competencyWeights": { "service-discovery": 34, "invocation-resilience": 33, "access-control": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "service-discovery",
+    "invocation-resilience",
+    "access-control"
+  ],
+  "competencyWeights": {
+    "service-discovery": 34,
+    "invocation-resilience": 33,
+    "access-control": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "route-call",
@@ -24,39 +33,70 @@
       "context": "commandes doit invoquer la méthode ajouter de panier. Deux façons s'opposent : par Dapr, ou par adresse directe.",
       "event": "Comment appeler le service distant ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["service-discovery", "invocation-resilience"],
+      "competencies": [
+        "service-discovery",
+        "invocation-resilience"
+      ],
       "choices": [
         {
           "id": "invoke-by-appid",
           "label": "Appeler le sidecar local sur /v1.0/invoke/panier/method/ajouter : Dapr résout le nom (mDNS en local, DNS du cluster sur K8s) et ajoute mTLS, retries, load balancing et tracing",
-          "competencyScores": { "service-discovery": 34, "invocation-resilience": 33 },
+          "competencyScores": {
+            "service-discovery": 34,
+            "invocation-resilience": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "On exprime l'intention par app-id ; Dapr gère adresse, chiffrement, réessais et répartition. Le code reste découplé du réseau."
         },
         {
           "id": "dns-only",
           "label": "Appeler panier par son nom de Service Kubernetes directement, en HTTP sans passer par le sidecar",
-          "competencyScores": { "service-discovery": 15, "invocation-resilience": 10 },
+          "competencyScores": {
+            "service-discovery": 15,
+            "invocation-resilience": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Médiocre : la résolution marche, mais on perd mTLS, retries, load balancing côté client et tracing automatiques de l'invocation Dapr."
         },
         {
           "id": "hardcode-ip",
           "label": "Coder l'IP du pod panier en dur dans commandes pour éviter toute résolution",
-          "competencyScores": { "service-discovery": 0, "invocation-resilience": 0 },
+          "competencyScores": {
+            "service-discovery": 0,
+            "invocation-resilience": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Une IP de pod change à chaque redéploiement : l'appel cassera, et on a recouplé le code au réseau."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "secure-call" }
+        {
+          "whenState": "default",
+          "nextNodeId": "secure-call"
+        }
       ],
       "terminal": false
     },
@@ -66,40 +106,73 @@
       "context": "Panier expose des méthodes sensibles. La sécurité exige que seul commandes, dans le namespace production, puisse les invoquer.",
       "event": "Comment contrôler l'accès à l'invocation ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["access-control", "invocation-resilience"],
+      "competencies": [
+        "access-control",
+        "invocation-resilience"
+      ],
       "choices": [
         {
           "id": "deny-default-policy",
           "label": "Déclarer une access control policy sur panier avec defaultAction deny, puis autoriser explicitement l'identité SPIFFE de commandes sur les seules opérations nécessaires",
-          "competencyScores": { "access-control": 33, "invocation-resilience": 33 },
+          "competencyScores": {
+            "access-control": 33,
+            "invocation-resilience": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 2 },
-            { "variable": "integrity", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            },
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Deny par défaut puis exceptions minimales : l'identité mTLS/SPIFFE ne peut pas être usurpée, et on n'ouvre que le strict nécessaire."
         },
         {
           "id": "applevel-check",
           "label": "Vérifier un en-tête applicatif dans panier pour filtrer les appelants",
-          "competencyScores": { "access-control": 12 },
+          "competencyScores": {
+            "access-control": 12
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Partiel : un en-tête se forge, il ne s'appuie pas sur l'identité authentifiée par mTLS comme la policy Dapr."
         },
         {
           "id": "allow-all",
           "label": "Laisser defaultAction allow pour ne bloquer personne et désactiver mTLS pour simplifier",
-          "competencyScores": { "access-control": 0, "invocation-resilience": 0 },
+          "competencyScores": {
+            "access-control": 0,
+            "invocation-resilience": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Tout ouvert et sans chiffrement : n'importe quel service appelle les méthodes sensibles en clair."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "access-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "access-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -109,30 +182,53 @@
       "context": "Un service tiers invoque des méthodes sensibles de panier et lit des données qu'il ne devrait pas voir. Aucune policy ne restreint l'accès et mTLS a été désactivé.",
       "event": "Comment refermer l'accès ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["access-control", "service-discovery"],
+      "competencies": [
+        "access-control",
+        "service-discovery"
+      ],
       "choices": [
         {
           "id": "lock-with-policy",
           "label": "Réactiver mTLS, poser une policy deny par défaut sur panier et n'autoriser que l'identité de commandes sur les opérations attendues",
-          "competencyScores": { "access-control": 34, "service-discovery": 33 },
+          "competencyScores": {
+            "access-control": 34,
+            "service-discovery": 33
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "La policy adossée à l'identité mTLS referme l'invocation : seul l'appelant légitime passe, sur les seules méthodes permises."
         },
         {
           "id": "leave-open",
           "label": "Laisser l'accès ouvert sans mTLS et compter sur le fait que les autres services sont gentils",
-          "competencyScores": { "access-control": 0, "service-discovery": 0 },
+          "competencyScores": {
+            "access-control": 0,
+            "service-discovery": 0
+          },
           "effects": [
-            { "variable": "integrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Invocation ouverte et non chiffrée : n'importe qui appelle les méthodes sensibles et lit les données en clair (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

@@ -4,8 +4,17 @@
   "title": "Régler les sondes et dompter un CrashLoopBackOff",
   "objective": "Protéger une application à démarrage lent avec la bonne sonde, puis diagnostiquer un pod en CrashLoopBackOff avec la bonne démarche, sans trafiquer une sonde pour masquer les crashs.",
   "briefing": "Tu es développeur d'astreinte. Une application au démarrage lent est tuée par sa livenessProbe avant d'avoir fini de s'initialiser, et un autre pod tourne en CrashLoopBackOff. On te demande de régler finement les sondes et de diagnostiquer méthodiquement, plutôt que de supprimer une sonde ou de la truquer pour faire taire les alertes.",
-  "competencies": ["probe-configuration", "pod-diagnosis", "crashloop-troubleshooting"],
-  "competencyWeights": { "probe-configuration": 35, "pod-diagnosis": 35, "crashloop-troubleshooting": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "probe-configuration",
+    "pod-diagnosis",
+    "crashloop-troubleshooting"
+  ],
+  "competencyWeights": {
+    "probe-configuration": 35,
+    "pod-diagnosis": 35,
+    "crashloop-troubleshooting": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-probe-tuning",
@@ -24,38 +33,61 @@
       "context": "L'application met du temps à s'initialiser et la livenessProbe la redémarre avant qu'elle ait fini de démarrer.",
       "event": "Comment règles-tu les sondes ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["probe-configuration"],
+      "competencies": [
+        "probe-configuration"
+      ],
       "choices": [
         {
           "id": "startup-probe",
           "label": "Ajouter une startupProbe qui suspend liveness et readiness jusqu'à la fin de l'initialisation, avec failureThreshold adapté",
-          "competencyScores": { "probe-configuration": 35 },
+          "competencyScores": {
+            "probe-configuration": 35
+          },
           "effects": [
-            { "variable": "diagRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "diagRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "La startupProbe laisse le temps au démarrage lent avant d'activer les autres sondes : plus de redémarrage prématuré."
         },
         {
           "id": "bump-initialdelay",
           "label": "Augmenter initialDelaySeconds de la livenessProbe au jugé",
-          "competencyScores": { "probe-configuration": 15 },
+          "competencyScores": {
+            "probe-configuration": 15
+          },
           "effects": [
-            { "variable": "diagRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "diagRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un délai initial à l'aveugle peut suffire parfois, mais il fige un temps arbitraire : la startupProbe est l'outil prévu pour ça."
         },
         {
           "id": "remove-liveness",
           "label": "Supprimer la livenessProbe pour que le pod ne soit plus jamais redémarré",
-          "competencyScores": { "probe-configuration": 0 },
+          "competencyScores": {
+            "probe-configuration": 0
+          },
           "effects": [
-            { "variable": "diagRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "diagRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans liveness, un vrai blocage ne sera plus détecté ni corrigé : on supprime une protection utile au lieu de la régler."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-crashloop-diagnosis" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-crashloop-diagnosis"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +97,69 @@
       "context": "Un autre pod redémarre en boucle depuis plusieurs minutes (CrashLoopBackOff).",
       "event": "Quelle démarche de diagnostic suis-tu ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["crashloop-troubleshooting", "pod-diagnosis"],
+      "competencies": [
+        "crashloop-troubleshooting",
+        "pod-diagnosis"
+      ],
       "choices": [
         {
           "id": "describe-logs-previous",
           "label": "kubectl describe pod (State, Last State, Exit Code, Events) puis kubectl logs --previous pour voir l'instance plantée",
-          "competencyScores": { "crashloop-troubleshooting": 30, "pod-diagnosis": 25 },
+          "competencyScores": {
+            "crashloop-troubleshooting": 30,
+            "pod-diagnosis": 25
+          },
           "effects": [
-            { "variable": "diagRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "diagRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Le code de sortie et les logs --previous révèlent la vraie cause (config absente, exception au démarrage) : la bonne démarche."
         },
         {
           "id": "exec-without-logs",
           "label": "Tenter kubectl exec -it dans le conteneur sans lire les logs",
-          "competencyScores": { "crashloop-troubleshooting": 10, "pod-diagnosis": 8 },
+          "competencyScores": {
+            "crashloop-troubleshooting": 10,
+            "pod-diagnosis": 8
+          },
           "effects": [
-            { "variable": "diagRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "diagRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un pod en CrashLoop n'a souvent pas de conteneur en cours : exec échoue. Il fallait d'abord les logs --previous et describe."
         },
         {
           "id": "delete-recreate-loop",
           "label": "Supprimer et recréer le pod en boucle en espérant que ça finisse par tenir",
-          "competencyScores": { "crashloop-troubleshooting": 0, "pod-diagnosis": 0 },
+          "competencyScores": {
+            "crashloop-troubleshooting": 0,
+            "pod-diagnosis": 0
+          },
           "effects": [
-            { "variable": "diagRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "diagRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Recréer sans comprendre ne change rien à la cause interne : le pod replante, on tourne en rond."
         }
       ],
       "transitions": [
-        { "whenState": "diagRisk >= 3", "nextNodeId": "diag-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "diagRisk >= 3",
+          "nextNodeId": "diag-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +169,53 @@
       "context": "Les logs pointent une ConfigMap manquante, mais la pression monte pour que ça reparte vite.",
       "event": "Comment réagis-tu ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["pod-diagnosis", "probe-configuration"],
+      "competencies": [
+        "pod-diagnosis",
+        "probe-configuration"
+      ],
       "choices": [
         {
           "id": "fix-root-cause",
           "label": "Créer la ConfigMap manquante, vérifier que les RESTARTS se stabilisent et que le pod passe Running, sondes correctes",
-          "competencyScores": { "pod-diagnosis": 20, "probe-configuration": 10 },
+          "competencyScores": {
+            "pod-diagnosis": 20,
+            "probe-configuration": 10
+          },
           "effects": [
-            { "variable": "diagRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "diagRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On corrige la cause réelle et on confirme la stabilisation : le pod repart sainement, sans artifice."
         },
         {
           "id": "rig-liveness",
           "label": "Régler la livenessProbe pour qu'elle réussisse toujours, afin que le pod paraisse sain",
-          "competencyScores": { "pod-diagnosis": 0, "probe-configuration": 0 },
+          "competencyScores": {
+            "pod-diagnosis": 0,
+            "probe-configuration": 0
+          },
           "effects": [
-            { "variable": "prodHealth", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "prodHealth",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Une sonde truquée masque des crashs réels : le pod semble sain mais l'application est indisponible, sans alerte (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "prodHealth < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "prodHealth < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

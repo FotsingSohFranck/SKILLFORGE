@@ -4,8 +4,17 @@
   "title": "Construire une image rapide, légère et sûre",
   "objective": "Produire une image dont le cache de couches est efficace, le poids réduit par un build multi-stage, et la surface durcie (base minimale, non-root, pas de secret dans les couches).",
   "briefing": "Tu es développeur chargé d'industrialiser le build d'une application Java. Aujourd'hui chaque build retélécharge toutes les dépendances, l'image finale pèse plus d'un gigaoctet avec le JDK complet, tourne en root, et un secret de build traîne dans une couche. On te demande de rendre le build rapide, léger et sûr.",
-  "competencies": ["cache-de-couches", "multi-stage", "durcissement-image"],
-  "competencyWeights": { "cache-de-couches": 34, "multi-stage": 33, "durcissement-image": 33 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "cache-de-couches",
+    "multi-stage",
+    "durcissement-image"
+  ],
+  "competencyWeights": {
+    "cache-de-couches": 34,
+    "multi-stage": 33,
+    "durcissement-image": 33
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "layer-cache",
@@ -24,38 +33,61 @@
       "context": "Le Dockerfile copie tout le code puis lance la récupération des dépendances. Le moindre changement d'une ligne de code invalide le cache et retélécharge toutes les dépendances.",
       "event": "Comment rends-tu le cache de couches efficace ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["cache-de-couches"],
+      "competencies": [
+        "cache-de-couches"
+      ],
       "choices": [
         {
           "id": "deps-before-code",
           "label": "Copier d'abord le descripteur de dépendances et les résoudre, puis copier le code source : les dépendances restent en cache tant qu'elles ne changent pas. Ajouter un .dockerignore",
-          "competencyScores": { "cache-de-couches": 34 },
+          "competencyScores": {
+            "cache-de-couches": 34
+          },
           "effects": [
-            { "variable": "buildRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "buildRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Chaque instruction est une couche cachée ; l'ordre « dépendances avant code » évite de retélécharger à chaque modification de source. Le .dockerignore réduit le contexte envoyé au daemon."
         },
         {
           "id": "cache-flag",
           "label": "Garder l'ordre actuel mais forcer le cache avec des options au build",
-          "competencyScores": { "cache-de-couches": 12 },
+          "competencyScores": {
+            "cache-de-couches": 12
+          },
           "effects": [
-            { "variable": "buildRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "buildRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Tant que le code est copié avant la résolution des dépendances, toute modification invalide la couche des dépendances : l'ordre des instructions reste le vrai levier."
         },
         {
           "id": "no-cache",
           "label": "Construire systématiquement avec --no-cache pour éviter les surprises",
-          "competencyScores": { "cache-de-couches": 0 },
+          "competencyScores": {
+            "cache-de-couches": 0
+          },
           "effects": [
-            { "variable": "buildRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "buildRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "On retélécharge tout à chaque build volontairement : builds lents et gourmands, exactement le problème à résoudre."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "shrink-and-harden" }
+        {
+          "whenState": "default",
+          "nextNodeId": "shrink-and-harden"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +97,69 @@
       "context": "L'image finale embarque le JDK complet et les outils de build, pèse plus d'un gigaoctet et tourne en root.",
       "event": "Comment réduis-tu le poids et la surface d'attaque ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["multi-stage", "durcissement-image"],
+      "competencies": [
+        "multi-stage",
+        "durcissement-image"
+      ],
       "choices": [
         {
           "id": "multistage-nonroot",
           "label": "Faire un build multi-stage (compiler dans un stage avec le JDK, ne copier que l'artefact dans une image finale JRE/distroless minimale) et déclarer un USER non-root",
-          "competencyScores": { "multi-stage": 28, "durcissement-image": 28 },
+          "competencyScores": {
+            "multi-stage": 28,
+            "durcissement-image": 28
+          },
           "effects": [
-            { "variable": "surfaceRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "surfaceRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le multi-stage compile lourd mais livre léger : la base minimale et l'absence d'outils de build réduisent fortement poids et surface, et l'utilisateur non-root applique le moindre privilège."
         },
         {
           "id": "slim-base-only",
           "label": "Garder un seul stage mais remplacer la base par une variante slim",
-          "competencyScores": { "multi-stage": 12, "durcissement-image": 15 },
+          "competencyScores": {
+            "multi-stage": 12,
+            "durcissement-image": 15
+          },
           "effects": [
-            { "variable": "surfaceRisk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "surfaceRisk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un peu plus léger, mais l'image traîne encore les outils de compilation et tourne en root : le multi-stage et le USER non-root restent nécessaires."
         },
         {
           "id": "keep-fat-root",
           "label": "Laisser le JDK complet et root : l'image marche, c'est l'essentiel",
-          "competencyScores": { "multi-stage": 0, "durcissement-image": 0 },
+          "competencyScores": {
+            "multi-stage": 0,
+            "durcissement-image": 0
+          },
           "effects": [
-            { "variable": "surfaceRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "surfaceRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Image obèse (lente à distribuer) et surface d'attaque maximale (outils de build + root) : on ignore les deux bonnes pratiques centrales du nœud."
         }
       ],
       "transitions": [
-        { "whenState": "surfaceRisk >= 3", "nextNodeId": "secret-leak-incident" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "surfaceRisk >= 3",
+          "nextNodeId": "secret-leak-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +169,53 @@
       "context": "Un scan révèle qu'un jeton de build a été injecté via COPY puis « supprimé » dans une couche suivante. Il reste présent dans l'historique des couches.",
       "event": "Comment élimines-tu vraiment la fuite ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["durcissement-image", "multi-stage"],
+      "competencies": [
+        "durcissement-image",
+        "multi-stage"
+      ],
       "choices": [
         {
           "id": "buildkit-secret-rebuild",
           "label": "Reconstruire l'image sans jamais écrire le secret dans une couche (secret de build BuildKit monté le temps de l'étape), révoquer le jeton exposé et scanner l'image publiée",
-          "competencyScores": { "durcissement-image": 25, "multi-stage": 20 },
+          "competencyScores": {
+            "durcissement-image": 25,
+            "multi-stage": 20
+          },
           "effects": [
-            { "variable": "surfaceRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "surfaceRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un secret monté via BuildKit n'est jamais persisté dans une couche ; révoquer le jeton exposé ferme la fuite existante. On traite la cause, pas l'apparence."
         },
         {
           "id": "delete-layer-later",
           "label": "Ajouter une instruction qui efface le fichier de secret dans une couche ultérieure, ça suffit",
-          "competencyScores": { "durcissement-image": 0, "multi-stage": 0 },
+          "competencyScores": {
+            "durcissement-image": 0,
+            "multi-stage": 0
+          },
           "effects": [
-            { "variable": "fuiteSecret", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "fuiteSecret",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Supprimer dans une couche suivante ne retire rien : le secret reste récupérable dans l'historique des couches. La fuite persiste (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "fuiteSecret < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "fuiteSecret < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

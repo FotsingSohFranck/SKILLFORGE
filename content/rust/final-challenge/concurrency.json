@@ -4,8 +4,17 @@
   "title": "Partager un état entre threads sans data race",
   "objective": "Partager un état entre plusieurs threads en s'appuyant sur Send/Sync et les bons primitifs, pour éliminer toute data race sans provoquer de deadlock.",
   "briefing": "Tu paralllélises un agrégateur de métriques : plusieurs threads workers mettent à jour un compteur partagé et une table de résultats. La première version ne compile pas (le compilateur refuse un partage non sûr), et une tentative de contournement a introduit un risque d'interblocage. Ta mission : partager l'état de façon sûre et sans deadlock.",
-  "competencies": ["surete-threads", "send-sync", "etat-partage"],
-  "competencyWeights": { "surete-threads": 35, "send-sync": 30, "etat-partage": 35 },
+  "introConcept": "fc-code",
+  "competencies": [
+    "surete-threads",
+    "send-sync",
+    "etat-partage"
+  ],
+  "competencyWeights": {
+    "surete-threads": 35,
+    "send-sync": 30,
+    "etat-partage": 35
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "partager-etat",
@@ -24,31 +33,66 @@
       "context": "Les workers incrémentent un compteur commun. Partager un &mut entre threads est refusé par le compilateur.",
       "event": "Comment partager l'état mutable entre threads ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["etat-partage", "send-sync"],
+      "competencies": [
+        "etat-partage",
+        "send-sync"
+      ],
       "choices": [
         {
           "id": "arc-mutex-ou-atomic",
           "label": "Partager via Arc<Mutex<...>> pour la table, et un compteur atomique pour l'incrément simple",
-          "competencyScores": { "etat-partage": 32, "send-sync": 25 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "competencyScores": {
+            "etat-partage": 32,
+            "send-sync": 25
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
           "rationale": "Arc assure le partage de propriété entre threads et Mutex/atomique sérialise les accès : le compilateur valide Send/Sync, aucune data race."
         },
         {
           "id": "rc-refcell",
           "label": "Partager avec Rc<RefCell<...>> pour éviter le coût du Mutex",
-          "competencyScores": { "etat-partage": 8, "send-sync": 6 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "competencyScores": {
+            "etat-partage": 8,
+            "send-sync": 6
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
           "rationale": "Rc et RefCell ne sont pas Sync : le compilateur refuse leur partage entre threads, car ils n'offrent aucune synchronisation."
         },
         {
           "id": "static-mut",
           "label": "Déclarer une variable static mut et y accéder depuis tous les threads via unsafe",
-          "competencyScores": { "etat-partage": 0, "send-sync": 0 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "competencyScores": {
+            "etat-partage": 0,
+            "send-sync": 0
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
           "rationale": "static mut partagé en unsafe est une data race caractérisée : comportement indéfini dès que deux threads écrivent."
         }
       ],
-      "transitions": [ { "whenState": "default", "nextNodeId": "eviter-deadlock" } ],
+      "transitions": [
+        {
+          "whenState": "default",
+          "nextNodeId": "eviter-deadlock"
+        }
+      ],
       "terminal": false
     },
     {
@@ -57,33 +101,69 @@
       "context": "Chaque mise à jour verrouille deux Mutex (compteur puis table). Deux workers les prennent dans l'ordre inverse.",
       "event": "Comment éviter l'interblocage entre les deux verrous ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["surete-threads", "etat-partage"],
+      "competencies": [
+        "surete-threads",
+        "etat-partage"
+      ],
       "choices": [
         {
           "id": "ordre-ou-canal",
           "label": "Acquérir toujours les verrous dans le même ordre, ou mieux, faire remonter les résultats par un canal (mpsc) vers un agrégateur unique",
-          "competencyScores": { "surete-threads": 30, "etat-partage": 18 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 2 } ],
+          "competencyScores": {
+            "surete-threads": 30,
+            "etat-partage": 18
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
+          ],
           "rationale": "Un ordre d'acquisition constant supprime le cycle d'attente ; le canal évite carrément le verrou partagé en centralisant l'agrégation."
         },
         {
           "id": "allonger-section-critique",
           "label": "Garder les deux verrous très longtemps pour réduire les entrelacements",
-          "competencyScores": { "surete-threads": 10, "etat-partage": 8 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 1 } ],
+          "competencyScores": {
+            "surete-threads": 10,
+            "etat-partage": 8
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
+          ],
           "rationale": "Élargir la section critique réduit le parallélisme sans supprimer le cycle : le deadlock reste possible et le débit chute."
         },
         {
           "id": "ignorer-poison",
           "label": "Verrouiller dans un ordre quelconque et ignorer les verrous empoisonnés en les forçant",
-          "competencyScores": { "surete-threads": 0, "etat-partage": 0 },
-          "effects": [ { "variable": "risk", "op": "INCREASE", "value": 3 } ],
+          "competencyScores": {
+            "surete-threads": 0,
+            "etat-partage": 0
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
+          ],
           "rationale": "L'ordre incohérent entretient le deadlock, et forcer un verrou empoisonné expose un état potentiellement incohérent."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "incident-race" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "incident-race"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -93,26 +173,53 @@
       "context": "Pour débloquer la situation, un collègue a court-circuité la synchronisation en unsafe. Les totaux agrégés sont désormais faux et non reproductibles.",
       "event": "Comment rétablir un partage sûr ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["surete-threads", "send-sync"],
+      "competencies": [
+        "surete-threads",
+        "send-sync"
+      ],
       "choices": [
         {
           "id": "retablir-synchro",
           "label": "Supprimer le code non sûr, revenir aux primitifs synchronisés (atomiques/Mutex ou canal) et prouver l'absence de race avec un test de charge",
-          "competencyScores": { "surete-threads": 30, "send-sync": 10 },
-          "effects": [ { "variable": "risk", "op": "DECREASE", "value": 3 } ],
+          "competencyScores": {
+            "surete-threads": 30,
+            "send-sync": 10
+          },
+          "effects": [
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
+          ],
           "rationale": "On rend le compilateur à nouveau garant de la sûreté des accès : plus de data race, et un test de charge confirme la cohérence."
         },
         {
           "id": "garder-unsafe-rapide",
           "label": "Conserver le court-circuit unsafe pour la performance et corriger les totaux a posteriori",
-          "competencyScores": { "surete-threads": 0, "send-sync": 0 },
-          "effects": [ { "variable": "integrity", "op": "DECREASE", "value": 1 } ],
+          "competencyScores": {
+            "surete-threads": 0,
+            "send-sync": 0
+          },
+          "effects": [
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 1
+            }
+          ],
           "rationale": "On laisse une data race en production : les totaux restent faux et imprévisibles, intégrité des données rompue (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

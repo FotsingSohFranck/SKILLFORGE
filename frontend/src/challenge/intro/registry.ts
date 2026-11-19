@@ -1,5 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 import type { IntroConceptProps } from './types'
+import { makeFamilyIntro } from './concepts/family/FamilyIntro'
+import { FAMILIES } from './concepts/family/families'
 
 /** Un composant de concept, éventuellement chargé à la demande (`lazy`). */
 export type IntroConceptComponent =
@@ -14,7 +16,13 @@ export type IntroConceptComponent =
  * le shell joue l'intro générique.
  */
 const CONCEPTS: Record<string, IntroConceptComponent> = {
+  // Cinématique « riche » sur-mesure (photos étalonnées), réservée au nœud caching.
   'dossier-enquete': lazy(() => import('./concepts/dossier/DossierEnqueteIntro')),
+  // Cinématiques « par famille » (SF-93c) : un moteur commun décliné par parcours.
+  // Pur CSS/SVG (aucun asset) ⇒ inutile de les charger en lazy.
+  ...Object.fromEntries(
+    Object.keys(FAMILIES).map((slug) => [slug, makeFamilyIntro(slug as keyof typeof FAMILIES)]),
+  ),
 }
 
 /** Résout le composant de concept pour un slug, ou `null` si aucun (⇒ intro générique). */

@@ -4,8 +4,17 @@
   "title": "Placer et mettre à l'échelle sans gaspiller",
   "objective": "Permettre au scheduler de placer correctement une API et la faire monter à l'échelle automatiquement lors des pics, sans surprovisionner ni risquer l'OOMKill.",
   "briefing": "Une API subit des pics de trafic imprévisibles et déclenche régulièrement des alertes : pods en attente faute de place, conteneurs tués pour dépassement mémoire. Les développeurs n'ont déclaré ni requests ni limits. Tu dois rendre le placement fiable et automatiser la mise à l'échelle.",
-  "competencies": ["requests-limits", "ordonnancement-pods", "autoscaling"],
-  "competencyWeights": { "requests-limits": 40, "ordonnancement-pods": 30, "autoscaling": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "requests-limits",
+    "ordonnancement-pods",
+    "autoscaling"
+  ],
+  "competencyWeights": {
+    "requests-limits": 40,
+    "ordonnancement-pods": 30,
+    "autoscaling": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "declarer-ressources",
@@ -24,39 +33,70 @@
       "context": "Le scheduler place un pod en filtrant les nœuds qui ont assez de ressources pour couvrir ses requests, puis en les notant. Les requests réservent, les limits plafonnent (CPU ralenti, mémoire OOMKilled au-delà).",
       "event": "Comment rends-tu le placement fiable ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["requests-limits", "ordonnancement-pods"],
+      "competencies": [
+        "requests-limits",
+        "ordonnancement-pods"
+      ],
       "choices": [
         {
           "id": "requests-et-limits",
           "label": "Déclarer des requests et des limits CPU et mémoire réalistes sur chaque conteneur",
-          "competencyScores": { "requests-limits": 40, "ordonnancement-pods": 15 },
+          "competencyScores": {
+            "requests-limits": 40,
+            "ordonnancement-pods": 15
+          },
           "effects": [
-            { "variable": "integrity", "op": "INCREASE", "value": 1 },
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            },
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Les requests donnent au scheduler la quantité à réserver pour trouver un nœud adapté ; les limits bornent la consommation. Le placement devient prévisible."
         },
         {
           "id": "requests-enormes",
           "label": "Mettre des requests très élevées « pour être tranquille », sans limits",
-          "competencyScores": { "requests-limits": 15, "ordonnancement-pods": 10 },
+          "competencyScores": {
+            "requests-limits": 15,
+            "ordonnancement-pods": 10
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Surdimensionner les requests gaspille la capacité : les nœuds se remplissent vite et des pods restent en Pending. L'absence de limits laisse un conteneur consommer sans borne."
         },
         {
           "id": "aucune-ressource",
           "label": "Ne déclarer ni requests ni limits et laisser le scheduler se débrouiller",
-          "competencyScores": { "requests-limits": 0, "ordonnancement-pods": 0 },
+          "competencyScores": {
+            "requests-limits": 0,
+            "ordonnancement-pods": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Sans requests, le scheduler place à l'aveugle et sature les nœuds ; sans limits, un conteneur gourmand peut faire tuer ses voisins. C'est la source des alertes."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "mettre-a-lechelle" }
+        {
+          "whenState": "default",
+          "nextNodeId": "mettre-a-lechelle"
+        }
       ],
       "terminal": false
     },
@@ -66,40 +106,74 @@
       "context": "Les pics sont imprévisibles : on ne veut ni garder beaucoup de répliques en permanence, ni intervenir à la main. Le HPA ajuste le nombre de pods selon une métrique (souvent le CPU) ; il a besoin des requests CPU et de metrics-server.",
       "event": "Quel mécanisme mets-tu en place ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["autoscaling", "requests-limits"],
+      "competencies": [
+        "autoscaling",
+        "requests-limits"
+      ],
       "choices": [
         {
           "id": "hpa-sur-cpu",
           "label": "Configurer un HorizontalPodAutoscaler (min/max, cible CPU), appuyé sur les requests CPU et metrics-server",
-          "competencyScores": { "autoscaling": 30, "requests-limits": 15 },
+          "competencyScores": {
+            "autoscaling": 30,
+            "requests-limits": 15
+          },
           "effects": [
-            { "variable": "integrity", "op": "INCREASE", "value": 1 },
-            { "variable": "risk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            },
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Le HPA ajoute des répliques quand le CPU moyen dépasse la cible et les retire ensuite : idéal pour des pics imprévisibles, sans surcoût permanent. Il calcule le pourcentage à partir des requests CPU."
         },
         {
           "id": "repliques-fixes-elevees",
           "label": "Fixer en dur un grand nombre de répliques pour couvrir le pic maximal",
-          "competencyScores": { "autoscaling": 10, "requests-limits": 8 },
+          "competencyScores": {
+            "autoscaling": 10,
+            "requests-limits": 8
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "On paie en permanence pour le pire des cas et on gaspille la nuit : ce n'est pas de la mise à l'échelle, juste du surprovisionnement coûteux."
         },
         {
           "id": "scaler-a-la-main",
           "label": "Laisser l'équipe lancer kubectl scale à la main à chaque alerte de charge",
-          "competencyScores": { "autoscaling": 0, "requests-limits": 0 },
+          "competencyScores": {
+            "autoscaling": 0,
+            "requests-limits": 0
+          },
           "effects": [
-            { "variable": "risk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "risk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "L'intervention manuelle arrive toujours trop tard sur des pics imprévisibles : saturation pendant le pic, sur-capacité après. Épuisant et inefficace."
         }
       ],
       "transitions": [
-        { "whenState": "risk >= 3", "nextNodeId": "incident-charge" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "risk >= 3",
+          "nextNodeId": "incident-charge"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -109,40 +183,74 @@
       "context": "Un pic survient : des pods restent en Pending faute de place, d'autres sont OOMKilled. Le HPA, s'il existe, ne déclenche pas car les requests CPU manquent.",
       "event": "Comment stabilises-tu durablement le service ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["requests-limits", "autoscaling"],
+      "competencies": [
+        "requests-limits",
+        "autoscaling"
+      ],
       "choices": [
         {
           "id": "ressources-plus-hpa",
           "label": "Poser des requests/limits réalistes puis brancher un HPA sur le CPU, avec metrics-server en place",
-          "competencyScores": { "requests-limits": 25, "autoscaling": 20 },
+          "competencyScores": {
+            "requests-limits": 25,
+            "autoscaling": 20
+          },
           "effects": [
-            { "variable": "integrity", "op": "INCREASE", "value": 1 },
-            { "variable": "risk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "integrity",
+              "op": "INCREASE",
+              "value": 1
+            },
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On traite la cause : des ressources déclarées rendent le placement sain et donnent au HPA la référence CPU dont il a besoin pour mettre à l'échelle automatiquement."
         },
         {
           "id": "augmenter-limits",
           "label": "Augmenter fortement les limits mémoire pour éviter les OOMKill, sans toucher au reste",
-          "competencyScores": { "requests-limits": 12, "autoscaling": 8 },
+          "competencyScores": {
+            "requests-limits": 12,
+            "autoscaling": 8
+          },
           "effects": [
-            { "variable": "risk", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "risk",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "On réduit les OOMKill mais sans requests correctes ni autoscaling, le placement reste hasardeux et les pics continuent de saturer les nœuds."
         },
         {
           "id": "ignorer-alertes",
           "label": "Couper les alertes et laisser Kubernetes relancer les conteneurs tués en boucle",
-          "competencyScores": { "requests-limits": 0, "autoscaling": 0 },
+          "competencyScores": {
+            "requests-limits": 0,
+            "autoscaling": 0
+          },
           "effects": [
-            { "variable": "integrity", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "integrity",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "On masque le symptôme : sans ressources déclarées, le placement reste aveugle et les conteneurs continuent d'être tués en chaîne (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "integrity < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "integrity < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

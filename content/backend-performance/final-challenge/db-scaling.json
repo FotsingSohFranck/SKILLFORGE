@@ -4,8 +4,17 @@
   "title": "Encaisser la lecture sans servir du périmé",
   "objective": "Choisir la bonne stratégie de montée en charge d'une base (réplicas de lecture avant sharding) et gérer le lag de réplication pour ne jamais faire lire à un utilisateur une version périmée de sa propre écriture.",
   "briefing": "La base PostgreSQL de SkillForge sature aux heures de pointe, surtout en lecture : les pages publiques très consultées écrasent le serveur, alors que les écritures sont rares et la taille sur disque reste modeste. Une voix propose de sharder tout de suite. Ton rôle est de choisir la stratégie proportionnée et de maîtriser le lag de réplication. Contrainte : un utilisateur ne doit jamais croire que sa modification a été perdue.",
-  "competencies": ["read-replica-routing", "replication-lag-handling", "scaling-strategy"],
-  "competencyWeights": { "scaling-strategy": 35, "read-replica-routing": 40, "replication-lag-handling": 25 },
+  "introConcept": "fc-data",
+  "competencies": [
+    "read-replica-routing",
+    "replication-lag-handling",
+    "scaling-strategy"
+  ],
+  "competencyWeights": {
+    "scaling-strategy": 35,
+    "read-replica-routing": 40,
+    "replication-lag-handling": 25
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choisir-la-strategie",
@@ -24,38 +33,64 @@
       "context": "Le goulot est une charge de lecture, pas un volume de données ni une charge d'écriture. Les options : réplicas de lecture, ou sharding d'emblée.",
       "event": "Quelle stratégie de montée en charge engages-tu en premier ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["scaling-strategy", "read-replica-routing"],
+      "competencies": [
+        "scaling-strategy",
+        "read-replica-routing"
+      ],
       "choices": [
         {
           "id": "read-replicas-first",
           "label": "Ajouter des réplicas de lecture et router les SELECT vers eux, en gardant les écritures sur le primaire : la réponse directe à une charge de lecture, à faible coût de complexité",
-          "competencyScores": { "scaling-strategy": 35, "read-replica-routing": 30 },
+          "competencyScores": {
+            "scaling-strategy": 35,
+            "read-replica-routing": 30
+          },
           "effects": [
-            { "variable": "stalenessRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "stalenessRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le problème est la lecture : les réplicas multiplient la capacité de lecture simplement. Le sharding serait surdimensionné ici."
         },
         {
           "id": "cache-only",
           "label": "Poser seulement un cache devant les pages les plus lues, sans réplica ni routage",
-          "competencyScores": { "scaling-strategy": 15 },
+          "competencyScores": {
+            "scaling-strategy": 15
+          },
           "effects": [
-            { "variable": "stalenessRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "stalenessRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un cache aide sur le contenu très chaud, mais ne répartit pas la charge de lecture générale ; c'est un complément, pas la stratégie de fond."
         },
         {
           "id": "shard-now",
           "label": "Sharder la base immédiatement sur user_id pour « être tranquille pour l'avenir »",
-          "competencyScores": { "scaling-strategy": 0, "read-replica-routing": 0 },
+          "competencyScores": {
+            "scaling-strategy": 0,
+            "read-replica-routing": 0
+          },
           "effects": [
-            { "variable": "stalenessRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "stalenessRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le sharding vise un plafond d'écriture ou de stockage, absent ici. Il apporte requêtes inter-shards, rééquilibrage et transactions difficiles sans résoudre le vrai goulot : dernier recours."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "gerer-le-lag" }
+        {
+          "whenState": "default",
+          "nextNodeId": "gerer-le-lag"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +100,68 @@
       "context": "Les réplicas servent les lectures, mais la copie n'est pas instantanée : un réplica peut montrer l'ancienne valeur quelques millisecondes. Un utilisateur modifie son profil puis recharge la page.",
       "event": "Comment gères-tu la lecture juste après une écriture ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["replication-lag-handling", "read-replica-routing"],
+      "competencies": [
+        "replication-lag-handling",
+        "read-replica-routing"
+      ],
       "choices": [
         {
           "id": "read-your-writes",
           "label": "Router sur le primaire les lectures qui suivent immédiatement une écriture du même utilisateur (ou attendre que le réplica soit à jour), et accepter la cohérence à terme ailleurs",
-          "competencyScores": { "replication-lag-handling": 25, "read-replica-routing": 20 },
+          "competencyScores": {
+            "replication-lag-handling": 25,
+            "read-replica-routing": 20
+          },
           "effects": [
-            { "variable": "stalenessRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "stalenessRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Le piège « lire sa propre écriture » se traite en routant la lecture post-écriture vers le primaire ; le reste tolère un léger retard sans gêne."
         },
         {
           "id": "ignore-lag",
           "label": "Router toutes les lectures vers les réplicas sans exception, le lag est négligeable",
-          "competencyScores": { "replication-lag-handling": 8 },
+          "competencyScores": {
+            "replication-lag-handling": 8
+          },
           "effects": [
-            { "variable": "stalenessRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "stalenessRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Pour la plupart des pages c'est acceptable, mais la lecture immédiate de sa propre écriture peut montrer l'ancienne valeur et faire croire à une perte."
         },
         {
           "id": "write-to-replica",
           "label": "Pour simplifier, autoriser aussi les écritures sur les réplicas",
-          "competencyScores": { "replication-lag-handling": 0, "read-replica-routing": 0 },
+          "competencyScores": {
+            "replication-lag-handling": 0,
+            "read-replica-routing": 0
+          },
           "effects": [
-            { "variable": "stalenessRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "stalenessRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Seul le primaire accepte les écritures : écrire sur un réplica casse le modèle de réplication et divergence garantie."
         }
       ],
       "transitions": [
-        { "whenState": "stalenessRisk >= 3", "nextNodeId": "incident-donnee-perimee" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "stalenessRisk >= 3",
+          "nextNodeId": "incident-donnee-perimee"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +171,53 @@
       "context": "Une lecture critique juste après une écriture a été servie par un réplica en retard. Un utilisateur a vu un ancien montant et a pris une décision dessus : le support remonte une perte de confiance.",
       "event": "Comment rétablis-tu la cohérence perçue ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["replication-lag-handling", "read-replica-routing"],
+      "competencies": [
+        "replication-lag-handling",
+        "read-replica-routing"
+      ],
       "choices": [
         {
           "id": "route-critical-primary",
           "label": "Router les lectures critiques et les lectures post-écriture du même utilisateur vers le primaire, surveiller le lag, et ne laisser aux réplicas que les lectures tolérantes au retard",
-          "competencyScores": { "replication-lag-handling": 25, "read-replica-routing": 30 },
+          "competencyScores": {
+            "replication-lag-handling": 25,
+            "read-replica-routing": 30
+          },
           "effects": [
-            { "variable": "stalenessRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "stalenessRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On garantit « lire sa propre écriture » et la fraîcheur sur le critique, tout en conservant le bénéfice des réplicas sur le reste."
         },
         {
           "id": "accept-stale-critical",
           "label": "Continuer de servir les lectures critiques depuis les réplicas, le retard finira par se résorber",
-          "competencyScores": { "replication-lag-handling": 0, "read-replica-routing": 0 },
+          "competencyScores": {
+            "replication-lag-handling": 0,
+            "read-replica-routing": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Laisser une donnée périmée faire foi sur un chemin critique corrompt la confiance dans le système (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-compromise" },
-        { "whenState": "default", "nextNodeId": "mission-reussie" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-compromise"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-reussie"
+        }
       ],
       "terminal": false
     },

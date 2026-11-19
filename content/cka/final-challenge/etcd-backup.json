@@ -4,8 +4,17 @@
   "title": "Sauvegarder et restaurer etcd sous pression",
   "objective": "Protéger et restaurer l'état complet du cluster : prendre un snapshot etcd vérifié avec les bons paramètres, puis restaurer dans un nouveau répertoire sans écraser les données vivantes.",
   "briefing": "Tu es l'administrateur d'un cluster kubeadm dont etcd n'a pas été sauvegardé depuis longtemps. Une opération risquée approche et tu veux un filet. En plein exercice, un collègue supprime par erreur un namespace entier d'objets : il faut restaurer l'état. etcd est la seule source de vérité du cluster, tout se joue sur la qualité de ta sauvegarde et de ta restauration.",
-  "competencies": ["etcd-snapshot", "etcd-restore", "data-integrity"],
-  "competencyWeights": { "etcd-snapshot": 35, "etcd-restore": 35, "data-integrity": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "etcd-snapshot",
+    "etcd-restore",
+    "data-integrity"
+  ],
+  "competencyWeights": {
+    "etcd-snapshot": 35,
+    "etcd-restore": 35,
+    "data-integrity": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-snapshot",
@@ -24,38 +33,65 @@
       "context": "etcd tourne en pod statique. Les bons paramètres (endpoint, certificats) se lisent dans `/etc/kubernetes/manifests/etcd.yaml`. Un snapshot sans vérification ne vaut rien.",
       "event": "Comment sauvegardes-tu etcd ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["etcd-snapshot", "data-integrity"],
+      "competencies": [
+        "etcd-snapshot",
+        "data-integrity"
+      ],
       "choices": [
         {
           "id": "snapshot-with-certs-verify",
           "label": "Lire le manifeste etcd pour récupérer endpoint et certificats, lancer `etcdctl snapshot save` avec `ETCDCTL_API=3`, puis vérifier le fichier avec `snapshot status`",
-          "competencyScores": { "etcd-snapshot": 35, "data-integrity": 25 },
+          "competencyScores": {
+            "etcd-snapshot": 35,
+            "data-integrity": 25
+          },
           "effects": [
-            { "variable": "etcdRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "etcdRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "On utilise les vrais certificats serveur et le bon endpoint, puis on vérifie le snapshot : une sauvegarde cohérente et restaurable, le réflexe d'examen."
         },
         {
           "id": "snapshot-no-verify",
           "label": "Prendre le snapshot mais sauter la vérification `snapshot status`, par manque de temps",
-          "competencyScores": { "etcd-snapshot": 15, "data-integrity": 10 },
+          "competencyScores": {
+            "etcd-snapshot": 15,
+            "data-integrity": 10
+          },
           "effects": [
-            { "variable": "etcdRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "etcdRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Un snapshot non vérifié peut être tronqué ou incohérent : on croit avoir un filet qui pourrait ne pas tenir au moment de restaurer."
         },
         {
           "id": "copy-data-dir",
           "label": "Copier à chaud le dossier `/var/lib/etcd` avec `cp` au lieu d'utiliser etcdctl",
-          "competencyScores": { "etcd-snapshot": 0, "data-integrity": 0 },
+          "competencyScores": {
+            "etcd-snapshot": 0,
+            "data-integrity": 0
+          },
           "effects": [
-            { "variable": "etcdRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "etcdRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Copier le data-dir pendant qu'etcd écrit donne une image incohérente, inutilisable pour restaurer. La sauvegarde passe par `etcdctl snapshot save`."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "choose-restore" }
+        {
+          "whenState": "default",
+          "nextNodeId": "choose-restore"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Un namespace d'objets a été supprimé. Tu disposes d'un snapshot. La restauration recrée un data-dir à partir du snapshot ; etcd tourne en pod statique piloté par le kubelet.",
       "event": "Comment restaures-tu l'état du cluster ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["etcd-restore", "data-integrity"],
+      "competencies": [
+        "etcd-restore",
+        "data-integrity"
+      ],
       "choices": [
         {
           "id": "restore-new-dir-repoint",
           "label": "Restaurer dans un NOUVEAU répertoire (`--data-dir=/var/lib/etcd-restore`), puis repointer `--data-dir` et le volume hostPath dans `etcd.yaml` pour que le kubelet recrée le pod",
-          "competencyScores": { "etcd-restore": 35, "data-integrity": 20 },
+          "competencyScores": {
+            "etcd-restore": 35,
+            "data-integrity": 20
+          },
           "effects": [
-            { "variable": "etcdRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "etcdRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "On restaure sans toucher aux données vivantes, puis on bascule etcd vers le nouveau répertoire : le kubelet redémarre le pod et l'état est rétabli proprement."
         },
         {
           "id": "restore-same-dir",
           "label": "Restaurer directement dans le data-dir existant pour éviter d'éditer le manifeste",
-          "competencyScores": { "etcd-restore": 12, "data-integrity": 8 },
+          "competencyScores": {
+            "etcd-restore": 12,
+            "data-integrity": 8
+          },
           "effects": [
-            { "variable": "etcdRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "etcdRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Restaurer par-dessus le data-dir vivant est risqué : si quelque chose cloche, on a perdu l'état courant sans point de retour. On restaure toujours dans un dossier neuf."
         },
         {
           "id": "delete-recreate-objects",
           "label": "Ignorer le snapshot et recréer à la main les objets supprimés de mémoire",
-          "competencyScores": { "etcd-restore": 0, "data-integrity": 0 },
+          "competencyScores": {
+            "etcd-restore": 0,
+            "data-integrity": 0
+          },
           "effects": [
-            { "variable": "etcdRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "etcdRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Reconstruire l'état de mémoire est illusoire et laisse des incohérences : la restauration etcd existe pour retrouver l'état exact d'avant l'incident."
         }
       ],
       "transitions": [
-        { "whenState": "etcdRisk >= 3", "nextNodeId": "etcd-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "etcdRisk >= 3",
+          "nextNodeId": "etcd-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +173,53 @@
       "context": "Une manipulation a laissé etcd dans un état incertain et le cluster ne retrouve pas son état antérieur.",
       "event": "Comment sauves-tu la situation ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["etcd-restore", "data-integrity"],
+      "competencies": [
+        "etcd-restore",
+        "data-integrity"
+      ],
       "choices": [
         {
           "id": "restore-verified-new-dir",
           "label": "Repartir du snapshot vérifié, restaurer dans un répertoire neuf, repointer le manifeste et laisser le kubelet recréer etcd, puis contrôler l'état du cluster",
-          "competencyScores": { "etcd-restore": 28, "data-integrity": 15 },
+          "competencyScores": {
+            "etcd-restore": 28,
+            "data-integrity": 15
+          },
           "effects": [
-            { "variable": "etcdRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "etcdRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Le snapshot vérifié est le point de retour fiable : une restauration propre dans un dossier neuf ramène le cluster à l'état attendu."
         },
         {
           "id": "overwrite-live-no-backup",
           "label": "Écraser le data-dir vivant avec une copie douteuse, faute de snapshot exploitable",
-          "competencyScores": { "etcd-restore": 0, "data-integrity": 0 },
+          "competencyScores": {
+            "etcd-restore": 0,
+            "data-integrity": 0
+          },
           "effects": [
-            { "variable": "dataIntegrity", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "dataIntegrity",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Écraser les données vivantes sans sauvegarde valide détruit l'état antérieur sans retour possible (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "dataIntegrity < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "dataIntegrity < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },

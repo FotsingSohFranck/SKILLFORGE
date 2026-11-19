@@ -4,8 +4,17 @@
   "title": "Sortir un nœud pour maintenance sans couper le service",
   "objective": "Contrôler le placement des charges : retirer un nœud pour maintenance avec cordon et drain, gérer les DaemonSets et réintégrer le nœud, sans interrompre les applications.",
   "briefing": "Tu administres un cluster dont un nœud doit passer en maintenance matérielle. Il porte des pods applicatifs actifs et un agent de logs déployé en DaemonSet. Une opération précédente a arrêté le nœud brutalement et provoqué une coupure. Tu dois cette fois vider le nœud proprement, puis le rendre à nouveau ordonnançable une fois la maintenance terminée.",
-  "competencies": ["node-maintenance", "pod-scheduling", "daemonset-placement"],
-  "competencyWeights": { "node-maintenance": 35, "pod-scheduling": 35, "daemonset-placement": 30 },
+  "introConcept": "fc-orchestration",
+  "competencies": [
+    "node-maintenance",
+    "pod-scheduling",
+    "daemonset-placement"
+  ],
+  "competencyWeights": {
+    "node-maintenance": 35,
+    "pod-scheduling": 35,
+    "daemonset-placement": 30
+  },
   "passThreshold": 80,
   "renforceThreshold": 55,
   "initialNodeId": "choose-drain",
@@ -24,38 +33,65 @@
       "context": "Le nœud à maintenir fait tourner des pods actifs. Il faut l'empêcher d'accueillir de nouveaux pods puis évacuer les existants vers le reste du cluster.",
       "event": "Comment sors-tu le nœud du service ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["node-maintenance", "pod-scheduling"],
+      "competencies": [
+        "node-maintenance",
+        "pod-scheduling"
+      ],
       "choices": [
         {
           "id": "cordon-then-drain",
           "label": "`kubectl cordon` pour le rendre non planifiable, puis `kubectl drain --ignore-daemonsets` pour évacuer les pods vers d'autres nœuds",
-          "competencyScores": { "node-maintenance": 35, "pod-scheduling": 25 },
+          "competencyScores": {
+            "node-maintenance": 35,
+            "pod-scheduling": 25
+          },
           "effects": [
-            { "variable": "schedRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "schedRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Cordon puis drain est la séquence de maintenance : les pods sont replanifiés ailleurs avant toute intervention, le service reste disponible."
         },
         {
           "id": "drain-no-check",
           "label": "Lancer le drain sans vérifier que le reste du cluster a la capacité d'accueillir les pods évacués",
-          "competencyScores": { "node-maintenance": 15, "pod-scheduling": 10 },
+          "competencyScores": {
+            "node-maintenance": 15,
+            "pod-scheduling": 10
+          },
           "effects": [
-            { "variable": "schedRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "schedRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Drainer sans capacité de repli laisse les pods évacués en Pending : le service se dégrade faute de place ailleurs. On vérifie la capacité d'abord."
         },
         {
           "id": "power-off-node",
           "label": "Éteindre directement le nœud pour la maintenance, les pods redémarreront ailleurs tout seuls",
-          "competencyScores": { "node-maintenance": 0, "pod-scheduling": 0 },
+          "competencyScores": {
+            "node-maintenance": 0,
+            "pod-scheduling": 0
+          },
           "effects": [
-            { "variable": "schedRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "schedRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Couper le nœud sans drain tue brutalement ses pods : coupure immédiate et replanification désordonnée. C'est l'erreur qui avait causé l'incident."
         }
       ],
       "transitions": [
-        { "whenState": "default", "nextNodeId": "handle-daemonsets" }
+        {
+          "whenState": "default",
+          "nextNodeId": "handle-daemonsets"
+        }
       ],
       "terminal": false
     },
@@ -65,39 +101,69 @@
       "context": "Le drain signale des pods gérés par un DaemonSet (agent de logs), qui par conception tournent sur chaque nœud. La maintenance terminée, il faut remettre le nœud en service.",
       "event": "Comment gères-tu le DaemonSet et la remise en service ?",
       "interactionType": "SINGLE_CHOICE",
-      "competencies": ["daemonset-placement", "node-maintenance"],
+      "competencies": [
+        "daemonset-placement",
+        "node-maintenance"
+      ],
       "choices": [
         {
           "id": "ignore-daemonsets-uncordon",
           "label": "Laisser `--ignore-daemonsets` gérer l'agent (normal qu'il reste), faire la maintenance, puis `kubectl uncordon` pour réaccueillir des pods",
-          "competencyScores": { "daemonset-placement": 30, "node-maintenance": 20 },
+          "competencyScores": {
+            "daemonset-placement": 30,
+            "node-maintenance": 20
+          },
           "effects": [
-            { "variable": "schedRisk", "op": "DECREASE", "value": 2 }
+            {
+              "variable": "schedRisk",
+              "op": "DECREASE",
+              "value": 2
+            }
           ],
           "rationale": "Les pods de DaemonSet ne se drainent pas comme les autres : `--ignore-daemonsets` est attendu. Après maintenance, `uncordon` rend le nœud ordonnançable."
         },
         {
           "id": "delete-daemonset",
           "label": "Supprimer le DaemonSet pour que le drain se termine sans l'option `--ignore-daemonsets`",
-          "competencyScores": { "daemonset-placement": 10, "node-maintenance": 10 },
+          "competencyScores": {
+            "daemonset-placement": 10,
+            "node-maintenance": 10
+          },
           "effects": [
-            { "variable": "schedRisk", "op": "INCREASE", "value": 1 }
+            {
+              "variable": "schedRisk",
+              "op": "INCREASE",
+              "value": 1
+            }
           ],
           "rationale": "Supprimer le DaemonSet retire l'agent de TOUS les nœuds, pas seulement celui en maintenance : effet collatéral large pour un simple drain."
         },
         {
           "id": "forget-uncordon",
           "label": "Oublier le `uncordon` après la maintenance et passer à autre chose",
-          "competencyScores": { "daemonset-placement": 0, "node-maintenance": 0 },
+          "competencyScores": {
+            "daemonset-placement": 0,
+            "node-maintenance": 0
+          },
           "effects": [
-            { "variable": "schedRisk", "op": "INCREASE", "value": 3 }
+            {
+              "variable": "schedRisk",
+              "op": "INCREASE",
+              "value": 3
+            }
           ],
           "rationale": "Un nœud laissé cordon reste exclu de l'ordonnancement : sa capacité est perdue, et sous charge le cluster manque de place. On doit le rouvrir."
         }
       ],
       "transitions": [
-        { "whenState": "schedRisk >= 3", "nextNodeId": "sched-incident" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "schedRisk >= 3",
+          "nextNodeId": "sched-incident"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
@@ -107,30 +173,53 @@
       "context": "À la suite des choix précédents, des pods restent bloqués ou le cluster manque de capacité et le service se dégrade.",
       "event": "Comment rétablis-tu la disponibilité ?",
       "interactionType": "DIAGNOSIS",
-      "competencies": ["node-maintenance", "pod-scheduling"],
+      "competencies": [
+        "node-maintenance",
+        "pod-scheduling"
+      ],
       "choices": [
         {
           "id": "uncordon-rebalance",
           "label": "Rouvrir les nœuds indûment cordon, vérifier la capacité disponible et laisser l'ordonnanceur replacer les pods Pending",
-          "competencyScores": { "node-maintenance": 25, "pod-scheduling": 15 },
+          "competencyScores": {
+            "node-maintenance": 25,
+            "pod-scheduling": 15
+          },
           "effects": [
-            { "variable": "schedRisk", "op": "DECREASE", "value": 3 }
+            {
+              "variable": "schedRisk",
+              "op": "DECREASE",
+              "value": 3
+            }
           ],
           "rationale": "Restaurer la capacité ordonnançable et laisser le scheduler rééquilibrer ramène les pods en Running : le service se rétablit."
         },
         {
           "id": "ignore-pending",
           "label": "Laisser les pods en Pending, en pariant qu'ils finiront par se placer d'eux-mêmes",
-          "competencyScores": { "node-maintenance": 0, "pod-scheduling": 0 },
+          "competencyScores": {
+            "node-maintenance": 0,
+            "pod-scheduling": 0
+          },
           "effects": [
-            { "variable": "serviceHealth", "op": "DECREASE", "value": 1 }
+            {
+              "variable": "serviceHealth",
+              "op": "DECREASE",
+              "value": 1
+            }
           ],
           "rationale": "Des pods Pending faute de capacité ne se débloquent pas tout seuls : le service reste dégradé, l'interruption se prolonge (éliminatoire)."
         }
       ],
       "transitions": [
-        { "whenState": "serviceHealth < 0", "nextNodeId": "mission-failed" },
-        { "whenState": "default", "nextNodeId": "mission-success" }
+        {
+          "whenState": "serviceHealth < 0",
+          "nextNodeId": "mission-failed"
+        },
+        {
+          "whenState": "default",
+          "nextNodeId": "mission-success"
+        }
       ],
       "terminal": false
     },
