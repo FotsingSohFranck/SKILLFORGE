@@ -1800,7 +1800,7 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
     Décision à acter : où stocker `introConcept` (au `ScenarioDefinition`, non notant) — à confirmer
     avant 93a.
 
-- 🚧 **SF-95 — Épic : épreuve de maîtrise adaptative par nœud (évaluation finale profonde)**
+- 🚧 **SF-95 — Épic : épreuve de maîtrise adaptative par nœud (évaluation finale profonde)** — pilote `caching` livré et démontré en live ; reste la généralisation (SF-95e)
   - **But** (validé avec le PO) : l'évaluation finale d'un nœud devient une **épreuve de maîtrise**
     longue et adaptative. ~**100-150 bonnes réponses** (chemin « tout juste ») pour valider ; chaque
     erreur ouvre des **branches de remédiation** → **400-600** questions vues pour qui se trompe.
@@ -1819,10 +1819,15 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
       upsert par nœud, services start/answer/état, API `/api/v1/mastery/**`, sécurité import INSTRUCTOR/ADMIN.
       Tests : `MasteryRunTest` (3) + `MasteryPlayServiceTest` (3). **Dette** : tests Testcontainers des
       adaptateurs R2DBC à ajouter ; validation pivot à durcir (≥ M questions par compétence×palier).
-    - ⬜ **SF-95c — Contenu pilote** : ~100-150 questions `caching` + remédiations (agents + validation dure).
-    - ⬜ **SF-95d — Frontend immersif** : runner une-question-à-la-fois (feedback + explication immédiate),
-      barre de progression de maîtrise, écran de résultat par compétence. Démo live.
-    - ⬜ **SF-95e — Déploiement** : généraliser aux 311 nœuds par vagues une fois le pilote validé.
+    - ✅ **SF-95c — Contenu pilote** : `content/backend/mastery/caching.json` = **144 questions** (4 compétences
+      × 12/palier, MCQ/TRUE_FALSE/MULTI, justifications + remédiations) générées par 4 agents parallèles.
+      `validate` ✓. Ingestion câblée (`ingest.mjs` étape 8, POST `/mastery/import`), ingéré en local.
+    - ✅ **SF-95d — Frontend immersif** : `MasteryPage` (runner une-question-à-la-fois, feedback + justification
+      immédiats, barre de maîtrise, badge Remédiation, écran de résultat), `api/mastery.ts`, route
+      `/mastery/:nodeId`, bouton sur `NodePage`. **Démo live validée** (pilote `caching`, GIF capturé).
+      Dette : écran de résultat **par compétence** (le step n'expose que la maîtrise globale).
+    - ⬜ **SF-95e — Déploiement** : généraliser aux 311 nœuds par vagues (agents) ; endpoint de disponibilité
+      pour masquer le bouton sur les nœuds sans banque ; durcir validation pivot (≥ M par compétence×palier).
   - **Notes** : échelle énorme (100×311 ≈ 31k min, 100-150k avec branches) ⇒ pipeline de génération +
     pilote avant tout déroulé. Remplace/complète le Final Challenge court (SF-94) comme évaluation finale.
 

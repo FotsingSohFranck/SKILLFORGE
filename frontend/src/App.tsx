@@ -20,6 +20,7 @@ import { ChallengePage } from './pages/ChallengePage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ExamPage } from './pages/ExamPage'
 import { FinalChallengePage } from './pages/FinalChallengePage'
+import { MasteryPage } from './pages/MasteryPage'
 import { LessonPage } from './pages/LessonPage'
 import { MyPathsPage } from './pages/MyPathsPage'
 import { NodePage } from './pages/NodePage'
@@ -141,6 +142,8 @@ function AnimatedRoutes() {
         {/* Final Challenge : « salle d'épreuve » plein cadre, hors AppLayout (ni sidebar, ni
             barre XP, ni recherche) — l'apprenant n'a que l'essentiel de la mission (SF-93d). */}
         <Route path="final-challenge/:nodeId" element={<FinalChallengePage />} />
+        {/* Épreuve de maîtrise : runner immersif plein cadre, une question à la fois (SF-95). */}
+        <Route path="mastery/:nodeId" element={<MasteryPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

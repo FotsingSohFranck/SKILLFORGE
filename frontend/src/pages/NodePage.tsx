@@ -227,6 +227,19 @@ export function NodePage() {
                   </div>
                 </Card>
               )}
+
+              <Card title="Épreuve de maîtrise">
+                <p className={styles.summary}>
+                  Une évaluation adaptative en profondeur : une centaine de questions sur le chemin
+                  sans faute, bien davantage si tu te trompes. La maîtrise se gagne compétence par
+                  compétence, en difficulté croissante.
+                </p>
+                <div className={styles.actions}>
+                  <Button onClick={() => navigate(`/mastery/${node.id}`)}>
+                    Passer l’épreuve de maîtrise
+                  </Button>
+                </div>
+              </Card>
             </>
           )
         }}

@@ -1,0 +1,254 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import {
+  type MasteryAnswer,
+  type MasterySession,
+  type MasteryStep,
+  answerMastery,
+  startMastery,
+} from '../api/mastery'
+import { ApiError } from '../api/types'
+import { Button } from '../components/Button'
+import styles from './MasteryPage.module.css'
+
+type Phase = 'loading' | 'error' | 'briefing' | 'playing' | 'result'
+
+const DIFFICULTY_LABEL: Record<number, string> = { 1: 'Fondamentaux', 2: 'Intermédiaire', 3: 'Expert' }
+
+export function MasteryPage() {
+  const { nodeId = '' } = useParams()
+  const navigate = useNavigate()
+  const [phase, setPhase] = useState<Phase>('loading')
+  const [session, setSession] = useState<MasterySession | null>(null)
+  const [step, setStep] = useState<MasteryStep | null>(null)
+  const [selected, setSelected] = useState<number[]>([])
+  const [feedback, setFeedback] = useState<MasteryAnswer | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const started = useRef(false)
+
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    startMastery(nodeId)
+      .then((s) => {
+        setSession(s)
+        setStep(s.step)
+        setPhase(s.step.question ? 'briefing' : 'result')
+      })
+      .catch((e) => {
+        setError(e instanceof ApiError ? e.message : 'Épreuve indisponible pour ce nœud.')
+        setPhase('error')
+      })
+  }, [nodeId])
+
+  const question = step?.question ?? null
+  const isMulti = question?.type === 'MULTI'
+
+  function toggle(i: number) {
+    if (feedback) return
+    if (isMulti) {
+      setSelected((prev) => (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]))
+    } else {
+      setSelected([i])
+    }
+  }
+
+  function validate() {
+    if (!session || selected.length === 0 || feedback || submitting) return
+    setSubmitting(true)
+    answerMastery(session.attemptId, selected)
+      .then((ans) => setFeedback(ans))
+      .catch((e) => {
+        setError(e instanceof ApiError ? e.message : 'Envoi impossible.')
+        setPhase('error')
+      })
+      .finally(() => setSubmitting(false))
+  }
+
+  function next() {
+    if (!feedback) return
+    const ns = feedback.next
+    setStep(ns)
+    setSelected([])
+    setFeedback(null)
+    if (!ns.question) setPhase('result')
+  }
+
+  if (phase === 'loading') {
+    return (
+      <div className={styles.shell}>
+        <div className={styles.center}>Préparation de l’épreuve…</div>
+      </div>
+    )
+  }
+
+  if (phase === 'error') {
+    return (
+      <div className={styles.shell}>
+        <div className={styles.center}>
+          <p className={styles.errorMsg}>{error}</p>
+          <Button variant="secondary" onClick={() => navigate(`/nodes/${nodeId}`)}>
+            Retour au nœud
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (phase === 'briefing' && session) {
+    return (
+      <div className={styles.shell}>
+        <div className={styles.briefing}>
+          <p className={styles.kicker}>Épreuve de maîtrise</p>
+          <h1 className={styles.title}>{session.title}</h1>
+          {session.objective && <p className={styles.objective}>{session.objective}</p>}
+          <div className={styles.rules}>
+            <p>
+              Atteindre la maîtrise demande environ <strong>{session.passTarget}</strong> bonnes
+              réponses sur le chemin sans faute. Chaque erreur ouvre de la remédiation : plus on se
+              trompe, plus l’épreuve est longue. La maîtrise se gagne compétence par compétence, en
+              difficulté croissante.
+            </p>
+          </div>
+          <div className={styles.chips}>
+            {session.competencies.map((c) => (
+              <span key={c.key} className={styles.chip}>
+                {c.label}
+              </span>
+            ))}
+          </div>
+          <div className={styles.actions}>
+            <Button variant="ghost" onClick={() => navigate(`/nodes/${nodeId}`)}>
+              Plus tard
+            </Button>
+            <Button onClick={() => setPhase('playing')}>Commencer l’épreuve</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (phase === 'result' && step) {
+    const passed = step.status === 'PASSED'
+    return (
+      <div className={styles.shell}>
+        <div className={styles.result}>
+          <p className={styles.kicker}>{session?.title}</p>
+          <h1 className={`${styles.verdict} ${passed ? styles.ok : styles.ko}`}>
+            {passed ? 'Maîtrise atteinte' : 'Épreuve non validée'}
+          </h1>
+          <p className={styles.verdictSub}>
+            {passed
+              ? 'Toutes les compétences du nœud sont maîtrisées, en difficulté croissante.'
+              : 'Le budget d’erreurs a été dépassé. Révise les points faibles puis retente.'}
+          </p>
+          <div className={styles.stats}>
+            <div className={styles.stat}>
+              <span className={styles.statValue}>{step.served}</span>
+              <span className={styles.statLabel}>questions vues</span>
+            </div>
+            <div className={styles.stat}>
+              <span className={styles.statValue}>{step.correctTotal}</span>
+              <span className={styles.statLabel}>bonnes réponses</span>
+            </div>
+            <div className={styles.stat}>
+              <span className={styles.statValue}>{step.wrongTotal}</span>
+              <span className={styles.statLabel}>erreurs</span>
+            </div>
+            <div className={styles.stat}>
+              <span className={styles.statValue}>{Math.round(step.masteryProgress * 100)}%</span>
+              <span className={styles.statLabel}>maîtrise</span>
+            </div>
+          </div>
+          <div className={styles.actions}>
+            <Button onClick={() => navigate(`/nodes/${nodeId}`)}>Retour au nœud</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // phase 'playing'
+  if (!question || !step) return null
+  return (
+    <div className={styles.shell}>
+      <header className={styles.hud}>
+        <button className={styles.quit} onClick={() => navigate(`/nodes/${nodeId}`)}>
+          ✕ Quitter
+        </button>
+        <div className={styles.progressWrap}>
+          <div className={styles.progressBar}>
+            <span style={{ width: `${Math.round(step.masteryProgress * 100)}%` }} />
+          </div>
+          <span className={styles.progressLabel}>
+            Maîtrise {Math.round(step.masteryProgress * 100)}% · {step.correctTotal} justes ·{' '}
+            {step.wrongTotal} erreurs
+          </span>
+        </div>
+      </header>
+
+      <main className={styles.stage}>
+        <div className={styles.qmeta}>
+          <span className={`${styles.badge} ${styles[`d${question.difficulty}`]}`}>
+            {DIFFICULTY_LABEL[question.difficulty] ?? `Niveau ${question.difficulty}`}
+          </span>
+          {question.remediation && <span className={styles.remedBadge}>Remédiation</span>}
+          {isMulti && <span className={styles.multiHint}>Plusieurs réponses</span>}
+        </div>
+
+        <h2 className={styles.prompt}>{question.prompt}</h2>
+        {question.code && <pre className={styles.code}>{question.code}</pre>}
+
+        <ul className={styles.options}>
+          {question.options.map((label, i) => {
+            const chosen = selected.includes(i)
+            const reveal = feedback != null
+            const cls = [
+              styles.option,
+              chosen ? styles.chosen : '',
+              reveal && chosen ? (feedback!.correct ? styles.right : styles.wrong) : '',
+            ]
+              .filter(Boolean)
+              .join(' ')
+            return (
+              <li key={i}>
+                <button className={cls} onClick={() => toggle(i)} disabled={reveal}>
+                  <span className={styles.marker}>{isMulti ? (chosen ? '☑' : '☐') : '○'}</span>
+                  <span>{label}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+
+        {feedback && (
+          <div className={`${styles.feedback} ${feedback.correct ? styles.fbOk : styles.fbKo}`}>
+            <p className={styles.fbVerdict}>
+              {feedback.correct ? '✓ Bonne réponse' : '✗ Réponse incorrecte'}
+              {!feedback.graded && <span className={styles.fbRenfort}> · renfort (non noté)</span>}
+            </p>
+            {feedback.justification && <p className={styles.fbText}>{feedback.justification}</p>}
+            {feedback.remediation && (
+              <p className={styles.fbRemed}>
+                <strong>À retenir :</strong> {feedback.remediation}
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className={styles.actions}>
+          {feedback ? (
+            <Button onClick={next}>
+              {feedback.next.question ? 'Continuer' : 'Voir le résultat'}
+            </Button>
+          ) : (
+            <Button onClick={validate} disabled={selected.length === 0 || submitting}>
+              {submitting ? 'Validation…' : 'Valider'}
+            </Button>
+          )}
+        </div>
+      </main>
+    </div>
+  )
+}

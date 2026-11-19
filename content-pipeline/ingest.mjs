@@ -102,7 +102,8 @@ async function ingestParcours(opts, dir, token, state) {
   if (errs.length) {
     throw new Error(`validation échouée (${errs.length}) :\n    ${errs.join('\n    ')}`)
   }
-  const { roadmap, contents, quizzes, challenges, finalChallenges, exams, practicals } = loadParcoursDocs(dir)
+  const { roadmap, contents, quizzes, challenges, finalChallenges, masteryTests, exams, practicals } =
+    loadParcoursDocs(dir)
   const base = opts.api
 
   const step = async (key, payload, fn) => {
@@ -283,6 +284,17 @@ async function ingestParcours(opts, dir, token, state) {
     }
     await step(`practical:${data.node}`, body, () =>
       api(base, 'POST', `/api/v1/lab/nodes/${nodeId}/practical/import`, { token, body }),
+    )
+  }
+
+  // 8. Épreuves de maîtrise (évaluation, SF-95). Upsert par nœud ; nodeId résolu depuis le slug.
+  for (const { file, data } of masteryTests ?? []) {
+    const nodeId = nodeIdBySlug.get(data.node)
+    if (!nodeId) throw new Error(`épreuve de maîtrise ${basename(file)} : nœud « ${data.node} » absent du graphe`)
+    const { node, ...rest } = data
+    const body = { ...rest, nodeId }
+    await step(`mastery:${data.node}`, body, () =>
+      api(base, 'POST', '/api/v1/mastery/import', { token, body }),
     )
   }
 }
