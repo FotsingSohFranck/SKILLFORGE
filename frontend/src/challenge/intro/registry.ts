@@ -1,7 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 import type { IntroConceptProps } from './types'
-import { makeFamilyIntro } from './concepts/family/FamilyIntro'
-import { FAMILIES } from './concepts/family/families'
 
 /** Un composant de concept, éventuellement chargé à la demande (`lazy`). */
 export type IntroConceptComponent =
@@ -19,14 +17,14 @@ const CONCEPTS: Record<string, IntroConceptComponent> = {
   // Cinématique « riche » sur-mesure (photos étalonnées), réservée au nœud caching.
   'dossier-enquete': lazy(() => import('./concepts/dossier/DossierEnqueteIntro')),
   // Cinématiques « par famille » (SF-93c), rendu photographique : vraies photos Pexels
-  // étalonnées, chargées en lazy pour ne pas peser sur le bundle initial.
+  // étalonnées (moteur PhotoScene), chargées en lazy pour ne pas peser sur le bundle initial.
   'fc-orchestration': lazy(() => import('./concepts/family/orchestration/OrchestrationIntro')),
-  // Familles encore en rendu icônes (CSS/SVG), migrées vers la photo au fil de l'eau.
-  ...Object.fromEntries(
-    Object.keys(FAMILIES)
-      .filter((slug) => slug !== 'fc-orchestration')
-      .map((slug) => [slug, makeFamilyIntro(slug as keyof typeof FAMILIES)]),
-  ),
+  'fc-cloud': lazy(() => import('./concepts/family/cloud/CloudIntro')),
+  'fc-data': lazy(() => import('./concepts/family/data/DataIntro')),
+  'fc-security': lazy(() => import('./concepts/family/security/SecurityIntro')),
+  'fc-code': lazy(() => import('./concepts/family/code/CodeIntro')),
+  'fc-architecture': lazy(() => import('./concepts/family/architecture/ArchitectureIntro')),
+  'fc-ai': lazy(() => import('./concepts/family/ai/AiIntro')),
 }
 
 /** Résout le composant de concept pour un slug, ou `null` si aucun (⇒ intro générique). */
