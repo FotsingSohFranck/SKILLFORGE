@@ -1788,10 +1788,11 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
       **glassmorphism**. « Consulter les cours » n'ouvre plus de nouvel onglet : le rendu des
       sections est extrait dans un composant partagé **`LessonSections`** (réutilisé par `LessonPage`,
       sans régression) et affiché dans un **lecteur intégré** au panneau, sans quitter la mission.
-    - ✅ **SF-93c — Lot de cinématiques par famille** — **FAIT** : moteur unique `FamilyIntro`
-      (CSS/SVG, aucun asset) décliné par config de famille (accent, motif, tampon, icônes).
-      7 familles au registre — `fc-orchestration` (k8s/kcna/cka/ckad/docker/dapr), `fc-cloud`
-      (terraform/aws), `fc-data` (backend/backend-performance), `fc-security` (api-security),
+    - ✅ **SF-93c — Lot de cinématiques par famille** — **FAIT (rendu photo)** : moteur unique
+      `PhotoScene` (rendu film — photo d'ambiance étalonnée + cartes polaroid de **vraies photos**
+      Pexels qui s'assemblent) décliné par config de famille (accent, tampon, images). 7 familles
+      (modules lazy + `assets/CREDITS.md`) — `fc-orchestration` (k8s/kcna/cka/ckad/docker/dapr),
+      `fc-cloud` (terraform/aws), `fc-data` (backend/backend-performance), `fc-security` (api-security),
       `fc-code` (rust/java-17-21), `fc-architecture` (software-design/software-architect),
       `fc-ai` (prompt-engineering). `introConcept` posé sur 309 scénarios (demo = générique témoin) ;
       `dossier-enquete` reste réservé au nœud caching. Vérifié en live (frontend rebuildé).
