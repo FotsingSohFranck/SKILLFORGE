@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (168/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (179/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -189,17 +189,17 @@
 - [x] rust/projet-cli
 
 ## software-design (22)
-- [ ] software-design/clean-code
-- [ ] software-design/clean-code-practices
-- [ ] software-design/programming-paradigms
-- [ ] software-design/oop-principles
-- [ ] software-design/oop-constructs
-- [ ] software-design/solid
-- [ ] software-design/dry-yagni-kiss
-- [ ] software-design/other-design-principles
-- [ ] software-design/gof-patterns
-- [ ] software-design/posa-component-principles
-- [ ] software-design/coupling-cohesion
+- [x] software-design/clean-code
+- [x] software-design/clean-code-practices
+- [x] software-design/programming-paradigms
+- [x] software-design/oop-principles
+- [x] software-design/oop-constructs
+- [x] software-design/solid
+- [x] software-design/dry-yagni-kiss
+- [x] software-design/other-design-principles
+- [x] software-design/gof-patterns
+- [x] software-design/posa-component-principles
+- [x] software-design/coupling-cohesion
 - [ ] software-design/boundaries-policy-detail
 - [ ] software-design/structural-styles
 - [ ] software-design/messaging-styles
