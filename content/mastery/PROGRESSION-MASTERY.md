@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (190/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (202/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -213,18 +213,18 @@
 - [x] software-design/architecture-decisions
 
 ## software-architect (23)
-- [ ] software-architect/what-is-architecture
-- [ ] software-architect/what-is-architect
-- [ ] software-architect/levels-of-architecture
-- [ ] software-architect/tech-decisions
-- [ ] software-architect/requirements-elicitation
-- [ ] software-architect/documentation
-- [ ] software-architect/enforcing-standards
-- [ ] software-architect/collaborate-coach
-- [ ] software-architect/decision-making
-- [ ] software-architect/communication-estimation
-- [ ] software-architect/programming-languages
-- [ ] software-architect/patterns-principles
+- [x] software-architect/what-is-architecture
+- [x] software-architect/what-is-architect
+- [x] software-architect/levels-of-architecture
+- [x] software-architect/tech-decisions
+- [x] software-architect/requirements-elicitation
+- [x] software-architect/documentation
+- [x] software-architect/enforcing-standards
+- [x] software-architect/collaborate-coach
+- [x] software-architect/decision-making
+- [x] software-architect/communication-estimation
+- [x] software-architect/programming-languages
+- [x] software-architect/patterns-principles
 - [ ] software-architect/architectural-styles
 - [ ] software-architect/frontend-architecture
 - [ ] software-architect/apis-integrations
