@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (202/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (213/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -225,17 +225,17 @@
 - [x] software-architect/communication-estimation
 - [x] software-architect/programming-languages
 - [x] software-architect/patterns-principles
-- [ ] software-architect/architectural-styles
-- [ ] software-architect/frontend-architecture
-- [ ] software-architect/apis-integrations
-- [ ] software-architect/networks
-- [ ] software-architect/messaging
-- [ ] software-architect/operations-devops
-- [ ] software-architect/security
-- [ ] software-architect/working-with-data
-- [ ] software-architect/tools
-- [ ] software-architect/management-methodologies
-- [ ] software-architect/enterprise-software
+- [x] software-architect/architectural-styles
+- [x] software-architect/frontend-architecture
+- [x] software-architect/apis-integrations
+- [x] software-architect/networks
+- [x] software-architect/messaging
+- [x] software-architect/operations-devops
+- [x] software-architect/security
+- [x] software-architect/working-with-data
+- [x] software-architect/tools
+- [x] software-architect/management-methodologies
+- [x] software-architect/enterprise-software
 
 ## backend (26)
 - [ ] backend/internet
