@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (179/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (190/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -200,17 +200,17 @@
 - [x] software-design/gof-patterns
 - [x] software-design/posa-component-principles
 - [x] software-design/coupling-cohesion
-- [ ] software-design/boundaries-policy-detail
-- [ ] software-design/structural-styles
-- [ ] software-design/messaging-styles
-- [ ] software-design/distributed-styles
-- [ ] software-design/layered-hexagonal
-- [ ] software-design/ddd
-- [ ] software-design/mvc
-- [ ] software-design/monolith-vs-microservices
-- [ ] software-design/event-sourcing-cqrs
-- [ ] software-design/enterprise-patterns
-- [ ] software-design/architecture-decisions
+- [x] software-design/boundaries-policy-detail
+- [x] software-design/structural-styles
+- [x] software-design/messaging-styles
+- [x] software-design/distributed-styles
+- [x] software-design/layered-hexagonal
+- [x] software-design/ddd
+- [x] software-design/mvc
+- [x] software-design/monolith-vs-microservices
+- [x] software-design/event-sourcing-cqrs
+- [x] software-design/enterprise-patterns
+- [x] software-design/architecture-decisions
 
 ## software-architect (23)
 - [ ] software-architect/what-is-architecture
