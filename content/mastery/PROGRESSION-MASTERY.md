@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (148/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (158/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -167,16 +167,16 @@
 - [x] kubernetes/cluster-operations
 
 ## rust (20)
-- [ ] rust/why-rust
-- [ ] rust/cargo
-- [ ] rust/variables-types
-- [ ] rust/controle-flux
-- [ ] rust/ownership
-- [ ] rust/references-emprunts
-- [ ] rust/slices-chaines
-- [ ] rust/lifetimes
-- [ ] rust/structs
-- [ ] rust/enums-pattern
+- [x] rust/why-rust
+- [x] rust/cargo
+- [x] rust/variables-types
+- [x] rust/controle-flux
+- [x] rust/ownership
+- [x] rust/references-emprunts
+- [x] rust/slices-chaines
+- [x] rust/lifetimes
+- [x] rust/structs
+- [x] rust/enums-pattern
 - [ ] rust/collections
 - [ ] rust/error-handling
 - [ ] rust/traits-generics
