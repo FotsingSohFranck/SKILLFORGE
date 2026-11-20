@@ -1,0 +1,1794 @@
+{
+  "ref": "mastery-storage-volumes",
+  "node": "storage-volumes",
+  "title": "Épreuve de maîtrise — Stockage & volumes",
+  "objective": "Valider la maîtrise du stockage Kubernetes : volumes éphémères et persistants (PV, PVC, StorageClass), CSI et applications avec état, topologie (volumeBindingMode, reclaimPolicy), puis expansion, snapshots et cycle de vie des PVC.",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    { "key": "volumes-pv-pvc", "label": "Volumes, PV, PVC & StorageClass", "weight": 25 },
+    { "key": "csi-stateful", "label": "CSI, modes d'accès & applications avec état", "weight": 25 },
+    { "key": "binding-topologie", "label": "volumeBindingMode, topologie & reclaimPolicy", "weight": 25 },
+    { "key": "expansion-snapshots", "label": "Expansion, snapshots & cycle de vie", "weight": 25 }
+  ],
+  "questions": [
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 1,
+      "subtheme": "Système de fichiers éphémère",
+      "type": "MCQ",
+      "prompt": "Par défaut, qu'arrive-t-il aux données écrites sur le disque d'un pod quand ce pod meurt ?",
+      "justification": "Le système de fichiers d'un pod est éphémère : tout ce qu'il écrit disparaît quand le pod est supprimé ou redémarré. C'est pourquoi une base de données sans volume persistant perdrait ses données.",
+      "remediation": "Revois la section « Le problème : les données d'un pod s'effacent » : l'éphémère, c'est le tableau blanc qu'on efface en quittant la salle.",
+      "options": [
+        { "label": "Elles disparaissent, le système de fichiers du pod est éphémère", "correct": true },
+        { "label": "Elles sont automatiquement sauvegardées dans un PersistentVolume", "correct": false },
+        { "label": "Elles sont copiées sur tous les autres pods du cluster", "correct": false },
+        { "label": "Elles restent sur le nœud et sont rechargées au prochain pod", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 1,
+      "subtheme": "Volume éphémère emptyDir",
+      "type": "MCQ",
+      "prompt": "Quel est le volume éphémère le plus simple, un « dossier vide » créé au démarrage du pod ?",
+      "justification": "emptyDir est un dossier vide créé au démarrage du pod ; plusieurs conteneurs du même pod peuvent y écrire pour se partager des fichiers, mais il s'efface quand le pod meurt.",
+      "remediation": "Revois « La solution : un volume, éphémère ou persistant » : emptyDir est le brouillon qu'on jette en sortant.",
+      "options": [
+        { "label": "emptyDir", "correct": true },
+        { "label": "PersistentVolume", "correct": false },
+        { "label": "StorageClass", "correct": false },
+        { "label": "VolumeSnapshot", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 1,
+      "subtheme": "Montage du PVC par le pod",
+      "type": "MCQ",
+      "prompt": "Pour utiliser du stockage persistant, qu'est-ce que le pod monte concrètement ?",
+      "justification": "Le pod monte le PVC (la demande), jamais le PV directement. Kubernetes se charge de lier le PVC au PV correspondant.",
+      "remediation": "Revois « PV, PVC & StorageClass » : le PVC est ta demande de location, Kubernetes t'attribue l'appartement (le PV).",
+      "options": [
+        { "label": "Le PersistentVolumeClaim (PVC)", "correct": true },
+        { "label": "Le PersistentVolume (PV) directement", "correct": false },
+        { "label": "La StorageClass directement", "correct": false },
+        { "label": "Le disque cloud par son identifiant brut", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 1,
+      "subtheme": "Rôle du PersistentVolume",
+      "type": "MCQ",
+      "prompt": "Que représente un PersistentVolume (PV) ?",
+      "justification": "Le PV représente un morceau de stockage réel déjà existant (un disque cloud, un partage réseau) : c'est l'offre, « voici 10 Go de disque disponibles ».",
+      "remediation": "Revois « PV, PVC & StorageClass » : le PV est l'appartement libre dans l'immeuble.",
+      "options": [
+        { "label": "Un morceau de stockage réel disponible, côté Kubernetes", "correct": true },
+        { "label": "Une demande de stockage faite par l'application", "correct": false },
+        { "label": "Un modèle automatisant la création de disques", "correct": false },
+        { "label": "Un conteneur spécialisé dans l'écriture de fichiers", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 1,
+      "subtheme": "Signification de PVC",
+      "type": "MCQ",
+      "prompt": "Que signifie le sigle PVC dans Kubernetes ?",
+      "justification": "PVC signifie PersistentVolumeClaim : une demande (claim = réclamation) de stockage faite par l'application, par exemple « j'ai besoin de 10 Go en lecture-écriture ».",
+      "remediation": "Revois le vocabulaire : claim = réclamation/demande ; le PVC demande, l'infrastructure fournit.",
+      "options": [
+        { "label": "PersistentVolumeClaim, une demande de stockage", "correct": true },
+        { "label": "PersistentVolumeController, un contrôleur de disques", "correct": false },
+        { "label": "PodVolumeCache, un cache local du pod", "correct": false },
+        { "label": "PrivateVolumeContainer, un conteneur de stockage", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 1,
+      "subtheme": "Provisionnement dynamique",
+      "type": "MCQ",
+      "prompt": "Que fait le provisionnement dynamique via une StorageClass ?",
+      "justification": "Avec une StorageClass, dès qu'un PVC réclame la classe, Kubernetes crée tout seul le disque et le PV correspondant, sans intervention manuelle. Provisionner = fabriquer/allouer ; dynamique = automatiquement, à la demande.",
+      "remediation": "Revois « PV, PVC & StorageClass » : on commande son logement sur catalogue, construit à la demande.",
+      "options": [
+        { "label": "Il crée automatiquement le disque et le PV quand un PVC le réclame", "correct": true },
+        { "label": "Il copie les données d'un pod vers tous les autres pods", "correct": false },
+        { "label": "Il supprime les PV inutilisés toutes les heures", "correct": false },
+        { "label": "Il transforme un emptyDir en volume persistant", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 1,
+      "subtheme": "Durée de vie d'emptyDir",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : un volume emptyDir survit à la suppression du pod.",
+      "justification": "Faux. emptyDir est éphémère : il ne dure que le temps du pod et s'efface dès que le pod meurt.",
+      "remediation": "Revois « La solution : un volume, éphémère ou persistant » : emptyDir est le brouillon jeté en sortant.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 1,
+      "subtheme": "Montage PVC vs PV",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : le pod monte le PVC, jamais le PV directement.",
+      "justification": "Vrai. Le pod référence toujours un PVC (claimName) ; c'est Kubernetes qui lie ce PVC au PV. Le pod ne monte jamais le PV directement.",
+      "remediation": "Revois « PV, PVC & StorageClass » : point important, le pod monte le PVC.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 1,
+      "subtheme": "Caractéristiques d'emptyDir",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur emptyDir sont vraies ?",
+      "justification": "emptyDir est un volume éphémère : plusieurs conteneurs du même pod peuvent y écrire pour se partager des fichiers, et il ne dure que le temps du pod. Il ne survit pas au pod et n'est pas un stockage réseau.",
+      "remediation": "Revois « La solution : un volume, éphémère ou persistant » : usage typique d'emptyDir pour partager des fichiers entre conteneurs d'un même pod.",
+      "options": [
+        { "label": "Plusieurs conteneurs d'un même pod peuvent y écrire", "correct": true },
+        { "label": "Il ne dure que le temps du pod", "correct": true },
+        { "label": "C'est un volume éphémère", "correct": true },
+        { "label": "Il survit à la suppression du pod", "correct": false },
+        { "label": "C'est un stockage réseau partagé entre plusieurs nœuds", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 1,
+      "subtheme": "Rôles PVC / StorageClass / PV",
+      "type": "MULTI",
+      "prompt": "Dans le trio du stockage persistant, quelles associations rôle-objet sont correctes ?",
+      "justification": "Le PVC demande, la StorageClass fabrique le disque, le PV représente ce disque. Le pod ne monte pas le PV directement, et emptyDir n'est pas persistant.",
+      "remediation": "Revois le résumé de « PV, PVC & StorageClass » : le PVC demande, la StorageClass fabrique, le PV représente.",
+      "options": [
+        { "label": "Le PVC demande le stockage", "correct": true },
+        { "label": "La StorageClass fabrique le disque", "correct": true },
+        { "label": "Le PV représente le disque réel", "correct": true },
+        { "label": "Le pod monte le PV directement", "correct": false },
+        { "label": "emptyDir fournit un stockage persistant", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 2,
+      "subtheme": "accessMode ReadWriteOnce",
+      "type": "MCQ",
+      "prompt": "Que signifie le mode d'accès ReadWriteOnce (RWO) d'un PVC ?",
+      "justification": "ReadWriteOnce = montage en lecture-écriture par un seul nœud à la fois. C'est le cas des disques blocs cloud (EBS), qui ne s'attachent qu'à une seule machine.",
+      "remediation": "Revois le PVC d'exemple et « Modes d'accès » : RWO, c'est la clé USB branchée sur un seul ordinateur.",
+      "options": [
+        { "label": "Lecture-écriture par un seul nœud à la fois", "correct": true },
+        { "label": "Lecture seule par plusieurs nœuds en même temps", "correct": false },
+        { "label": "Lecture-écriture par plusieurs nœuds en même temps", "correct": false },
+        { "label": "Écriture unique puis lecture seule définitive", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 2,
+      "subtheme": "Déclaration de la taille",
+      "type": "MCQ",
+      "prompt": "Dans le manifeste d'un PVC, où déclare-t-on la taille de stockage demandée ?",
+      "justification": "La taille se déclare dans spec.resources.requests.storage, par exemple storage: 10Gi.",
+      "remediation": "Revois le YAML « Un PVC provisionné dynamiquement » : resources.requests.storage: 10Gi.",
+      "options": [
+        { "label": "spec.resources.requests.storage", "correct": true },
+        { "label": "spec.capacity.size", "correct": false },
+        { "label": "metadata.storage", "correct": false },
+        { "label": "spec.accessModes.storage", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 2,
+      "subtheme": "Rôle de storageClassName",
+      "type": "MCQ",
+      "prompt": "Dans un PVC, à quoi sert le champ storageClassName (par ex. ssd-cloud) ?",
+      "justification": "storageClassName référence la StorageClass voulue et déclenche le provisionnement dynamique du PV par le provisionneur associé.",
+      "remediation": "Revois le YAML du PVC : storageClassName déclenche le provisionnement dynamique.",
+      "options": [
+        { "label": "Il référence la StorageClass et déclenche le provisionnement dynamique", "correct": true },
+        { "label": "Il indique le nom du nœud sur lequel monter le volume", "correct": false },
+        { "label": "Il fixe le nombre de réplicas du disque", "correct": false },
+        { "label": "Il définit le chemin de montage dans le conteneur", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 2,
+      "subtheme": "Unité Gi",
+      "type": "MCQ",
+      "prompt": "Dans « storage: 10Gi », que signifie l'unité Gi ?",
+      "justification": "Gi = gibioctet, une unité binaire (~1,07 Go). 10Gi valent donc environ 10,7 Go en notation décimale.",
+      "remediation": "Revois le commentaire du YAML : Gi = gibioctet, ~1,07 Go.",
+      "options": [
+        { "label": "Gibioctet, une unité binaire valant environ 1,07 Go", "correct": true },
+        { "label": "Gigabit, une unité de débit réseau", "correct": false },
+        { "label": "Exactement un gigaoctet décimal (10^9 octets)", "correct": false },
+        { "label": "Un nombre d'inodes du système de fichiers", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 2,
+      "subtheme": "Portabilité du stockage",
+      "type": "MCQ",
+      "prompt": "Pourquoi le découplage PVC/PV/StorageClass rend-il le stockage portable ?",
+      "justification": "L'application se contente de demander (le PVC), l'infrastructure fournit : le même PVC fonctionne sur n'importe quel cluster équipé d'une StorageClass équivalente.",
+      "remediation": "Revois le résumé de « PV, PVC & StorageClass » : l'application demande, l'infrastructure fournit, le même PVC marche partout.",
+      "options": [
+        { "label": "Le même PVC marche sur tout cluster ayant une StorageClass équivalente", "correct": true },
+        { "label": "Les données sont automatiquement répliquées entre clusters", "correct": false },
+        { "label": "Le PV embarque le code de l'application", "correct": false },
+        { "label": "Chaque PVC crée sa propre StorageClass", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 2,
+      "subtheme": "Définition d'une StorageClass",
+      "type": "MCQ",
+      "prompt": "Que décrit principalement une StorageClass ?",
+      "justification": "Une StorageClass décrit un TYPE de stockage et le provisionneur associé (par ex. le disque SSD du cloud via son driver CSI), afin de provisionner dynamiquement les PV à la demande.",
+      "remediation": "Revois « PV, PVC & StorageClass » : la StorageClass est le catalogue de stockage.",
+      "options": [
+        { "label": "Un type de stockage et le provisionneur qui crée les disques", "correct": true },
+        { "label": "La liste des pods autorisés à écrire sur le disque", "correct": false },
+        { "label": "Le chemin de montage par défaut des conteneurs", "correct": false },
+        { "label": "Le nombre maximum de PVC du cluster", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 2,
+      "subtheme": "Provisionnement statique",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : sans provisionnement dynamique, un administrateur doit créer les PersistentVolumes à la main (provisionnement statique).",
+      "justification": "Vrai. En l'absence de StorageClass/provisionnement dynamique, l'admin crée manuellement des PV, ce qui est fastidieux et source d'erreurs : c'est précisément le problème que la StorageClass résout.",
+      "remediation": "Revois l'exercice « À vous » : avant la StorageClass, on créait les PV manuellement.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 2,
+      "subtheme": "Liaison PVC-PV",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : une fois lié, un PVC est associé à exactement un PV.",
+      "justification": "Vrai. La liaison PVC ↔ PV est de type un-à-un : un PVC lié (Bound) correspond à un seul PV, et réciproquement.",
+      "remediation": "Revois le diagramme : le PVC est « lié à » un PV précis.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 2,
+      "subtheme": "Contenu d'un PVC",
+      "type": "MULTI",
+      "prompt": "Quelles informations un PVC spécifie-t-il typiquement ?",
+      "justification": "Un PVC déclare ses accessModes, son storageClassName et sa taille (resources.requests.storage). Il ne fixe ni le nœud cible ni l'image du conteneur.",
+      "remediation": "Revois le YAML « Un PVC provisionné dynamiquement » : accessModes, storageClassName, requests.storage.",
+      "options": [
+        { "label": "Les modes d'accès (accessModes)", "correct": true },
+        { "label": "La classe de stockage (storageClassName)", "correct": true },
+        { "label": "La taille demandée (resources.requests.storage)", "correct": true },
+        { "label": "Le nom du nœud sur lequel s'exécuter", "correct": false },
+        { "label": "L'image du conteneur à lancer", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 2,
+      "subtheme": "Avantages du provisionnement dynamique",
+      "type": "MULTI",
+      "prompt": "Quels énoncés décrivent correctement le provisionnement dynamique ?",
+      "justification": "Le provisionnement dynamique évite la création manuelle de PV, crée le PV automatiquement, et nécessite une StorageClass. Il ne réduit pas les volumes et ne supprime pas le besoin de PVC (c'est justement le PVC qui le déclenche).",
+      "remediation": "Revois l'exercice « À vous » du premier cours : PVC + StorageClass = stockage à la demande, automatisé.",
+      "options": [
+        { "label": "Il évite la création manuelle de PV", "correct": true },
+        { "label": "Il crée le PV automatiquement à la demande", "correct": true },
+        { "label": "Il nécessite une StorageClass", "correct": true },
+        { "label": "Il réduit automatiquement la taille des volumes", "correct": false },
+        { "label": "Il supprime le besoin d'écrire un PVC", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 3,
+      "subtheme": "Abstraction du PVC",
+      "type": "MCQ",
+      "prompt": "Pourquoi le pod monte-t-il le PVC plutôt que le PV directement ?",
+      "justification": "Le PVC est une abstraction : le pod exprime un besoin sans connaître le disque sous-jacent. Ce découplage rend le déploiement portable, car le même manifeste fonctionne sur tout cluster qui sait satisfaire la demande.",
+      "remediation": "Revois « PV, PVC & StorageClass » : le PVC découple l'application de l'infrastructure de stockage.",
+      "options": [
+        { "label": "Pour découpler l'application du disque réel et rester portable", "correct": true },
+        { "label": "Parce qu'un PV ne peut pas être monté techniquement", "correct": false },
+        { "label": "Pour chiffrer automatiquement les données du PV", "correct": false },
+        { "label": "Parce que le PVC est toujours plus rapide que le PV", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 3,
+      "subtheme": "Statique vs dynamique",
+      "type": "MCQ",
+      "prompt": "Quelle est la différence clé entre provisionnement statique et dynamique ?",
+      "justification": "En statique, l'administrateur crée les PV à l'avance, à la main ; en dynamique, la StorageClass crée le PV automatiquement au moment où un PVC le réclame.",
+      "remediation": "Revois l'exercice « À vous » : passer de la création manuelle de PV à la StorageClass automatisée.",
+      "options": [
+        { "label": "En statique l'admin crée les PV à la main ; en dynamique la StorageClass les crée à la demande", "correct": true },
+        { "label": "En statique le PVC est optionnel ; en dynamique il est obligatoire", "correct": false },
+        { "label": "En statique les données sont chiffrées, pas en dynamique", "correct": false },
+        { "label": "En statique on utilise emptyDir ; en dynamique un PV", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 3,
+      "subtheme": "Partage via emptyDir",
+      "type": "MCQ",
+      "prompt": "Dans quel cas emptyDir est-il un bon choix ?",
+      "justification": "emptyDir convient pour partager des fichiers temporaires entre conteneurs d'un même pod (par ex. un conteneur télécharge, un autre lit), tant que la perte des données à la mort du pod est acceptable.",
+      "remediation": "Revois l'exemple concret d'emptyDir : partage de fichiers entre conteneurs d'un même pod.",
+      "options": [
+        { "label": "Partager des fichiers temporaires entre conteneurs d'un même pod", "correct": true },
+        { "label": "Stocker durablement les données d'une base de données", "correct": false },
+        { "label": "Partager un volume en écriture entre plusieurs nœuds", "correct": false },
+        { "label": "Conserver des données après la suppression du pod", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 3,
+      "subtheme": "PVC en état Pending",
+      "type": "MCQ",
+      "prompt": "Un PVC sans storageClassName, sans StorageClass par défaut et sans PV statique correspondant : dans quel état reste-t-il ?",
+      "justification": "Faute de moyen de le satisfaire (ni provisionnement dynamique faute de classe, ni PV existant à lier), le PVC reste en état Pending tant qu'aucune offre de stockage ne correspond à sa demande.",
+      "remediation": "Relie « PV, PVC & StorageClass » : sans classe par défaut ni PV disponible, la demande ne peut être honorée.",
+      "options": [
+        { "label": "Il reste en Pending tant qu'aucun stockage ne satisfait la demande", "correct": true },
+        { "label": "Il crée automatiquement un emptyDir de secours", "correct": false },
+        { "label": "Il passe immédiatement en Bound avec un disque vide", "correct": false },
+        { "label": "Il est supprimé automatiquement après quelques secondes", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 3,
+      "subtheme": "Base de données et emptyDir",
+      "type": "MCQ",
+      "prompt": "Pourquoi une base de données ne doit-elle jamais stocker ses données dans un emptyDir ?",
+      "justification": "emptyDir est éphémère : la base perdrait toutes ses données au premier redémarrage ou déplacement du pod. Une base a besoin d'un volume persistant (PVC/PV).",
+      "remediation": "Revois « Le problème : les données d'un pod s'effacent » : une base dans un volume éphémère perd tout au redémarrage.",
+      "options": [
+        { "label": "Parce qu'emptyDir est éphémère et perdrait les données au redémarrage du pod", "correct": true },
+        { "label": "Parce qu'emptyDir est trop lent pour une base", "correct": false },
+        { "label": "Parce qu'emptyDir ne supporte que la lecture seule", "correct": false },
+        { "label": "Parce qu'emptyDir chiffre les données sans clé", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 3,
+      "subtheme": "Séparation des responsabilités",
+      "type": "MCQ",
+      "prompt": "Quel est l'avantage principal du modèle « l'application demande, l'infrastructure fournit » ?",
+      "justification": "Ce modèle sépare les responsabilités : les développeurs décrivent un besoin (PVC), les équipes infra gèrent les StorageClass et le stockage réel. Résultat : portabilité et déploiements indépendants de la plateforme.",
+      "remediation": "Revois le résumé de « PV, PVC & StorageClass » : découplage qui rend le stockage portable.",
+      "options": [
+        { "label": "La séparation des responsabilités et la portabilité du déploiement", "correct": true },
+        { "label": "La suppression de tout besoin de disque réel", "correct": false },
+        { "label": "La réplication automatique vers tous les clouds", "correct": false },
+        { "label": "L'accélération systématique des écritures", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 3,
+      "subtheme": "Résumé du trio de stockage",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : dans le modèle de stockage persistant, la StorageClass fabrique le disque, le PVC le demande et le PV le représente.",
+      "justification": "Vrai. C'est exactement le résumé du cours : le PVC demande, la StorageClass fabrique, le PV représente le disque réel.",
+      "remediation": "Revois le résumé de « PV, PVC & StorageClass ».",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 3,
+      "subtheme": "emptyDir et persistance",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : emptyDir convient pour stocker durablement les données d'une base.",
+      "justification": "Faux. emptyDir est éphémère ; une base y perdrait ses données au redémarrage du pod. Il faut un volume persistant (PVC/PV).",
+      "remediation": "Revois « La solution : un volume, éphémère ou persistant » : emptyDir = brouillon jeté, pas coffre-fort.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 3,
+      "subtheme": "Causes d'un PVC bloqué",
+      "type": "MULTI",
+      "prompt": "Quelles situations peuvent laisser un PVC en état Pending ?",
+      "justification": "Un PVC reste Pending si aucune StorageClass par défaut n'existe et qu'il n'en référence aucune, si aucun PV statique disponible ne correspond à sa demande, ou s'il référence une StorageClass inexistante. La consommation CPU du pod ou une image introuvable n'ont rien à voir avec le PVC.",
+      "remediation": "Relie « PV, PVC & StorageClass » : un PVC reste Pending tant qu'aucune offre de stockage ne satisfait sa demande.",
+      "options": [
+        { "label": "Aucune StorageClass par défaut et aucun storageClassName indiqué", "correct": true },
+        { "label": "Aucun PV statique disponible correspondant à la demande", "correct": true },
+        { "label": "Une StorageClass référencée mais inexistante", "correct": true },
+        { "label": "Le pod demande trop de CPU", "correct": false },
+        { "label": "L'image du conteneur est introuvable", "correct": false }
+      ]
+    },
+    {
+      "competency": "volumes-pv-pvc",
+      "difficulty": 3,
+      "subtheme": "Raisons d'utiliser une StorageClass",
+      "type": "MULTI",
+      "prompt": "Quelles sont de bonnes raisons d'utiliser une StorageClass ?",
+      "justification": "Une StorageClass évite de créer les PV manuellement, rend le stockage portable et provisionne à la demande. Elle n'accélère pas le CPU du pod et ne chiffre pas automatiquement les données (cela dépend du driver/de la configuration).",
+      "remediation": "Revois l'exercice « À vous » du premier cours : les avantages du pattern PVC + StorageClass.",
+      "options": [
+        { "label": "Éviter la création manuelle de PV", "correct": true },
+        { "label": "Rendre le stockage portable", "correct": true },
+        { "label": "Provisionner le stockage à la demande", "correct": true },
+        { "label": "Accélérer le CPU des pods", "correct": false },
+        { "label": "Chiffrer automatiquement toutes les données par défaut", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 1,
+      "subtheme": "Signification de CSI",
+      "type": "MCQ",
+      "prompt": "Que signifie le sigle CSI ?",
+      "justification": "CSI = Container Storage Interface : une interface standard (un contrat d'opérations) que tout fournisseur de stockage implémente pour être utilisable par Kubernetes.",
+      "remediation": "Revois « CSI : la prise standard » : Container Storage Interface, la prise électrique murale du stockage.",
+      "options": [
+        { "label": "Container Storage Interface", "correct": true },
+        { "label": "Cluster Storage Integration", "correct": false },
+        { "label": "Core System Infrastructure", "correct": false },
+        { "label": "Container Service Instance", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 1,
+      "subtheme": "Rôle d'un driver CSI",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un driver CSI ?",
+      "justification": "Un driver (pilote) CSI est le petit logiciel qui fait le lien entre Kubernetes et un système de stockage précis (AWS EBS, Ceph…). Installer le bon driver, c'est brancher le cluster sur un backend de stockage.",
+      "remediation": "Revois « CSI : la prise standard » : le driver est le pilote qui relie Kubernetes à un backend précis.",
+      "options": [
+        { "label": "Le logiciel qui relie Kubernetes à un backend de stockage précis", "correct": true },
+        { "label": "Un pod qui stocke les logs du cluster", "correct": false },
+        { "label": "Une base de données interne de Kubernetes", "correct": false },
+        { "label": "Un type de PersistentVolumeClaim", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 1,
+      "subtheme": "Analogie du CSI",
+      "type": "MCQ",
+      "prompt": "Quelle analogie le cours utilise-t-il pour le CSI ?",
+      "justification": "Le CSI est comparé à la prise électrique murale : une forme standard sur laquelle n'importe quel appareil (stockage) se branche, sans que le mur (Kubernetes) ait à connaître chaque appareil.",
+      "remediation": "Revois « CSI : la prise standard » : la prise murale standard.",
+      "options": [
+        { "label": "La prise électrique murale, standard, où tout appareil se branche", "correct": true },
+        { "label": "Une clé USB unique propriétaire", "correct": false },
+        { "label": "Un coffre-fort fermé à clé", "correct": false },
+        { "label": "Un tableau blanc qu'on efface", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 1,
+      "subtheme": "Définition d'un nœud",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un nœud (node) dans un cluster Kubernetes ?",
+      "justification": "Un nœud est une machine du cluster (physique ou virtuelle) sur laquelle tournent les pods.",
+      "remediation": "Revois « Modes d'accès & applications avec état » : le nœud est une machine du cluster.",
+      "options": [
+        { "label": "Une machine (physique ou virtuelle) du cluster qui exécute des pods", "correct": true },
+        { "label": "Un volume de stockage partagé", "correct": false },
+        { "label": "Un conteneur isolé dans un pod", "correct": false },
+        { "label": "Une zone de disponibilité du cloud", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 1,
+      "subtheme": "Application avec état",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'une application « avec état » (stateful) ?",
+      "justification": "Une application avec état garde des données précieuses (une base, une file de messages) : son contenu doit la suivre, contrairement à une application sans état qu'on peut relancer n'importe où sans rien perdre.",
+      "remediation": "Revois « Modes d'accès & applications avec état » : le stateful est un coffre nominatif.",
+      "options": [
+        { "label": "Une application qui garde des données précieuses à conserver", "correct": true },
+        { "label": "Une application qu'on peut tuer et relancer sans rien perdre", "correct": false },
+        { "label": "Une application qui n'écrit jamais sur disque", "correct": false },
+        { "label": "Une application sans adresse réseau", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 1,
+      "subtheme": "Identité stable des pods",
+      "type": "MCQ",
+      "prompt": "Quel contrôleur donne à chaque pod une identité stable (db-0, db-1…) ?",
+      "justification": "Le StatefulSet donne une identité stable à chaque pod (db-0, db-1…) et, via son volumeClaimTemplate, un stockage dédié qui suit le pod.",
+      "remediation": "Revois « Modes d'accès & applications avec état » : StatefulSet + volumeClaimTemplate.",
+      "options": [
+        { "label": "Le StatefulSet", "correct": true },
+        { "label": "Le Deployment", "correct": false },
+        { "label": "Le DaemonSet", "correct": false },
+        { "label": "Le ReplicaSet", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 1,
+      "subtheme": "CSI comme contrat",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : le CSI est un contrat/interface standard que tout fournisseur de stockage implémente.",
+      "justification": "Vrai. Une interface est un contrat : une liste d'opérations (créer un volume, l'attacher, le monter) que tout fournisseur doit savoir faire pour être utilisable par Kubernetes.",
+      "remediation": "Revois « CSI : la prise standard » : une interface est un contrat d'opérations standard.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 1,
+      "subtheme": "Application sans état",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : une application sans état (stateless) peut être tuée et relancée n'importe où sans rien perdre.",
+      "justification": "Vrai. Une application sans état ne garde pas de données précieuses localement (par ex. un serveur web qui ne stocke rien), on peut donc la relancer n'importe où.",
+      "remediation": "Revois « Modes d'accès & applications avec état » : le stateless est un guichet interchangeable.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 1,
+      "subtheme": "Les trois modes d'accès",
+      "type": "MULTI",
+      "prompt": "Quels sont les trois modes d'accès d'un volume Kubernetes ?",
+      "justification": "Les trois modes sont ReadWriteOnce (RWO), ReadOnlyMany (ROX) et ReadWriteMany (RWX). « ReadWriteFew » et « WriteOnly » n'existent pas.",
+      "remediation": "Revois « Modes d'accès & applications avec état » : RWO, ROX, RWX.",
+      "options": [
+        { "label": "ReadWriteOnce (RWO)", "correct": true },
+        { "label": "ReadOnlyMany (ROX)", "correct": true },
+        { "label": "ReadWriteMany (RWX)", "correct": true },
+        { "label": "ReadWriteFew (RWF)", "correct": false },
+        { "label": "WriteOnly (WO)", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 1,
+      "subtheme": "Cousins du CSI",
+      "type": "MULTI",
+      "prompt": "Quels « cousins » du CSI reposent sur la même idée d'interface standard ?",
+      "justification": "Le CNI (Container Network Interface) fait pour le réseau, et le CRI (Container Runtime Interface) pour le moteur d'exécution des conteneurs, ce que le CSI fait pour le stockage. CDI, CPI et CLI ne sont pas ces interfaces standards citées.",
+      "remediation": "Revois la fin de « CSI : la prise standard » : trois prises standards, CSI, CNI, CRI.",
+      "options": [
+        { "label": "CNI (Container Network Interface), pour le réseau", "correct": true },
+        { "label": "CRI (Container Runtime Interface), pour le moteur d'exécution", "correct": true },
+        { "label": "CDI (Container Data Interface)", "correct": false },
+        { "label": "CPI (Container Process Interface)", "correct": false },
+        { "label": "CLI (Container Logging Interface)", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 2,
+      "subtheme": "RWX et stockage réseau",
+      "type": "MCQ",
+      "prompt": "Quel type de stockage le mode ReadWriteMany (RWX) exige-t-il ?",
+      "justification": "RWX (lecture-écriture par plusieurs nœuds à la fois) exige un stockage réseau comme NFS ou CephFS. Un disque bloc cloud attaché à un seul nœud ne peut pas fournir RWX.",
+      "remediation": "Revois « Modes d'accès » : RWX = Google Drive partagé, il faut du stockage réseau (NFS, CephFS).",
+      "options": [
+        { "label": "Un stockage réseau (NFS, CephFS)", "correct": true },
+        { "label": "Un disque bloc local attaché à un seul nœud", "correct": false },
+        { "label": "Un volume emptyDir du pod", "correct": false },
+        { "label": "Un cache mémoire RAM", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 2,
+      "subtheme": "Disque bloc cloud et RWO",
+      "type": "MCQ",
+      "prompt": "Quel mode d'accès correspond naturellement à un disque bloc cloud (comme Amazon EBS) ?",
+      "justification": "Un disque bloc cloud ne peut être branché que sur une seule machine à la fois : il fournit donc ReadWriteOnce (RWO).",
+      "remediation": "Revois « Modes d'accès » : un disque EBS, comme une clé USB, se branche sur un seul ordinateur → RWO.",
+      "options": [
+        { "label": "ReadWriteOnce (RWO)", "correct": true },
+        { "label": "ReadWriteMany (RWX)", "correct": false },
+        { "label": "ReadOnlyMany (ROX)", "correct": false },
+        { "label": "WriteOnlyOnce (WOO)", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 2,
+      "subtheme": "ReadOnlyMany",
+      "type": "MCQ",
+      "prompt": "Que permet le mode ReadOnlyMany (ROX) ?",
+      "justification": "ROX = lecture seule par plusieurs nœuds en même temps, comme un DVD que plusieurs lecteurs consultent sans pouvoir le modifier.",
+      "remediation": "Revois « Modes d'accès » : ROX, c'est le DVD lu par plusieurs lecteurs.",
+      "options": [
+        { "label": "La lecture seule par plusieurs nœuds en même temps", "correct": true },
+        { "label": "L'écriture par plusieurs nœuds en même temps", "correct": false },
+        { "label": "La lecture-écriture par un seul nœud", "correct": false },
+        { "label": "L'écriture unique puis blocage définitif", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 2,
+      "subtheme": "volumeClaimTemplate",
+      "type": "MCQ",
+      "prompt": "À quoi sert un volumeClaimTemplate dans un StatefulSet ?",
+      "justification": "Le volumeClaimTemplate est un modèle de PVC qui fait que chaque pod du StatefulSet obtient son propre PVC (donc son propre volume), lequel le suit partout.",
+      "remediation": "Revois « Modes d'accès & applications avec état » : chaque pod obtient son propre volume via le volumeClaimTemplate.",
+      "options": [
+        { "label": "Donner à chaque pod son propre PVC/volume dédié", "correct": true },
+        { "label": "Partager un seul volume entre tous les pods", "correct": false },
+        { "label": "Créer un emptyDir par conteneur", "correct": false },
+        { "label": "Supprimer les PVC quand le pod redémarre", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 2,
+      "subtheme": "StatefulSet vs Deployment",
+      "type": "MCQ",
+      "prompt": "Pourquoi utiliser un StatefulSet plutôt qu'un Deployment pour une base de données ?",
+      "justification": "Le StatefulSet donne à chaque pod une identité stable et un stockage dédié qui le suit : si db-0 est déplacé, il retrouve exactement son disque et ses données. Un Deployment traite les pods comme interchangeables.",
+      "remediation": "Revois « Modes d'accès & applications avec état » et l'exercice : identité stable + stockage qui suit le pod.",
+      "options": [
+        { "label": "Pour une identité stable et un stockage dédié qui suit chaque pod", "correct": true },
+        { "label": "Parce qu'un Deployment ne peut pas monter de volume", "correct": false },
+        { "label": "Parce qu'un StatefulSet est toujours plus rapide", "correct": false },
+        { "label": "Parce qu'un Deployment n'a pas d'adresse réseau", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 2,
+      "subtheme": "Rôle d'un opérateur",
+      "type": "MCQ",
+      "prompt": "Que fait un opérateur (operator) pour une application comme une base de données ?",
+      "justification": "Un opérateur est un logiciel qui automatise l'exploitation d'une application précise : il gère la réplication, les sauvegardes, la bascule (failover) en cas de panne. C'est un « pilote automatique spécialisé ».",
+      "remediation": "Revois « Faut-il héberger sa base dans Kubernetes ? » : l'opérateur automatise l'exploitation.",
+      "options": [
+        { "label": "Il automatise l'exploitation (réplication, sauvegardes, failover)", "correct": true },
+        { "label": "Il stocke physiquement les disques du cluster", "correct": false },
+        { "label": "Il remplace le scheduler de Kubernetes", "correct": false },
+        { "label": "Il chiffre le réseau entre les nœuds", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 2,
+      "subtheme": "RWX multi-écrivains",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : ReadWriteMany (RWX) permet à plusieurs nœuds d'écrire en même temps sur le même volume.",
+      "justification": "Vrai. RWX autorise la lecture-écriture par plusieurs nœuds à la fois, ce qui nécessite un stockage réseau (NFS, CephFS).",
+      "remediation": "Revois « Modes d'accès » : RWX = Google Drive partagé où plusieurs écrivent ensemble.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 2,
+      "subtheme": "EBS multi-attachement",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : un disque Amazon EBS peut être attaché en écriture à plusieurs nœuds simultanément.",
+      "justification": "Faux. Un disque bloc comme EBS ne peut être branché que sur une seule machine à la fois (ReadWriteOnce). Pour plusieurs écrivains, il faut du stockage réseau.",
+      "remediation": "Revois « Modes d'accès » : le disque bloc, comme une clé USB, est RWO.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 2,
+      "subtheme": "Propriétés du StatefulSet",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le StatefulSet sont vraies ?",
+      "justification": "Le StatefulSet donne une identité stable (db-0, db-1…), attribue via volumeClaimTemplate un PVC par pod, et fait que le pod retrouve son disque après déplacement. Ses pods ne sont pas interchangeables sans état et ne reposent pas sur emptyDir pour les données.",
+      "remediation": "Revois « Modes d'accès & applications avec état » : identité stable + stockage qui suit le pod.",
+      "options": [
+        { "label": "Il donne une identité stable aux pods (db-0, db-1…)", "correct": true },
+        { "label": "Son volumeClaimTemplate attribue un PVC par pod", "correct": true },
+        { "label": "Un pod déplacé retrouve exactement son disque", "correct": true },
+        { "label": "Ses pods sont interchangeables et sans état", "correct": false },
+        { "label": "Il stocke les données dans un emptyDir partagé", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 2,
+      "subtheme": "Tâches d'un opérateur",
+      "type": "MULTI",
+      "prompt": "Que gère typiquement un opérateur de base de données ?",
+      "justification": "Un opérateur gère la réplication, les sauvegardes et la bascule (failover). Il ne réduit pas les volumes et n'alloue pas le CPU du cluster (rôle du scheduler/cluster).",
+      "remediation": "Revois « Faut-il héberger sa base dans Kubernetes ? » : l'opérateur gère réplication, sauvegardes, failover.",
+      "options": [
+        { "label": "La réplication", "correct": true },
+        { "label": "Les sauvegardes", "correct": true },
+        { "label": "La bascule en cas de panne (failover)", "correct": true },
+        { "label": "La réduction de la taille des volumes", "correct": false },
+        { "label": "L'allocation CPU globale du cluster", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 3,
+      "subtheme": "Service managé",
+      "type": "MCQ",
+      "prompt": "Pourquoi beaucoup d'équipes externalisent-elles leur base vers un service managé (RDS, Cloud SQL) ?",
+      "justification": "Un service managé est exploité par le fournisseur : il gère sauvegardes, mises à jour et haute disponibilité à votre place. On délègue les problèmes difficiles et risqués de la persistance, et on garde dans le cluster surtout les charges sans état.",
+      "remediation": "Revois « Faut-il héberger sa base dans Kubernetes ? » : l'abonnement avec entretien inclus plutôt que d'entretenir soi-même.",
+      "options": [
+        { "label": "Pour déléguer sauvegardes, mises à jour et haute disponibilité au fournisseur", "correct": true },
+        { "label": "Parce que Kubernetes interdit les bases de données", "correct": false },
+        { "label": "Parce qu'un service managé est toujours gratuit", "correct": false },
+        { "label": "Parce que les PVC ne fonctionnent pas en multi-zones", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 3,
+      "subtheme": "Headless Service",
+      "type": "MCQ",
+      "prompt": "Quel objet complète un StatefulSet pour donner des adresses DNS stables aux pods d'une base répliquée ?",
+      "justification": "Un headless Service fournit des adresses DNS stables pour chaque pod du StatefulSet, indispensables pour qu'une base répliquée identifie ses membres.",
+      "remediation": "Revois l'exercice « À vous » du cours CSI : headless Service pour les adresses DNS stables.",
+      "options": [
+        { "label": "Un headless Service", "correct": true },
+        { "label": "Un Ingress public", "correct": false },
+        { "label": "Un Deployment secondaire", "correct": false },
+        { "label": "Un ConfigMap de routage", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 3,
+      "subtheme": "Limite du StatefulSet",
+      "type": "MCQ",
+      "prompt": "Un StatefulSet seul gère-t-il la logique de réplication d'une base de données ?",
+      "justification": "Non. Le StatefulSet donne identité stable et stockage dédié, mais il ne gère pas la réplication applicative. Il faut un opérateur dédié (CloudNativePG, Zalando, Crunchy…) par-dessus.",
+      "remediation": "Revois l'exercice « À vous » du cours CSI : StatefulSet seul ne gère PAS la logique de réplication.",
+      "options": [
+        { "label": "Non, il faut un opérateur dédié pour la réplication", "correct": true },
+        { "label": "Oui, la réplication est automatique dans tout StatefulSet", "correct": false },
+        { "label": "Oui, via le volumeClaimTemplate", "correct": false },
+        { "label": "Non, la réplication est impossible dans Kubernetes", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 3,
+      "subtheme": "RWO et un seul écrivain",
+      "type": "MCQ",
+      "prompt": "Pourquoi RWO convient-il à une base sur un seul pod mais pas à plusieurs écrivains répartis ?",
+      "justification": "RWO repose sur un disque bloc qui ne s'attache qu'à un seul nœud à la fois. Pour plusieurs écrivains sur des nœuds différents, il faudrait RWX (stockage réseau), que le disque bloc ne fournit pas.",
+      "remediation": "Revois « Modes d'accès » : le disque bloc RWO ne sert qu'un nœud ; plusieurs écrivains → RWX réseau.",
+      "options": [
+        { "label": "Parce que le disque bloc ne s'attache qu'à un seul nœud à la fois", "correct": true },
+        { "label": "Parce que RWO interdit toute écriture", "correct": false },
+        { "label": "Parce que RWO exige un stockage réseau", "correct": false },
+        { "label": "Parce que RWO supprime les données à chaque montage", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 3,
+      "subtheme": "Choix du mode d'accès",
+      "type": "MCQ",
+      "prompt": "Quel mode d'accès choisir pour que plusieurs pods, sur des nœuds différents, écrivent sur le même volume ?",
+      "justification": "ReadWriteMany (RWX) autorise plusieurs nœuds à écrire en même temps ; il nécessite un stockage réseau (NFS, CephFS).",
+      "remediation": "Revois « Modes d'accès » : écriture partagée entre nœuds = RWX sur stockage réseau.",
+      "options": [
+        { "label": "ReadWriteMany (RWX), avec un stockage réseau", "correct": true },
+        { "label": "ReadWriteOnce (RWO)", "correct": false },
+        { "label": "ReadOnlyMany (ROX)", "correct": false },
+        { "label": "Aucun : c'est techniquement impossible", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 3,
+      "subtheme": "Installer le bon driver",
+      "type": "MCQ",
+      "prompt": "Que signifie, en pratique, « installer le bon driver CSI » sur un cluster ?",
+      "justification": "Installer le bon driver CSI revient à brancher le cluster sur un backend de stockage précis (EBS, Ceph…), pour qu'il sache provisionner et attacher les volumes de ce fournisseur.",
+      "remediation": "Revois « CSI : la prise standard » : installer le driver, c'est brancher le cluster sur un backend.",
+      "options": [
+        { "label": "Brancher le cluster sur un backend de stockage précis", "correct": true },
+        { "label": "Augmenter la RAM des nœuds", "correct": false },
+        { "label": "Créer automatiquement tous les PVC", "correct": false },
+        { "label": "Remplacer la StorageClass par un emptyDir", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 3,
+      "subtheme": "Base managée vs auto-hébergée",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : héberger une base dans Kubernetes est toujours préférable à un service managé.",
+      "justification": "Faux. Héberger une base soi-même est exigeant (persistance distribuée, sauvegardes cohérentes, HA) ; beaucoup d'équipes préfèrent un service managé. L'auto-hébergement est légitime avec un opérateur mûr et l'expertise associée, pas par réflexe.",
+      "remediation": "Revois « Faut-il héberger sa base dans Kubernetes ? » : ce n'est pas un réflexe à généraliser.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 3,
+      "subtheme": "Auto-hébergement légitime",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : faire tourner une base dans Kubernetes reste un choix légitime avec un opérateur mûr et l'expertise d'exploitation associée.",
+      "justification": "Vrai. Le cours précise que l'auto-hébergement est légitime avec un opérateur mûr et l'expertise correspondante ; sinon, le managé est souvent plus sage.",
+      "remediation": "Revois « Faut-il héberger sa base dans Kubernetes ? » : légitime avec opérateur mûr + expertise.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 3,
+      "subtheme": "Difficultés de l'auto-hébergement",
+      "type": "MULTI",
+      "prompt": "Quelles difficultés rendent exigeant l'hébergement d'une base dans Kubernetes ?",
+      "justification": "Les problèmes difficiles sont la persistance répartie, les sauvegardes cohérentes et la haute disponibilité (HA). Ce ne sont ni des problèmes triviaux, ni des tâches sans expertise.",
+      "remediation": "Revois « Faut-il héberger sa base dans Kubernetes ? » : persistance répartie, sauvegardes cohérentes, HA.",
+      "options": [
+        { "label": "La persistance répartie sur plusieurs machines", "correct": true },
+        { "label": "Les sauvegardes cohérentes pendant les écritures", "correct": true },
+        { "label": "La haute disponibilité (HA)", "correct": true },
+        { "label": "C'est un problème trivial sans conséquence", "correct": false },
+        { "label": "Aucune expertise n'est requise", "correct": false }
+      ]
+    },
+    {
+      "competency": "csi-stateful",
+      "difficulty": 3,
+      "subtheme": "Objets pour PostgreSQL répliqué",
+      "type": "MULTI",
+      "prompt": "Pour déployer PostgreSQL répliqué en StatefulSet, quels éléments sont pertinents ?",
+      "justification": "On utilise un volumeClaimTemplate (un PVC par pod), un headless Service (DNS stable) et un opérateur PostgreSQL (CloudNativePG, Zalando, Crunchy) pour la réplication/failover. Un simple Deployment ne suffit pas, et emptyDir ne convient pas pour les données.",
+      "remediation": "Revois l'exercice « À vous » du cours CSI : StatefulSet + volumeClaimTemplate + headless Service + opérateur.",
+      "options": [
+        { "label": "Un volumeClaimTemplate pour un PVC par pod", "correct": true },
+        { "label": "Un headless Service pour le DNS stable", "correct": true },
+        { "label": "Un opérateur PostgreSQL pour la réplication", "correct": true },
+        { "label": "Un Deployment classique qui suffit", "correct": false },
+        { "label": "Un emptyDir pour stocker les données", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 1,
+      "subtheme": "Définition d'une zone",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'une zone (availability zone) ?",
+      "justification": "Une zone est un centre de données au sein d'une région (ex. Paris = zones A, B, C). On répartit les machines sur plusieurs zones pour survivre à la panne de l'une d'elles.",
+      "remediation": "Revois « Le piège du volume créé dans la mauvaise zone » : la zone est un centre de données dans une région.",
+      "options": [
+        { "label": "Un centre de données au sein d'une région", "correct": true },
+        { "label": "Un pod isolé dans un cluster", "correct": false },
+        { "label": "Un type de PersistentVolumeClaim", "correct": false },
+        { "label": "Un namespace Kubernetes", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 1,
+      "subtheme": "Disque lié à une zone",
+      "type": "MCQ",
+      "prompt": "À combien de zones un disque bloc cloud (EBS, Google PD) appartient-il ?",
+      "justification": "Un disque bloc cloud appartient à une seule zone et ne peut être branché qu'à un nœud de cette même zone. On ne le déplace pas d'une zone à l'autre.",
+      "remediation": "Revois « Le piège du volume créé dans la mauvaise zone » : le disque est un casier physique dans un bâtiment.",
+      "options": [
+        { "label": "Une seule zone", "correct": true },
+        { "label": "Toutes les zones de la région", "correct": false },
+        { "label": "Deux zones par défaut", "correct": false },
+        { "label": "Aucune, il est global au cloud", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 1,
+      "subtheme": "Rôle du scheduler",
+      "type": "MCQ",
+      "prompt": "Que fait le scheduler (planificateur) de Kubernetes ?",
+      "justification": "Le scheduler décide sur quel nœud placer chaque pod, selon la place disponible et les contraintes. C'est le « maître d'hôtel » qui attribue les tables.",
+      "remediation": "Revois « Le piège du volume créé dans la mauvaise zone » : le scheduler place les pods sur les nœuds.",
+      "options": [
+        { "label": "Il décide sur quel nœud placer chaque pod", "correct": true },
+        { "label": "Il crée les disques du cloud", "correct": false },
+        { "label": "Il supprime les PVC inutilisés", "correct": false },
+        { "label": "Il gère les adresses DNS du cluster", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 1,
+      "subtheme": "Rôle de volumeBindingMode",
+      "type": "MCQ",
+      "prompt": "Que contrôle le réglage volumeBindingMode d'une StorageClass ?",
+      "justification": "volumeBindingMode (« mode de liaison du volume ») dit QUAND créer/lier le disque : immédiatement (Immediate) ou après le placement du pod (WaitForFirstConsumer).",
+      "remediation": "Revois « Le piège du volume créé dans la mauvaise zone » : volumeBindingMode dit quand créer le disque.",
+      "options": [
+        { "label": "Le moment où le volume est provisionné et lié", "correct": true },
+        { "label": "La taille maximale du volume", "correct": false },
+        { "label": "Le nombre de réplicas du disque", "correct": false },
+        { "label": "Le chiffrement du volume", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 1,
+      "subtheme": "Valeur par défaut",
+      "type": "MCQ",
+      "prompt": "Quelle est la valeur par défaut historique de volumeBindingMode ?",
+      "justification": "Le mode par défaut est Immediate : il provisionne le PV dès la création du PVC, avant que le scheduler n'ait choisi où placer le pod.",
+      "remediation": "Revois « Le piège du volume créé dans la mauvaise zone » : Immediate est le défaut, cause fréquente de blocage.",
+      "options": [
+        { "label": "Immediate", "correct": true },
+        { "label": "WaitForFirstConsumer", "correct": false },
+        { "label": "LazyBinding", "correct": false },
+        { "label": "OnDemandOnly", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 1,
+      "subtheme": "Rôle de reclaimPolicy",
+      "type": "MCQ",
+      "prompt": "Que contrôle la reclaimPolicy d'un PV ?",
+      "justification": "La reclaimPolicy (« politique de récupération ») décide de ce que devient le disque réel (et ses données) quand on supprime le PVC : le détruire (Delete) ou le conserver (Retain).",
+      "remediation": "Revois « reclaimPolicy : que devient le disque ? » : le sort du disque après suppression du PVC.",
+      "options": [
+        { "label": "Le sort du disque réel quand on supprime le PVC", "correct": true },
+        { "label": "La vitesse de lecture du volume", "correct": false },
+        { "label": "Le nombre de pods autorisés à monter le volume", "correct": false },
+        { "label": "La zone de création du disque", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 1,
+      "subtheme": "Immobilité du disque",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : on peut facilement déplacer un disque bloc cloud d'une zone à une autre.",
+      "justification": "Faux. Un disque bloc est lié à sa zone et ne peut être branché qu'à un nœud de cette même zone : on ne le déplace pas d'une zone à l'autre.",
+      "remediation": "Revois « Le piège du volume créé dans la mauvaise zone » : le disque est un casier qui ne bouge pas.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 1,
+      "subtheme": "Ordre avec Immediate",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : avec Immediate, le disque est provisionné dès la création du PVC, avant le placement du pod.",
+      "justification": "Vrai. Immediate provisionne le PV dès la création du PVC, donc avant que le scheduler n'ait choisi le nœud du pod — d'où le risque de conflit de zone.",
+      "remediation": "Revois « Le piège du volume créé dans la mauvaise zone » : Immediate crée le disque avant le placement.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 1,
+      "subtheme": "Valeurs de reclaimPolicy",
+      "type": "MULTI",
+      "prompt": "Quelles sont les deux valeurs de reclaimPolicy présentées dans le cours ?",
+      "justification": "Les deux valeurs sont Delete (supprimer le disque avec le PVC) et Retain (conserver le disque). « Released » est un état du PV, pas une policy ; « Recycle » et « Snapshot » ne sont pas ces valeurs.",
+      "remediation": "Revois « reclaimPolicy : que devient le disque ? » : Delete et Retain.",
+      "options": [
+        { "label": "Delete", "correct": true },
+        { "label": "Retain", "correct": true },
+        { "label": "Released", "correct": false },
+        { "label": "Recycle", "correct": false },
+        { "label": "Snapshot", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 1,
+      "subtheme": "Zones et disques",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur les zones et les disques cloud sont vraies ?",
+      "justification": "Une zone est un centre de données dans une région ; un disque appartient à une seule zone et ne peut s'attacher qu'à un nœud de cette zone. Un disque ne suit pas le pod dans n'importe quelle zone, et une zone ne contient pas les régions (c'est l'inverse).",
+      "remediation": "Revois « Le piège du volume créé dans la mauvaise zone » : disque = casier d'un bâtiment précis.",
+      "options": [
+        { "label": "Une zone est un centre de données au sein d'une région", "correct": true },
+        { "label": "Un disque appartient à une seule zone", "correct": true },
+        { "label": "Un disque ne s'attache qu'à un nœud de sa zone", "correct": true },
+        { "label": "Un disque suit le pod dans n'importe quelle zone", "correct": false },
+        { "label": "Une zone contient toutes les régions du cloud", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 2,
+      "subtheme": "WaitForFirstConsumer",
+      "type": "MCQ",
+      "prompt": "Que fait volumeBindingMode: WaitForFirstConsumer ?",
+      "justification": "Avec WaitForFirstConsumer, Kubernetes attend que le scheduler ait placé le pod sur un nœud, puis crée le disque dans la même zone que ce nœud. Le volume est donc toujours co-localisé avec le pod.",
+      "remediation": "Revois « WaitForFirstConsumer : décider où d'abord, créer ensuite » : placement du pod d'abord, disque ensuite.",
+      "options": [
+        { "label": "Il attend le placement du pod, puis crée le disque dans la zone du nœud", "correct": true },
+        { "label": "Il crée le disque immédiatement, avant le placement", "correct": false },
+        { "label": "Il supprime le PVC si le pod tarde à démarrer", "correct": false },
+        { "label": "Il réplique le disque dans toutes les zones", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 2,
+      "subtheme": "Mode recommandé multi-zones",
+      "type": "MCQ",
+      "prompt": "Quel volumeBindingMode est recommandé pour un cluster multi-zones avec disques blocs cloud ?",
+      "justification": "WaitForFirstConsumer est le défaut sain en multi-zones : il garantit que le volume est créé dans la même zone que le nœud du pod, évitant les conflits de zone.",
+      "remediation": "Revois « WaitForFirstConsumer » : le réglage recommandé pour le stockage à contrainte de topologie.",
+      "options": [
+        { "label": "WaitForFirstConsumer", "correct": true },
+        { "label": "Immediate", "correct": false },
+        { "label": "Aucun : le mode n'a pas d'effet en multi-zones", "correct": false },
+        { "label": "ReadWriteMany", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 2,
+      "subtheme": "Cause des pods bloqués",
+      "type": "MCQ",
+      "prompt": "Quelle est une cause fréquente de pods « mystérieusement » bloqués au montage de leur volume en multi-zones ?",
+      "justification": "Immediate provisionne le disque avant le placement du pod ; le disque peut se retrouver dans une zone différente de celle du pod, qui reste alors bloqué sur le montage.",
+      "remediation": "Revois « WaitForFirstConsumer » : Immediate est une cause fréquente de pods bloqués.",
+      "options": [
+        { "label": "Un volumeBindingMode Immediate créant le disque dans la mauvaise zone", "correct": true },
+        { "label": "Un PVC trop petit", "correct": false },
+        { "label": "L'absence d'opérateur de base de données", "correct": false },
+        { "label": "Un mode d'accès ReadOnlyMany", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 2,
+      "subtheme": "Effet de Delete",
+      "type": "MCQ",
+      "prompt": "Que fait une reclaimPolicy Delete quand on supprime le PVC ?",
+      "justification": "Delete supprime aussi le disque et efface les données. C'est pratique pour du jetable (cache, test) mais catastrophique pour une base en cas de suppression accidentelle du PVC.",
+      "remediation": "Revois « reclaimPolicy » : Delete = chambre d'hôtel, tout est jeté au départ.",
+      "options": [
+        { "label": "Il supprime le disque et efface les données", "correct": true },
+        { "label": "Il conserve le disque mais le marque Released", "correct": false },
+        { "label": "Il déplace le disque vers une autre zone", "correct": false },
+        { "label": "Il crée automatiquement une sauvegarde", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 2,
+      "subtheme": "Effet de Retain",
+      "type": "MCQ",
+      "prompt": "Que fait une reclaimPolicy Retain quand on supprime le PVC ?",
+      "justification": "Retain conserve le disque même après suppression du PVC ; le PV passe alors à l'état Released (plus lié à personne), et un humain devra le récupérer ou le nettoyer à la main.",
+      "remediation": "Revois « reclaimPolicy » : Retain = garde-meuble, le PV passe à Released.",
+      "options": [
+        { "label": "Il conserve le disque, et le PV passe à l'état Released", "correct": true },
+        { "label": "Il supprime le disque et les données", "correct": false },
+        { "label": "Il relie automatiquement le disque à un nouveau PVC", "correct": false },
+        { "label": "Il réduit la taille du disque de moitié", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 2,
+      "subtheme": "Héritage de la reclaimPolicy",
+      "type": "MCQ",
+      "prompt": "D'où un PV provisionné dynamiquement hérite-t-il sa reclaimPolicy ?",
+      "justification": "Le PV hérite sa reclaimPolicy de la StorageClass qui l'a provisionné.",
+      "remediation": "Revois « reclaimPolicy » : le PV hérite de la StorageClass.",
+      "options": [
+        { "label": "De la StorageClass qui l'a provisionné", "correct": true },
+        { "label": "Du pod qui monte le volume", "correct": false },
+        { "label": "Du scheduler", "correct": false },
+        { "label": "Du nœud sur lequel il est créé", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 2,
+      "subtheme": "Inversion de l'ordre",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : WaitForFirstConsumer inverse l'ordre des opérations (placement du pod d'abord, création du disque ensuite).",
+      "justification": "Vrai. Avec WaitForFirstConsumer, Kubernetes attend le placement du pod puis crée le disque dans la même zone : il inverse l'ordre par rapport à Immediate.",
+      "remediation": "Revois « WaitForFirstConsumer : décider où d'abord, créer ensuite ».",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 2,
+      "subtheme": "Delete par défaut en dynamique",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : Delete est souvent le défaut de la reclaimPolicy en provisionnement dynamique.",
+      "justification": "Vrai. Delete est souvent le défaut du provisionnement dynamique, d'où l'importance de passer en Retain pour les données critiques.",
+      "remediation": "Revois « reclaimPolicy » : Delete est souvent le défaut en dynamique.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 2,
+      "subtheme": "Propriétés de WaitForFirstConsumer",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur WaitForFirstConsumer sont vraies ?",
+      "justification": "WaitForFirstConsumer attend le premier consommateur (le pod), crée le disque dans la zone du nœud choisi, et est recommandé pour le stockage à contrainte topologique. Il ne crée pas le disque avant le scheduling et ne l'ignore pas la zone du nœud.",
+      "remediation": "Revois « WaitForFirstConsumer » : attendre le consommateur, créer dans la bonne zone.",
+      "options": [
+        { "label": "Il attend le premier consommateur (le pod)", "correct": true },
+        { "label": "Il crée le disque dans la zone du nœud choisi", "correct": true },
+        { "label": "Il est recommandé pour le stockage à contrainte topologique", "correct": true },
+        { "label": "Il crée le disque avant le scheduling du pod", "correct": false },
+        { "label": "Il ignore la zone du nœud lors de la création", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 2,
+      "subtheme": "Conséquences d'un Delete mal choisi",
+      "type": "MULTI",
+      "prompt": "Quelles conséquences peut avoir une reclaimPolicy Delete mal choisie ?",
+      "justification": "Delete est adapté au jetable (cache, test) mais catastrophique pour une base : une suppression accidentelle du PVC entraîne la perte des données. Delete ne garde pas le disque indéfiniment et ne chiffre pas les données.",
+      "remediation": "Revois « reclaimPolicy » : Delete pratique pour le jetable, dangereux pour une base.",
+      "options": [
+        { "label": "Perte de données si le PVC est supprimé par erreur", "correct": true },
+        { "label": "Adapté au stockage jetable (cache, test)", "correct": true },
+        { "label": "Catastrophique pour une base de données", "correct": true },
+        { "label": "Garde le disque indéfiniment après suppression du PVC", "correct": false },
+        { "label": "Chiffre automatiquement les données", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 3,
+      "subtheme": "Mécanisme du blocage",
+      "type": "MCQ",
+      "prompt": "Avec Immediate, pourquoi un pod peut-il rester bloqué sur le montage de son volume ?",
+      "justification": "Le disque est créé en zone A dès le PVC ; faute de place en A, le scheduler place le pod en zone B ; le pod tente alors de monter un disque de la zone A depuis la zone B, ce qui est impossible, d'où le blocage.",
+      "remediation": "Revois l'exercice « À vous » du cours topologie : disque zone A, pod zone B, montage impossible.",
+      "options": [
+        { "label": "Le disque est en zone A mais le pod est placé en zone B, montage impossible", "correct": true },
+        { "label": "Le PVC est trop grand pour le nœud", "correct": false },
+        { "label": "Le driver CSI n'est jamais installé en Immediate", "correct": false },
+        { "label": "Le mode Immediate supprime le disque", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 3,
+      "subtheme": "PV en état Released",
+      "type": "MCQ",
+      "prompt": "Après Retain et suppression du PVC, dans quel état passe le PV et que faut-il faire ?",
+      "justification": "Le PV passe à l'état Released (libéré, plus lié à personne, mais toujours là) ; un humain doit le récupérer ou le nettoyer à la main : il n'est pas automatiquement re-lié.",
+      "remediation": "Revois « reclaimPolicy » : Retain → PV Released, nettoyage manuel.",
+      "options": [
+        { "label": "Released, et un humain doit le récupérer ou le nettoyer manuellement", "correct": true },
+        { "label": "Bound, automatiquement relié à un nouveau PVC", "correct": false },
+        { "label": "Deleted, le disque est supprimé", "correct": false },
+        { "label": "Pending, en attente d'un pod", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 3,
+      "subtheme": "reclaimPolicy pour données critiques",
+      "type": "MCQ",
+      "prompt": "Pour des données critiques, quelle reclaimPolicy un expert recommande-t-il ?",
+      "justification": "Pour des données critiques, on met Retain (ou on s'appuie sur des sauvegardes/snapshots), afin qu'une suppression accidentelle de PVC ne détruise jamais les données précieuses.",
+      "remediation": "Revois la règle d'expert de « reclaimPolicy » : Retain pour les données critiques.",
+      "options": [
+        { "label": "Retain (complété par des sauvegardes/snapshots)", "correct": true },
+        { "label": "Delete pour gagner de la place", "correct": false },
+        { "label": "Recycle pour réinitialiser le disque", "correct": false },
+        { "label": "Aucune, la policy n'a pas d'effet sur les données", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 3,
+      "subtheme": "Topologie et scheduler",
+      "type": "MCQ",
+      "prompt": "Avec WaitForFirstConsumer, le scheduler tient-il compte de la topologie du volume lors du placement ?",
+      "justification": "Oui. Le scheduler tient compte des contraintes de topologie du volume lors du placement du pod, ce qui garantit la co-localisation volume/pod dans la bonne zone.",
+      "remediation": "Revois l'exercice « À vous » du cours topologie : le scheduler tient compte des contraintes de topologie.",
+      "options": [
+        { "label": "Oui, il intègre les contraintes de topologie au placement", "correct": true },
+        { "label": "Non, il ignore totalement le volume", "correct": false },
+        { "label": "Non, seul Immediate gère la topologie", "correct": false },
+        { "label": "Oui, mais uniquement pour les volumes RWX", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 3,
+      "subtheme": "Pourquoi Immediate pose problème",
+      "type": "MCQ",
+      "prompt": "Pourquoi Immediate est-il précisément problématique en multi-zones ?",
+      "justification": "Avec Immediate, le disque est créé et figé dans une zone avant de connaître le nœud du pod ; en multi-zones, le pod peut être placé dans une autre zone et ne peut plus monter ce disque lié à sa zone.",
+      "remediation": "Revois « Le piège du volume créé dans la mauvaise zone » : le disque est figé dans sa zone avant le placement.",
+      "options": [
+        { "label": "Le disque est figé dans sa zone avant de connaître le nœud du pod", "correct": true },
+        { "label": "Immediate désactive le driver CSI", "correct": false },
+        { "label": "Immediate impose le mode ReadWriteMany", "correct": false },
+        { "label": "Immediate double la facturation du disque", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 3,
+      "subtheme": "Réflexe d'audit",
+      "type": "MCQ",
+      "prompt": "Quel réflexe d'expert le cours recommande-t-il concernant les StorageClasses en multi-zones ?",
+      "justification": "L'expert vérifie systématiquement le volumeBindingMode de ses StorageClasses : WaitForFirstConsumer est le défaut sain en multi-zones, Immediate une cause fréquente de pods bloqués.",
+      "remediation": "Revois la fin de « WaitForFirstConsumer » : vérifier systématiquement le volumeBindingMode.",
+      "options": [
+        { "label": "Vérifier systématiquement le volumeBindingMode de ses StorageClasses", "correct": true },
+        { "label": "Toujours utiliser Immediate pour la rapidité", "correct": false },
+        { "label": "Supprimer toutes les StorageClasses par défaut", "correct": false },
+        { "label": "Forcer le mode ReadOnlyMany partout", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 3,
+      "subtheme": "PV Released et re-liaison",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : un PV en état Released est automatiquement re-lié à un nouveau PVC.",
+      "justification": "Faux. Un PV Released n'est pas automatiquement re-lié ; il faut une intervention manuelle pour le récupérer ou le nettoyer.",
+      "remediation": "Revois « reclaimPolicy » : Retain → Released, récupération manuelle.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 3,
+      "subtheme": "Retain et protection",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : Retain protège les données d'une suppression accidentelle du PVC.",
+      "justification": "Vrai. Avec Retain, supprimer le PVC ne détruit pas le disque ni les données : c'est pourquoi on le recommande pour les données critiques.",
+      "remediation": "Revois la règle d'expert de « reclaimPolicy » : Retain protège contre la suppression accidentelle.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 3,
+      "subtheme": "Bonnes pratiques topologie/cycle de vie",
+      "type": "MULTI",
+      "prompt": "Quelles sont de bonnes pratiques de topologie et de cycle de vie du stockage ?",
+      "justification": "On recommande WaitForFirstConsumer en multi-zones, Retain pour les données critiques, et de vérifier le volumeBindingMode. Delete systématique pour les bases ou Immediate recommandé en multi-zones sont de mauvaises pratiques.",
+      "remediation": "Revois les règles d'expert des cours topologie/reclaimPolicy.",
+      "options": [
+        { "label": "WaitForFirstConsumer en multi-zones", "correct": true },
+        { "label": "Retain pour les données critiques", "correct": true },
+        { "label": "Vérifier le volumeBindingMode de ses StorageClasses", "correct": true },
+        { "label": "Delete systématique pour les bases de données", "correct": false },
+        { "label": "Immediate recommandé en multi-zones", "correct": false }
+      ]
+    },
+    {
+      "competency": "binding-topologie",
+      "difficulty": 3,
+      "subtheme": "Faits sur reclaimPolicy",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur reclaimPolicy sont correctes ?",
+      "justification": "Delete supprime le disque et les données ; Retain conserve le disque et fait passer le PV à Released. Delete ne conserve pas les données et Retain ne supprime pas immédiatement le disque.",
+      "remediation": "Revois « reclaimPolicy » : Delete détruit, Retain conserve et fait passer à Released.",
+      "options": [
+        { "label": "Delete supprime le disque et les données", "correct": true },
+        { "label": "Retain conserve le disque", "correct": true },
+        { "label": "Retain fait passer le PV à l'état Released", "correct": true },
+        { "label": "Delete conserve les données après suppression du PVC", "correct": false },
+        { "label": "Retain supprime immédiatement le disque", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 1,
+      "subtheme": "allowVolumeExpansion",
+      "type": "MCQ",
+      "prompt": "Quel champ de la StorageClass autorise l'agrandissement d'un volume ?",
+      "justification": "allowVolumeExpansion: true sur la StorageClass autorise l'agrandissement des volumes qui en dépendent. Sans ce réglage, la demande d'agrandissement est refusée.",
+      "remediation": "Revois « Agrandir un volume sans tout recréer » : allowVolumeExpansion: true.",
+      "options": [
+        { "label": "allowVolumeExpansion: true", "correct": true },
+        { "label": "resizePolicy: auto", "correct": false },
+        { "label": "expandable: yes", "correct": false },
+        { "label": "volumeMode: grow", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 1,
+      "subtheme": "Déclencher l'agrandissement",
+      "type": "MCQ",
+      "prompt": "Pour agrandir un volume existant, que modifie-t-on ?",
+      "justification": "Il suffit d'augmenter la taille demandée dans le PVC (spec.resources.requests.storage, par ex. de 50Gi à 100Gi) ; le driver CSI agrandit alors le disque en place.",
+      "remediation": "Revois « Agrandir un volume sans tout recréer » : augmenter requests.storage du PVC.",
+      "options": [
+        { "label": "La taille demandée dans le PVC (spec.resources.requests.storage)", "correct": true },
+        { "label": "Le nombre de réplicas du Deployment", "correct": false },
+        { "label": "La reclaimPolicy du PV", "correct": false },
+        { "label": "Le mode d'accès du PVC", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 1,
+      "subtheme": "Sens de l'expansion",
+      "type": "MCQ",
+      "prompt": "Dans quel sens l'expansion de volume peut-elle aller ?",
+      "justification": "L'expansion ne va que vers le haut : on peut agrandir un volume, jamais le réduire.",
+      "remediation": "Revois « Agrandir un volume sans tout recréer » : on ne réduit jamais un volume.",
+      "options": [
+        { "label": "Seulement vers le haut (agrandir)", "correct": true },
+        { "label": "Dans les deux sens (agrandir ou réduire)", "correct": false },
+        { "label": "Seulement vers le bas (réduire)", "correct": false },
+        { "label": "Uniquement en recréant le volume", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 1,
+      "subtheme": "Définition d'un snapshot",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un snapshot de volume ?",
+      "justification": "Un snapshot (instantané) est une photo de l'état d'un volume à un instant T, prise au niveau du stockage. C'est le « point de sauvegarde » du jeu vidéo pour tes données.",
+      "remediation": "Revois « Snapshots & clones » : le snapshot fige l'état du volume à un instant T.",
+      "options": [
+        { "label": "Une photo de l'état d'un volume à un instant T", "correct": true },
+        { "label": "Une copie permanente de tous les pods", "correct": false },
+        { "label": "Une augmentation automatique de la taille", "correct": false },
+        { "label": "Un journal des accès au volume", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 1,
+      "subtheme": "Objet VolumeSnapshot",
+      "type": "MCQ",
+      "prompt": "Quel objet Kubernetes représente un snapshot de volume ?",
+      "justification": "L'objet Kubernetes correspondant est le VolumeSnapshot, standardisé via le CSI.",
+      "remediation": "Revois « Snapshots & clones » : l'objet s'appelle VolumeSnapshot.",
+      "options": [
+        { "label": "VolumeSnapshot", "correct": true },
+        { "label": "PersistentVolumeBackup", "correct": false },
+        { "label": "DiskImage", "correct": false },
+        { "label": "StorageSnapshotClaim", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 1,
+      "subtheme": "Cloner un PVC",
+      "type": "MCQ",
+      "prompt": "Que signifie cloner un PVC ?",
+      "justification": "Cloner, c'est en faire une copie indépendante : par exemple dupliquer les données de production vers un environnement de test en quelques secondes.",
+      "remediation": "Revois « Snapshots & clones » : cloner = copie indépendante.",
+      "options": [
+        { "label": "En faire une copie indépendante", "correct": true },
+        { "label": "Le monter en lecture seule", "correct": false },
+        { "label": "Le supprimer définitivement", "correct": false },
+        { "label": "Le déplacer vers une autre zone", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 1,
+      "subtheme": "Réduction impossible",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : on peut réduire la taille d'un volume en diminuant requests.storage.",
+      "justification": "Faux. L'expansion ne va que vers le haut ; on ne réduit jamais un volume.",
+      "remediation": "Revois « Agrandir un volume sans tout recréer » : on ne réduit jamais un volume.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 1,
+      "subtheme": "Condition d'expansion",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : l'expansion de volume exige allowVolumeExpansion: true sur la StorageClass.",
+      "justification": "Vrai. Sans allowVolumeExpansion: true au préalable, la demande d'agrandissement est refusée.",
+      "remediation": "Revois « Agrandir un volume sans tout recréer » : allowVolumeExpansion requis avant.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 1,
+      "subtheme": "Usages d'un snapshot",
+      "type": "MULTI",
+      "prompt": "Quels sont des usages valides d'un VolumeSnapshot ?",
+      "justification": "Un snapshot sert à sauvegarder avant une opération risquée, à créer un nouveau PVC à partir du snapshot (restauration) et à cloner des données. Il ne réduit pas un volume et n'augmente pas le CPU.",
+      "remediation": "Revois « Snapshots & clones » : sauvegarder, restaurer, cloner.",
+      "options": [
+        { "label": "Sauvegarder vite avant une opération risquée", "correct": true },
+        { "label": "Créer un nouveau PVC à partir du snapshot", "correct": true },
+        { "label": "Cloner des données vers un autre environnement", "correct": true },
+        { "label": "Réduire la taille d'un volume", "correct": false },
+        { "label": "Augmenter le CPU du pod", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 1,
+      "subtheme": "Faits sur l'expansion",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur l'expansion de volume sont vraies ?",
+      "justification": "L'expansion ne va que vers le haut, nécessite allowVolumeExpansion, et le driver CSI agrandit le disque en place. Elle ne recrée pas un nouveau disque avec migration et ne réduit pas le volume.",
+      "remediation": "Revois « Agrandir un volume sans tout recréer » : agrandissement en place, vers le haut, avec allowVolumeExpansion.",
+      "options": [
+        { "label": "Elle ne va que vers le haut", "correct": true },
+        { "label": "Elle nécessite allowVolumeExpansion", "correct": true },
+        { "label": "Le driver CSI agrandit le disque en place", "correct": true },
+        { "label": "Elle recrée un nouveau disque et migre les données", "correct": false },
+        { "label": "Elle réduit le volume si besoin", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 2,
+      "subtheme": "Qui agrandit le disque",
+      "type": "MCQ",
+      "prompt": "Qui agrandit réellement le disque sous-jacent lors d'une expansion ?",
+      "justification": "C'est le driver CSI qui agrandit le disque en place, puis étend le système de fichiers pour utiliser l'espace ajouté.",
+      "remediation": "Revois « Agrandir un volume sans tout recréer » : le driver CSI agrandit le disque.",
+      "options": [
+        { "label": "Le driver CSI", "correct": true },
+        { "label": "Le scheduler", "correct": false },
+        { "label": "L'opérateur de base de données", "correct": false },
+        { "label": "Le kubelet seul, sans le stockage", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 2,
+      "subtheme": "Extension du système de fichiers",
+      "type": "MCQ",
+      "prompt": "Après l'agrandissement du disque, que faut-il encore étendre pour utiliser l'espace ajouté ?",
+      "justification": "Après avoir agrandi le disque, le driver étend le système de fichiers pour que l'application puisse utiliser l'espace ajouté, souvent à chaud.",
+      "remediation": "Revois « Agrandir un volume sans tout recréer » : extension du système de fichiers.",
+      "options": [
+        { "label": "Le système de fichiers", "correct": true },
+        { "label": "La table de routage réseau", "correct": false },
+        { "label": "La StorageClass", "correct": false },
+        { "label": "Le nombre de pods", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 2,
+      "subtheme": "Expansion à chaud",
+      "type": "MCQ",
+      "prompt": "Comment l'expansion de volume se déroule-t-elle souvent ?",
+      "justification": "L'expansion se fait souvent à chaud, sans redémarrer le pod, mais cela dépend du driver et du système de fichiers (certains cas exigent un redémarrage).",
+      "remediation": "Revois « Agrandir un volume sans tout recréer » : souvent à chaud, selon driver et FS.",
+      "options": [
+        { "label": "Souvent à chaud, sans redémarrer le pod (selon driver et FS)", "correct": true },
+        { "label": "Toujours en supprimant puis recréant le pod", "correct": false },
+        { "label": "Uniquement en arrêtant tout le cluster", "correct": false },
+        { "label": "Jamais sans migration manuelle des données", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 2,
+      "subtheme": "Dépendance au driver",
+      "type": "MCQ",
+      "prompt": "De quoi dépendent les capacités de snapshot et de clone ?",
+      "justification": "Ces capacités dépendent du driver CSI : tous ne les supportent pas. Il faut vérifier que le driver utilisé les prend en charge.",
+      "remediation": "Revois « Snapshots & clones » : ces capacités dépendent du driver CSI.",
+      "options": [
+        { "label": "Du driver CSI (tous ne les supportent pas)", "correct": true },
+        { "label": "Du nombre de nœuds du cluster", "correct": false },
+        { "label": "De la version de React du frontend", "correct": false },
+        { "label": "Du mode d'accès ReadOnlyMany", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 2,
+      "subtheme": "Snapshot incohérent",
+      "type": "MCQ",
+      "prompt": "Pourquoi un snapshot pris pendant qu'une base écrit peut-il poser problème ?",
+      "justification": "Une photo prise pendant que la base écrit peut être incohérente (à moitié écrite). D'où l'usage de hooks pour mettre la base au repos un instant avant/après le snapshot.",
+      "remediation": "Revois « Snapshots & clones » : un snapshot pendant une écriture peut être incohérent.",
+      "options": [
+        { "label": "Il peut être incohérent, car pris au milieu d'une écriture", "correct": true },
+        { "label": "Il double toujours la taille du disque", "correct": false },
+        { "label": "Il supprime les données d'origine", "correct": false },
+        { "label": "Il bloque définitivement le volume", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 2,
+      "subtheme": "Rôle des hooks",
+      "type": "MCQ",
+      "prompt": "À quoi servent les hooks (scripts) déclenchés avant/après un snapshot ?",
+      "justification": "Les hooks sont de petits scripts déclenchés avant/après le snapshot pour mettre la base au repos un instant, afin d'obtenir une photo cohérente.",
+      "remediation": "Revois « Snapshots & clones » : les hooks mettent la base au repos pour la cohérence.",
+      "options": [
+        { "label": "Mettre la base au repos un instant pour un snapshot cohérent", "correct": true },
+        { "label": "Augmenter la taille du volume automatiquement", "correct": false },
+        { "label": "Supprimer les PVC orphelins", "correct": false },
+        { "label": "Changer le mode d'accès du volume", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 2,
+      "subtheme": "Snapshot vs sauvegarde",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : un VolumeSnapshot remplace une vraie stratégie de sauvegarde applicative.",
+      "justification": "Faux. Un snapshot complète l'arsenal mais ne remplace pas une vraie sauvegarde applicative (une photo prise pendant une écriture peut être incohérente).",
+      "remediation": "Revois « Snapshots & clones » : les snapshots complètent, ne remplacent pas une sauvegarde.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 2,
+      "subtheme": "Restauration depuis un snapshot",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : on peut créer un nouveau PVC à partir d'un VolumeSnapshot.",
+      "justification": "Vrai. On peut créer un nouveau PVC à partir d'un snapshot (restauration) ou cloner un PVC existant.",
+      "remediation": "Revois « Snapshots & clones » : créer un nouveau PVC depuis un snapshot = restauration.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 2,
+      "subtheme": "Faits sur les snapshots",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur les snapshots sont vraies ?",
+      "justification": "Les snapshots dépendent du driver CSI, peuvent être incohérents s'ils sont pris pendant une écriture, et servent à restaurer ou cloner un volume. Ils ne remplacent pas une sauvegarde applicative et ne sont pas toujours cohérents.",
+      "remediation": "Revois « Snapshots & clones » : dépendance au driver, cohérence, usages.",
+      "options": [
+        { "label": "Ils dépendent du driver CSI", "correct": true },
+        { "label": "Ils peuvent être incohérents si pris pendant une écriture", "correct": true },
+        { "label": "Ils servent à restaurer ou cloner un volume", "correct": true },
+        { "label": "Ils remplacent une sauvegarde applicative", "correct": false },
+        { "label": "Ils sont toujours parfaitement cohérents", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 2,
+      "subtheme": "Agrandir un StatefulSet saturé",
+      "type": "MULTI",
+      "prompt": "Pour agrandir le volume saturé d'une base en StatefulSet, quelles actions sont pertinentes ?",
+      "justification": "Il faut allowVolumeExpansion activé, augmenter requests.storage de chaque PVC, et prendre un snapshot de sécurité avant. Recréer toute la base n'est pas obligatoire et réduire d'abord le volume est impossible.",
+      "remediation": "Revois l'exercice « À vous » du dernier cours : agrandir en place plutôt que recréer.",
+      "options": [
+        { "label": "Vérifier qu'allowVolumeExpansion est activé sur la StorageClass", "correct": true },
+        { "label": "Augmenter requests.storage de chaque PVC des pods", "correct": true },
+        { "label": "Prendre un snapshot de sécurité avant l'opération", "correct": true },
+        { "label": "Recréer obligatoirement toute la base", "correct": false },
+        { "label": "Réduire d'abord le volume pour gagner de la place", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 3,
+      "subtheme": "Suppression du StatefulSet",
+      "type": "MCQ",
+      "prompt": "Supprimer un StatefulSet supprime-t-il automatiquement ses PVC par défaut ?",
+      "justification": "Non. Supprimer le StatefulSet ne supprime pas ses PVC par défaut (ni les disques, ni les données). C'est voulu pour protéger les données précieuses.",
+      "remediation": "Revois « PVC orphelins & rétention StatefulSet » : la suppression ne détruit pas les PVC par défaut.",
+      "options": [
+        { "label": "Non, les PVC (et les données) sont conservés par défaut", "correct": true },
+        { "label": "Oui, les PVC sont toujours supprimés avec le StatefulSet", "correct": false },
+        { "label": "Oui, mais seulement les données, pas les PVC", "correct": false },
+        { "label": "Non, mais les disques sont effacés", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 3,
+      "subtheme": "PVC orphelin",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un PVC orphelin ?",
+      "justification": "Un PVC orphelin est un volume qui n'est plus rattaché à aucun pod et que plus personne ne surveille. Problème : les disques sont facturés tant qu'ils existent.",
+      "remediation": "Revois « PVC orphelins & rétention StatefulSet » : volume non rattaché, plus surveillé.",
+      "options": [
+        { "label": "Un volume qui n'est plus rattaché à aucun pod et que personne ne surveille", "correct": true },
+        { "label": "Un PVC qui n'a jamais été lié à un PV", "correct": false },
+        { "label": "Un PVC en lecture seule", "correct": false },
+        { "label": "Un PVC répliqué dans toutes les zones", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 3,
+      "subtheme": "Coût des orphelins",
+      "type": "MCQ",
+      "prompt": "Pourquoi les PVC orphelins représentent-ils un coût ?",
+      "justification": "Les disques sont facturés tant qu'ils existent : un PVC orphelin continue de coûter, comme un casier loué qu'on ne rend pas.",
+      "remediation": "Revois « PVC orphelins & rétention StatefulSet » : les disques sont facturés tant qu'ils existent.",
+      "options": [
+        { "label": "Les disques sont facturés tant qu'ils existent", "correct": true },
+        { "label": "Ils ralentissent le scheduler", "correct": false },
+        { "label": "Ils consomment du CPU en continu", "correct": false },
+        { "label": "Ils bloquent la création de nouveaux pods", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 3,
+      "subtheme": "persistentVolumeClaimRetentionPolicy",
+      "type": "MCQ",
+      "prompt": "Quel réglage permet de choisir le sort des PVC d'un StatefulSet lors de sa suppression ?",
+      "justification": "persistentVolumeClaimRetentionPolicy permet de choisir, quand un pod ou le StatefulSet entier est supprimé, entre Retain (garder les PVC) et Delete (les supprimer avec le workload).",
+      "remediation": "Revois « PVC orphelins & rétention StatefulSet » : persistentVolumeClaimRetentionPolicy.",
+      "options": [
+        { "label": "persistentVolumeClaimRetentionPolicy", "correct": true },
+        { "label": "volumeBindingMode", "correct": false },
+        { "label": "allowVolumeExpansion", "correct": false },
+        { "label": "accessModes", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 3,
+      "subtheme": "Modifier volumeClaimTemplate",
+      "type": "MCQ",
+      "prompt": "Le champ storage du volumeClaimTemplate d'un StatefulSet est-il modifiable directement après création ?",
+      "justification": "Non, le champ storage du volumeClaimTemplate n'est pas modifiable directement une fois le StatefulSet créé ; pour agrandir, on édite chaque PVC existant.",
+      "remediation": "Revois l'exercice « À vous » du dernier cours : éditer chaque PVC existant, pas le template.",
+      "options": [
+        { "label": "Non, on édite chaque PVC existant à la place", "correct": true },
+        { "label": "Oui, il suffit de changer le template", "correct": false },
+        { "label": "Oui, mais seulement à la baisse", "correct": false },
+        { "label": "Non, l'expansion est totalement impossible en StatefulSet", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 3,
+      "subtheme": "Auditer les orphelins",
+      "type": "MCQ",
+      "prompt": "Quel réflexe d'expert permet de traquer les PVC orphelins qui coûtent inutilement ?",
+      "justification": "Auditer régulièrement les PVC non attachés (kubectl get pvc en regardant statut et âge) permet de repérer les orphelins facturés inutilement.",
+      "remediation": "Revois « PVC orphelins & rétention StatefulSet » : auditer régulièrement kubectl get pvc.",
+      "options": [
+        { "label": "Auditer régulièrement les PVC non attachés (statut et âge)", "correct": true },
+        { "label": "Redémarrer le cluster chaque nuit", "correct": false },
+        { "label": "Supprimer toutes les StorageClasses", "correct": false },
+        { "label": "Désactiver le provisionnement dynamique", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 3,
+      "subtheme": "Suppression StatefulSet et données",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : supprimer un StatefulSet supprime automatiquement ses PVC et leurs données.",
+      "justification": "Faux. Par défaut, supprimer le StatefulSet ne supprime pas ses PVC ni les données : c'est voulu pour protéger les données, mais cela laisse des orphelins facturés.",
+      "remediation": "Revois « PVC orphelins & rétention StatefulSet » : les PVC survivent par défaut.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 3,
+      "subtheme": "Rôle de la politique de rétention",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : persistentVolumeClaimRetentionPolicy permet de choisir entre Retain et Delete pour les PVC d'un StatefulSet.",
+      "justification": "Vrai. Ce réglage permet de décider, lors de la suppression d'un pod ou du StatefulSet, entre Retain (garder les PVC) et Delete (les supprimer avec le workload).",
+      "remediation": "Revois « PVC orphelins & rétention StatefulSet » : Retain vs Delete via persistentVolumeClaimRetentionPolicy.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 3,
+      "subtheme": "Cycle de vie des PVC de StatefulSet",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le cycle de vie des PVC d'un StatefulSet sont vraies ?",
+      "justification": "Par défaut, supprimer le StatefulSet ne supprime pas ses PVC (c'est voulu pour protéger les données), ce qui peut laisser des orphelins facturés. Les PVC ne sont pas toujours supprimés automatiquement, et les disques orphelins ne sont pas gratuits.",
+      "remediation": "Revois « PVC orphelins & rétention StatefulSet » : conservation par défaut, orphelins facturés.",
+      "options": [
+        { "label": "La suppression du StatefulSet ne supprime pas les PVC par défaut", "correct": true },
+        { "label": "C'est voulu pour protéger les données", "correct": true },
+        { "label": "Cela peut laisser des PVC orphelins facturés", "correct": true },
+        { "label": "Les PVC sont toujours supprimés automatiquement", "correct": false },
+        { "label": "Les disques orphelins sont gratuits", "correct": false }
+      ]
+    },
+    {
+      "competency": "expansion-snapshots",
+      "difficulty": 3,
+      "subtheme": "Bonnes pratiques de données",
+      "type": "MULTI",
+      "prompt": "Quelles sont de bonnes pratiques d'expansion, de snapshots et de cycle de vie ?",
+      "justification": "On recommande d'activer allowVolumeExpansion dès le départ, de prendre un snapshot avant une opération risquée, et d'auditer régulièrement les PVC non attachés. Réduire les volumes est impossible, et ignorer la politique de rétention est une mauvaise pratique.",
+      "remediation": "Revois les règles d'expert des cours expansion/snapshots/cycle de vie.",
+      "options": [
+        { "label": "Activer allowVolumeExpansion dès le départ", "correct": true },
+        { "label": "Prendre un snapshot avant une opération risquée", "correct": true },
+        { "label": "Auditer régulièrement les PVC non attachés", "correct": true },
+        { "label": "Réduire les volumes pour économiser", "correct": false },
+        { "label": "Ignorer la politique de rétention des PVC", "correct": false }
+      ]
+    }
+  ]
+}

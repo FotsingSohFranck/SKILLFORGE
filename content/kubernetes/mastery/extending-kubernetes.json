@@ -1,0 +1,1792 @@
+{
+  "ref": "mastery-extending-kubernetes",
+  "node": "extending-kubernetes",
+  "title": "Épreuve de maîtrise — Étendre Kubernetes",
+  "objective": "Valider la maîtrise des mécanismes d'extension de Kubernetes : CRDs et pattern operator, admission webhooks, boucle de réconciliation et construction d'un operator mûr (status, finalizers, outillage).",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    { "key": "crds-operateurs", "label": "CRDs & pattern operator", "weight": 25 },
+    { "key": "admission-webhooks", "label": "Admission webhooks : intercepter les objets", "weight": 25 },
+    { "key": "boucle-reconciliation", "label": "Boucle de réconciliation : observer, comparer, agir", "weight": 25 },
+    { "key": "operator-mature", "label": "Construire un operator mûr : outillage, status & finalizers", "weight": 25 }
+  ],
+  "questions": [
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 1,
+      "subtheme": "Sigle CRD",
+      "type": "MCQ",
+      "prompt": "Que signifie l'acronyme CRD ?",
+      "justification": "CRD signifie Custom Resource Definition : la définition d'une ressource personnalisée, qui enregistre un nouveau type d'objet dans l'API de Kubernetes.",
+      "remediation": "Revoyez « Ajouter ses propres types d'objets » : une CRD (Custom Resource Definition) apprend à Kubernetes un nouveau kind.",
+      "options": [
+        { "label": "Custom Resource Definition", "correct": true },
+        { "label": "Container Resource Daemon", "correct": false },
+        { "label": "Cluster Role Definition", "correct": false },
+        { "label": "Custom Replica Deployment", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 1,
+      "subtheme": "Rôle d'une CRD",
+      "type": "MCQ",
+      "prompt": "Qu'ajoute une CRD à Kubernetes ?",
+      "justification": "Une CRD enregistre un nouveau type d'objet (kind) dans l'API, en plus de ceux fournis d'origine comme Pod ou Service.",
+      "remediation": "Relisez « Ajouter ses propres types d'objets » : une CRD, c'est comme ajouter un mot au dictionnaire, un nouveau kind.",
+      "options": [
+        { "label": "Un nouveau type d'objet (kind)", "correct": true },
+        { "label": "Un nœud supplémentaire au cluster", "correct": false },
+        { "label": "Un conteneur en plus dans chaque pod", "correct": false },
+        { "label": "Une règle de pare-feu réseau", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 1,
+      "subtheme": "CRD seule",
+      "type": "MCQ",
+      "prompt": "Que fait une CRD installée seule, sans contrôleur ?",
+      "justification": "Une CRD seule ne fait que ranger les objets dans etcd : elle ne les fait pas agir. Il faut un contrôleur pour qu'il se passe quelque chose.",
+      "remediation": "Revoyez « Attention au piège » : une CRD seule range les objets dans etcd mais ne les fait pas agir.",
+      "options": [
+        { "label": "Elle range les objets dans etcd sans les faire agir", "correct": true },
+        { "label": "Elle crée automatiquement les ressources décrites", "correct": false },
+        { "label": "Elle supprime les objets natifs concurrents", "correct": false },
+        { "label": "Elle lance immédiatement un pod", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 1,
+      "subtheme": "Définition operator",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un operator ?",
+      "justification": "Un operator est une CRD associée à un contrôleur personnalisé qui gère une application complète en encodant le savoir-faire d'un expert.",
+      "remediation": "Relisez « Le pattern operator » : operator = CRD + contrôleur personnalisé gérant une application.",
+      "options": [
+        { "label": "Une CRD associée à un contrôleur personnalisé gérant une application", "correct": true },
+        { "label": "Un simple fichier YAML de configuration", "correct": false },
+        { "label": "Un nœud dédié aux applications custom", "correct": false },
+        { "label": "Un type d'objet natif de Kubernetes", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 1,
+      "subtheme": "Stockage de l'état",
+      "type": "MCQ",
+      "prompt": "Dans quel composant Kubernetes stocke-t-il l'état de tous ses objets ?",
+      "justification": "etcd est l'entrepôt interne où Kubernetes garde l'état de tous les objets du cluster.",
+      "remediation": "Revoyez « Attention au piège » : etcd est la base interne où Kubernetes range l'état de tout.",
+      "options": [
+        { "label": "etcd", "correct": true },
+        { "label": "Le kubelet", "correct": false },
+        { "label": "Le scheduler", "correct": false },
+        { "label": "Le Service", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 1,
+      "subtheme": "Faire agir une ressource",
+      "type": "MCQ",
+      "prompt": "Pour qu'une ressource custom déclenche une action réelle, que faut-il en plus de la CRD ?",
+      "justification": "Il faut un contrôleur : un programme qui observe ces objets et travaille en boucle pour rendre la réalité conforme à ce qui est demandé.",
+      "remediation": "Relisez « Attention au piège » : la CRD seule range l'objet ; c'est le contrôleur qui le fait agir.",
+      "options": [
+        { "label": "Un contrôleur", "correct": true },
+        { "label": "Un second namespace", "correct": false },
+        { "label": "Une annotation particulière", "correct": false },
+        { "label": "Un volume persistant", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 1,
+      "subtheme": "CRD et action",
+      "type": "TRUE_FALSE",
+      "prompt": "Une CRD toute seule fait réellement tourner l'application qu'elle décrit.",
+      "justification": "Faux : une CRD seule ne fait que ranger l'objet dans etcd. Sans contrôleur, rien n'agit.",
+      "remediation": "Revoyez « Attention au piège » : il faut un contrôleur pour qu'une ressource custom passe à l'action.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 1,
+      "subtheme": "Manipulation native",
+      "type": "TRUE_FALSE",
+      "prompt": "Une fois installée, une ressource définie par CRD se manipule comme un objet natif (kubectl, RBAC, YAML).",
+      "justification": "Vrai : dès que la CRD est installée, on manipule ces ressources exactement comme des objets natifs (kubectl get, YAML déclaratif, RBAC).",
+      "remediation": "Relisez « Ajouter ses propres types d'objets » : une ressource custom s'utilise comme un objet natif.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 1,
+      "subtheme": "Tâches d'un operator",
+      "type": "MULTI",
+      "prompt": "Quelles tâches un operator PostgreSQL peut-il exécuter à la place d'un DBA ? (plusieurs réponses)",
+      "justification": "L'operator provisionne les StatefulSets, configure la réplication, gère le failover et lance les sauvegardes planifiées. Il ne touche pas à l'interface web et ne désactive pas etcd.",
+      "remediation": "Revoyez « Le pattern operator » : provisionner, répliquer, basculer, sauvegarder, mettre à jour sont le travail encodé de l'operator.",
+      "options": [
+        { "label": "Provisionner les StatefulSets", "correct": true },
+        { "label": "Configurer la réplication des données", "correct": true },
+        { "label": "Gérer le failover automatique", "correct": true },
+        { "label": "Lancer les sauvegardes planifiées", "correct": true },
+        { "label": "Désactiver etcd pour gagner de la place", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 1,
+      "subtheme": "Exemples de types CRD",
+      "type": "MULTI",
+      "prompt": "Lesquels sont des exemples de types AJOUTÉS par une CRD ? (plusieurs réponses)",
+      "justification": "PostgresCluster, Certificate et Kafka sont des exemples de kinds ajoutés par des CRDs. Pod et Deployment sont des types natifs de Kubernetes.",
+      "remediation": "Relisez « Ajouter ses propres types d'objets » : PostgresCluster, Certificate, Kafka sont des kinds custom ; Pod et Deployment sont natifs.",
+      "options": [
+        { "label": "PostgresCluster", "correct": true },
+        { "label": "Certificate", "correct": true },
+        { "label": "Kafka", "correct": true },
+        { "label": "Pod", "correct": false },
+        { "label": "Deployment", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 2,
+      "subtheme": "Analogie CRD",
+      "type": "MCQ",
+      "prompt": "Dans l'analogie du cours, installer une CRD revient à...",
+      "justification": "Une CRD, c'est comme ajouter un mot au dictionnaire : une fois enregistré, tout le monde peut l'employer comme n'importe quel autre mot.",
+      "remediation": "Revoyez l'analogie : Kubernetes parle une langue, la CRD ajoute un mot au dictionnaire.",
+      "options": [
+        { "label": "Ajouter un mot au dictionnaire de Kubernetes", "correct": true },
+        { "label": "Changer toute la grammaire de la langue", "correct": false },
+        { "label": "Supprimer un mot existant du vocabulaire", "correct": false },
+        { "label": "Traduire les objets dans une autre langue", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 2,
+      "subtheme": "Origine du mot operator",
+      "type": "MCQ",
+      "prompt": "Le terme « operator » renvoie à quelle idée ?",
+      "justification": "Le mot vient de l'idée d'opérer (exploiter) une application à la main, travail désormais encodé et exécuté automatiquement par l'operator.",
+      "remediation": "Relisez « L'idée clé » : au lieu d'opérer une base à la main, on déclare l'état voulu et l'operator applique l'expertise.",
+      "options": [
+        { "label": "Opérer (exploiter) une application à la main, désormais automatisé", "correct": true },
+        { "label": "Un opérateur téléphonique qui route des appels", "correct": false },
+        { "label": "Une opération mathématique sur les données", "correct": false },
+        { "label": "Un chirurgien qui opère un patient", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 2,
+      "subtheme": "Modèle déclaratif",
+      "type": "MCQ",
+      "prompt": "Dans le modèle déclaratif de Kubernetes, l'utilisateur décrit...",
+      "justification": "On décrit le « quoi » voulu (l'état désiré), pas le « comment » y arriver. L'operator se charge des étapes concrètes.",
+      "remediation": "Revoyez « L'idée clé » : le déclaratif décrit le quoi voulu, pas la suite d'étapes impératives.",
+      "options": [
+        { "label": "L'état voulu (le « quoi »), pas la suite d'étapes", "correct": true },
+        { "label": "Chaque commande impérative à exécuter dans l'ordre", "correct": false },
+        { "label": "L'ordre exact des opérations internes", "correct": false },
+        { "label": "Le code source du contrôleur", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 2,
+      "subtheme": "Expertise encodée",
+      "type": "MCQ",
+      "prompt": "Un operator PostgreSQL encode le savoir-faire de quel spécialiste ?",
+      "justification": "Il encode le travail du DBA (Database Administrator), l'administrateur de bases de données, et l'exécute en continu.",
+      "remediation": "Relisez « Le pattern operator » : l'operator exécute en continu le travail d'un DBA.",
+      "options": [
+        { "label": "Le DBA (administrateur de bases de données)", "correct": true },
+        { "label": "Le développeur frontend", "correct": false },
+        { "label": "Le graphiste / designer", "correct": false },
+        { "label": "L'administrateur du pare-feu physique", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 2,
+      "subtheme": "Réconciliation",
+      "type": "MCQ",
+      "prompt": "Comment nomme-t-on la mise en conformité permanente de la réalité vers l'état déclaré ?",
+      "justification": "Cette mise en conformité permanente s'appelle réconcilier : le contrôleur travaille en boucle pour rendre la réalité conforme à ce qui est demandé.",
+      "remediation": "Revoyez « Attention au piège » : le contrôleur réconcilie en boucle l'état réel vers l'état désiré.",
+      "options": [
+        { "label": "Réconcilier", "correct": true },
+        { "label": "Compiler", "correct": false },
+        { "label": "Planifier", "correct": false },
+        { "label": "Router", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 2,
+      "subtheme": "Portée de l'extension",
+      "type": "MCQ",
+      "prompt": "La combinaison CRD + contrôleur permet d'étendre le vocabulaire de Kubernetes à...",
+      "justification": "La combinaison CRD + contrôleur étend le vocabulaire de Kubernetes à ton propre domaine métier.",
+      "remediation": "Relisez « Exemple concret » : CRD + contrôleur étend Kubernetes à ton domaine métier.",
+      "options": [
+        { "label": "Ton propre domaine métier", "correct": true },
+        { "label": "Uniquement la couche réseau", "correct": false },
+        { "label": "Uniquement le stockage", "correct": false },
+        { "label": "Uniquement le namespace kube-system", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 2,
+      "subtheme": "Applications entières",
+      "type": "TRUE_FALSE",
+      "prompt": "Un operator permet de réconcilier des applications entières, pas seulement des pods isolés.",
+      "justification": "Vrai : c'est l'aboutissement du modèle déclaratif ; on ne réconcilie plus seulement des pods isolés, mais des applications entières.",
+      "remediation": "Revoyez « L'idée clé » : l'operator réconcilie des applications entières.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 2,
+      "subtheme": "Objets natifs vs custom",
+      "type": "TRUE_FALSE",
+      "prompt": "Les CRD servent uniquement à modifier le comportement des objets natifs existants.",
+      "justification": "Faux : une CRD ajoute de NOUVEAUX types d'objets. Ce sont les admission webhooks qui peuvent agir sur les objets natifs existants.",
+      "remediation": "Relisez « Ajouter ses propres types d'objets » : la CRD ajoute un nouveau kind, elle ne modifie pas les natifs.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 2,
+      "subtheme": "Manipulation comme natif",
+      "type": "MULTI",
+      "prompt": "Grâce à la CRD, une ressource custom bénéficie de quoi, comme un objet natif ? (plusieurs réponses)",
+      "justification": "Une ressource custom se manipule avec kubectl get, un manifeste YAML déclaratif, les règles RBAC et s'intègre au GitOps. Elle n'exige ni langage de requête exclusif ni plugin propriétaire.",
+      "remediation": "Revoyez « Ajouter ses propres types d'objets » : kubectl, YAML déclaratif, RBAC s'appliquent aux ressources custom.",
+      "options": [
+        { "label": "La commande kubectl get", "correct": true },
+        { "label": "Un manifeste YAML déclaratif", "correct": true },
+        { "label": "Les règles de droits RBAC", "correct": true },
+        { "label": "Un langage de requête exclusif et propriétaire", "correct": false },
+        { "label": "L'obligation d'installer un plugin payant", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 2,
+      "subtheme": "Travail du DBA automatisé",
+      "type": "MULTI",
+      "prompt": "Quelles opérations d'exploitation d'une base l'operator prend-il en charge ? (plusieurs réponses)",
+      "justification": "L'operator gère la bascule (failover) automatique, la réplication des données et les mises à jour de version. Il n'écrit pas le code applicatif ni ne choisit la charte graphique.",
+      "remediation": "Relisez « Le pattern operator » : failover, réplication, mises à jour font partie du travail encodé de l'operator.",
+      "options": [
+        { "label": "La bascule (failover) automatique", "correct": true },
+        { "label": "La réplication des données", "correct": true },
+        { "label": "Les mises à jour de version", "correct": true },
+        { "label": "La rédaction du code applicatif métier", "correct": false },
+        { "label": "Le choix de la charte graphique de l'appli", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 3,
+      "subtheme": "Choix de pattern",
+      "type": "MCQ",
+      "prompt": "Des équipes veulent créer des bases répliquées, sauvegardées et auto-réparées en écrivant un petit YAML, sans connaître les détails d'exploitation. Quel pattern répond à ce besoin ?",
+      "justification": "C'est le pattern operator (CRD + contrôleur personnalisé) : on déclare une ressource custom et l'operator applique l'expertise d'exploitation en continu.",
+      "remediation": "Revoyez l'exercice « À vous » : le besoin de bases self-service fiables appelle le pattern operator.",
+      "options": [
+        { "label": "Le pattern operator (CRD + contrôleur personnalisé)", "correct": true },
+        { "label": "Un simple Deployment sans état", "correct": false },
+        { "label": "Un CronJob de sauvegarde isolé", "correct": false },
+        { "label": "Un ConfigMap partagé entre équipes", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 3,
+      "subtheme": "Failover",
+      "type": "MCQ",
+      "prompt": "Que désigne le failover (bascule) géré par un operator de base de données ?",
+      "justification": "Le failover, c'est promouvoir automatiquement une copie de secours pour prendre le relais si le nœud principal tombe en panne, sans intervention humaine.",
+      "remediation": "Relisez « Le pattern operator » : le failover promeut une copie de secours quand le primaire tombe.",
+      "options": [
+        { "label": "La promotion automatique d'une copie de secours quand le primaire tombe", "correct": true },
+        { "label": "La suppression de toutes les sauvegardes", "correct": false },
+        { "label": "L'ajout d'un nouveau namespace", "correct": false },
+        { "label": "Le redémarrage de l'apiserver", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 3,
+      "subtheme": "Réplication",
+      "type": "MCQ",
+      "prompt": "Que signifie « configurer la réplication » dans un cluster de base de données ?",
+      "justification": "La réplication consiste à recopier en direct les données de la base principale vers des copies de secours.",
+      "remediation": "Revoyez « Le pattern operator » : la réplication recopie en direct les données du primaire vers les copies de secours.",
+      "options": [
+        { "label": "Recopier en direct les données du primaire vers des copies de secours", "correct": true },
+        { "label": "Dupliquer le code source de l'application", "correct": false },
+        { "label": "Cloner tous les namespaces du cluster", "correct": false },
+        { "label": "Copier les images de conteneurs entre registres", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 3,
+      "subtheme": "Objet pour l'état",
+      "type": "MCQ",
+      "prompt": "Pour une base de données, quel objet natif l'operator provisionne-t-il afin d'assurer identité stable et stockage ?",
+      "justification": "L'operator provisionne des StatefulSets, l'objet Kubernetes conçu pour les applications qui gardent des données et ont besoin d'une identité stable.",
+      "remediation": "Relisez « Le pattern operator » : le StatefulSet est l'objet des applications à état avec identité stable.",
+      "options": [
+        { "label": "Un StatefulSet", "correct": true },
+        { "label": "Un DaemonSet", "correct": false },
+        { "label": "Un Job", "correct": false },
+        { "label": "Un ReplicaSet sans état", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 3,
+      "subtheme": "Limite de la CRD seule",
+      "type": "MCQ",
+      "prompt": "Une équipe installe une CRD `Cluster` puis fait `kubectl apply` d'une ressource, mais aucune base n'est créée. Pourquoi ?",
+      "justification": "Sans contrôleur/operator pour réconcilier la ressource, celle-ci reste une simple fiche rangée dans etcd : rien n'agit.",
+      "remediation": "Revoyez « Exemple concret » : sans contrôleur, la ressource custom reste une fiche dans etcd et rien ne se passe.",
+      "options": [
+        { "label": "Aucun contrôleur ne réconcilie la ressource ; elle n'est que rangée dans etcd", "correct": true },
+        { "label": "Le YAML d'une ressource custom est toujours invalide", "correct": false },
+        { "label": "Les CRD sont interdites en production", "correct": false },
+        { "label": "etcd refuse par principe les types custom", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 3,
+      "subtheme": "Aboutissement déclaratif",
+      "type": "MCQ",
+      "prompt": "En quoi l'operator est-il l'aboutissement du modèle déclaratif de Kubernetes ?",
+      "justification": "On déclare l'état voulu d'applications entières et l'operator applique l'expertise en continu, au lieu de réconcilier seulement des pods isolés.",
+      "remediation": "Relisez « L'idée clé » : l'operator pousse le déclaratif jusqu'aux applications entières.",
+      "options": [
+        { "label": "On déclare l'état d'applications entières, l'expertise est appliquée en continu", "correct": true },
+        { "label": "Il remplace le YAML par des scripts impératifs", "correct": false },
+        { "label": "Il supprime la notion d'état désiré", "correct": false },
+        { "label": "Il interdit toute automatisation", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 3,
+      "subtheme": "Self-service fiable",
+      "type": "TRUE_FALSE",
+      "prompt": "Grâce à un operator de base de données, des équipes sans expertise DBA obtiennent des bases self-service fiables et cohérentes.",
+      "justification": "Vrai : en encapsulant l'expertise opérationnelle dans l'operator, les équipes obtiennent des bases self-service, fiables et cohérentes sans expertise DBA.",
+      "remediation": "Revoyez la solution de l'exercice : l'operator rend les bases self-service et fiables sans compétence DBA.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 3,
+      "subtheme": "CRD = exécution",
+      "type": "TRUE_FALSE",
+      "prompt": "Déclarer une ressource custom suffit à exécuter le travail, même sans aucun operator installé.",
+      "justification": "Faux : sans operator (contrôleur), la ressource déclarée reste une fiche dans etcd. C'est le contrôleur qui exécute le travail.",
+      "remediation": "Relisez « Attention au piège » : sans contrôleur, déclarer une ressource ne déclenche aucune action.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 3,
+      "subtheme": "Rôle de la CRD vs contrôleur",
+      "type": "MULTI",
+      "prompt": "Dans le pattern operator, qu'apporte la CRD (et non le contrôleur) ? (plusieurs réponses)",
+      "justification": "La CRD enregistre un nouveau kind dans l'API et le rend manipulable via kubectl/RBAC/GitOps. La boucle de réconciliation, le failover et la création réelle des StatefulSets sont le travail du contrôleur.",
+      "remediation": "Revoyez « Exemple concret » : la CRD étend l'API ; le contrôleur applique la boucle de réconciliation.",
+      "options": [
+        { "label": "L'enregistrement d'un nouveau kind dans l'API", "correct": true },
+        { "label": "La manipulation via kubectl, RBAC et GitOps", "correct": true },
+        { "label": "L'exécution de la boucle de réconciliation", "correct": false },
+        { "label": "La réalisation du failover", "correct": false },
+        { "label": "La création réelle des StatefulSets", "correct": false }
+      ]
+    },
+    {
+      "competency": "crds-operateurs",
+      "difficulty": 3,
+      "subtheme": "Bénéfices self-service",
+      "type": "MULTI",
+      "prompt": "Quels bénéfices le pattern operator apporte-t-il aux équipes ? (plusieurs réponses)",
+      "justification": "L'operator fournit des bases auto-réparées, des sauvegardes planifiées automatiques et une cohérence d'exploitation sans expertise pointue. Il ne supprime ni etcd ni le modèle déclaratif.",
+      "remediation": "Relisez la solution de l'exercice : l'operator offre self-service, fiabilité et cohérence d'exploitation.",
+      "options": [
+        { "label": "Des bases auto-réparées", "correct": true },
+        { "label": "Des sauvegardes planifiées automatiques", "correct": true },
+        { "label": "Une cohérence d'exploitation sans expertise pointue", "correct": true },
+        { "label": "La suppression du besoin d'etcd", "correct": false },
+        { "label": "L'abandon du modèle déclaratif", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 1,
+      "subtheme": "Définition webhook",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un webhook ?",
+      "justification": "Un webhook est un service externe qu'un autre programme appelle automatiquement quand un événement se produit.",
+      "remediation": "Revoyez « Le point d'extension le plus puissant » : un webhook est un service externe appelé automatiquement sur un événement.",
+      "options": [
+        { "label": "Un service externe appelé automatiquement lors d'un événement", "correct": true },
+        { "label": "Un type de pod particulier", "correct": false },
+        { "label": "Une commande kubectl native", "correct": false },
+        { "label": "Un volume de stockage réseau", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 1,
+      "subtheme": "Moment d'appel",
+      "type": "MCQ",
+      "prompt": "Quand l'apiserver appelle-t-il un admission webhook ?",
+      "justification": "L'apiserver appelle le webhook juste avant d'écrire l'objet dans etcd, pendant la chaîne d'admission.",
+      "remediation": "Relisez « Le point d'extension le plus puissant » : le webhook est appelé avant l'écriture dans etcd.",
+      "options": [
+        { "label": "Avant d'écrire l'objet dans etcd", "correct": true },
+        { "label": "Après la suppression de l'objet", "correct": false },
+        { "label": "Uniquement au démarrage du cluster", "correct": false },
+        { "label": "Seulement lors de l'ajout d'un nœud", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 1,
+      "subtheme": "Validating webhook",
+      "type": "MCQ",
+      "prompt": "Que fait un validating webhook ?",
+      "justification": "Un validating webhook accepte ou refuse l'objet, sans jamais le modifier.",
+      "remediation": "Revoyez « deux types de webhooks » : le validating accepte ou refuse, sans modifier.",
+      "options": [
+        { "label": "Il accepte ou refuse l'objet sans le modifier", "correct": true },
+        { "label": "Il modifie l'objet avant l'enregistrement", "correct": false },
+        { "label": "Il supprime etcd en cas d'erreur", "correct": false },
+        { "label": "Il crée un pod de remplacement", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 1,
+      "subtheme": "Mutating webhook",
+      "type": "MCQ",
+      "prompt": "Que fait un mutating webhook ?",
+      "justification": "Un mutating webhook change (mute) l'objet avant son enregistrement, par exemple en injectant un sidecar ou en ajoutant des labels.",
+      "remediation": "Relisez « deux types de webhooks » : le mutating modifie l'objet avant l'enregistrement.",
+      "options": [
+        { "label": "Il modifie l'objet avant son enregistrement", "correct": true },
+        { "label": "Il se contente de l'accepter ou le refuser", "correct": false },
+        { "label": "Il arrête l'apiserver", "correct": false },
+        { "label": "Il lit uniquement les logs des pods", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 1,
+      "subtheme": "Portée des webhooks",
+      "type": "MCQ",
+      "prompt": "Sur quels objets un admission webhook peut-il agir ?",
+      "justification": "Contrairement aux CRDs qui ajoutent de nouveaux types, un admission webhook agit sur tous les objets, même natifs.",
+      "remediation": "Revoyez « Le point d'extension le plus puissant » : le webhook agit sur tous les objets, même natifs.",
+      "options": [
+        { "label": "Sur tous les objets, même natifs", "correct": true },
+        { "label": "Uniquement sur les ressources définies par CRD", "correct": false },
+        { "label": "Uniquement sur les Services", "correct": false },
+        { "label": "Uniquement dans kube-system", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 1,
+      "subtheme": "Composant central",
+      "type": "MCQ",
+      "prompt": "Quel composant reçoit toutes les demandes de création d'objet avant l'écriture en base ?",
+      "justification": "L'apiserver est le composant central qui reçoit toutes les demandes avant d'écrire l'objet dans etcd.",
+      "remediation": "Relisez « Rappel utile » : toute création d'objet passe par l'apiserver avant etcd.",
+      "options": [
+        { "label": "L'apiserver", "correct": true },
+        { "label": "Le kubelet", "correct": false },
+        { "label": "Le scheduler", "correct": false },
+        { "label": "Le proxy Envoy", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 1,
+      "subtheme": "Mutating modifie",
+      "type": "TRUE_FALSE",
+      "prompt": "Un mutating webhook peut injecter un sidecar dans un pod avant son enregistrement.",
+      "justification": "Vrai : l'injection automatique d'un sidecar est un exemple typique de mutation, comme le fait Istio avec son proxy Envoy.",
+      "remediation": "Revoyez « deux types de webhooks » : le mutating injecte un sidecar, ajoute des labels/annotations.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 1,
+      "subtheme": "Validating ne modifie pas",
+      "type": "TRUE_FALSE",
+      "prompt": "Un validating webhook modifie l'objet pour le rendre conforme.",
+      "justification": "Faux : un validating webhook ne modifie jamais l'objet. Il se contente de l'accepter ou de le refuser. C'est le mutating qui modifie.",
+      "remediation": "Relisez « deux types de webhooks » : le validating accepte/refuse sans modifier.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 1,
+      "subtheme": "Exemples de mutations",
+      "type": "MULTI",
+      "prompt": "Quels exemples relèvent d'un mutating webhook ? (plusieurs réponses)",
+      "justification": "Injecter un sidecar et ajouter des labels/annotations par défaut sont des mutations. Refuser un pod sans limites ou interdire une image non signée relèvent de la validation.",
+      "remediation": "Revoyez « deux types de webhooks » : injection de sidecar et labels par défaut = mutating.",
+      "options": [
+        { "label": "Injecter automatiquement un sidecar", "correct": true },
+        { "label": "Ajouter des labels par défaut", "correct": true },
+        { "label": "Ajouter des annotations par défaut", "correct": true },
+        { "label": "Refuser un pod sans limites de ressources", "correct": false },
+        { "label": "Interdire une image non signée", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 1,
+      "subtheme": "Exemples de validation",
+      "type": "MULTI",
+      "prompt": "Quels exemples relèvent d'un validating webhook ? (plusieurs réponses)",
+      "justification": "Refuser un pod sans limites de ressources et interdire une image non signée sont des validations (accepter/refuser). Injecter Envoy ou ajouter des annotations sont des mutations.",
+      "remediation": "Relisez « deux types de webhooks » : refus de pod non conforme, image non signée = validating.",
+      "options": [
+        { "label": "Refuser un pod sans limites de ressources", "correct": true },
+        { "label": "Interdire une image non signée", "correct": true },
+        { "label": "Injecter le proxy Envoy en sidecar", "correct": false },
+        { "label": "Ajouter des annotations par défaut", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 2,
+      "subtheme": "Analogie aéroport",
+      "type": "MCQ",
+      "prompt": "Dans l'analogie du cours, l'admission webhook est comparé à...",
+      "justification": "C'est le contrôle de sécurité à l'aéroport : aucun passager (objet) n'entre dans l'avion (etcd) sans passer par le portique.",
+      "remediation": "Revoyez l'analogie : le webhook est le portique de sécurité de l'aéroport.",
+      "options": [
+        { "label": "Le contrôle de sécurité à l'aéroport", "correct": true },
+        { "label": "Le tapis à bagages", "correct": false },
+        { "label": "La boutique duty-free", "correct": false },
+        { "label": "La tour de contrôle", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 2,
+      "subtheme": "Istio",
+      "type": "MCQ",
+      "prompt": "Comment un service mesh comme Istio injecte-t-il son proxy Envoy en sidecar ?",
+      "justification": "Istio utilise un mutating webhook pour glisser automatiquement son proxy Envoy en sidecar dans chaque pod, sans que le développeur n'écrive rien.",
+      "remediation": "Relisez « Exemple star » : Istio injecte Envoy via un mutating webhook.",
+      "options": [
+        { "label": "Via un mutating webhook", "correct": true },
+        { "label": "Via un validating webhook", "correct": false },
+        { "label": "Via un CronJob planifié", "correct": false },
+        { "label": "Via un DaemonSet obligatoire", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 2,
+      "subtheme": "Kyverno / OPA",
+      "type": "MCQ",
+      "prompt": "Des outils de politique comme Kyverno ou OPA imposent leurs règles via quel type de webhook ?",
+      "justification": "Kyverno et OPA imposent leurs règles via des validating webhooks, qui acceptent ou refusent les objets non conformes.",
+      "remediation": "Revoyez « deux types de webhooks » : Kyverno et OPA s'appuient sur des validating webhooks.",
+      "options": [
+        { "label": "Des validating webhooks", "correct": true },
+        { "label": "Des mutating webhooks exclusivement", "correct": false },
+        { "label": "Des finalizers", "correct": false },
+        { "label": "Des CronJobs", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 2,
+      "subtheme": "Définition sidecar",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un sidecar ?",
+      "justification": "Un sidecar est un conteneur secondaire ajouté à côté du conteneur principal d'un pod, pour lui rendre un service (collecter ses logs, chiffrer son trafic...).",
+      "remediation": "Relisez la définition du sidecar : un conteneur secondaire à côté du principal pour lui rendre service.",
+      "options": [
+        { "label": "Un conteneur secondaire ajouté à côté du conteneur principal", "correct": true },
+        { "label": "Un nœud dédié aux proxys", "correct": false },
+        { "label": "Un volume partagé entre pods", "correct": false },
+        { "label": "Un second cluster de secours", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 2,
+      "subtheme": "Inviolabilité",
+      "type": "MCQ",
+      "prompt": "Pourquoi un admission webhook est-il « inviolable » du point de vue de celui qui envoie l'objet ?",
+      "justification": "Le webhook s'applique côté serveur, dans la chaîne d'admission de l'apiserver : l'émetteur de l'objet ne peut pas le contourner.",
+      "remediation": "Revoyez « En résumé » : le webhook impose sa logique côté serveur, impossible à contourner.",
+      "options": [
+        { "label": "Il s'applique côté serveur, impossible à contourner par l'émetteur", "correct": true },
+        { "label": "Il chiffre le YAML envoyé", "correct": false },
+        { "label": "Il s'exécute dans le navigateur de l'utilisateur", "correct": false },
+        { "label": "Il dépend du localStorage du client", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 2,
+      "subtheme": "Chaîne d'admission",
+      "type": "MCQ",
+      "prompt": "Avant d'écrire l'objet dans etcd, quelle étape l'apiserver traverse-t-il ?",
+      "justification": "Juste avant l'écriture, l'apiserver traverse une chaîne d'admission : une série de contrôles dans laquelle les admission webhooks sont branchés.",
+      "remediation": "Relisez « Rappel utile » : l'apiserver traverse une chaîne d'admission avant d'écrire dans etcd.",
+      "options": [
+        { "label": "Une chaîne d'admission (série de contrôles)", "correct": true },
+        { "label": "Le scheduler", "correct": false },
+        { "label": "Le kube-proxy", "correct": false },
+        { "label": "La file de réconciliation", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 2,
+      "subtheme": "Webhooks sur objets natifs",
+      "type": "TRUE_FALSE",
+      "prompt": "Un admission webhook peut agir même sur des objets natifs comme les Pods.",
+      "justification": "Vrai : l'admission webhook agit sur tous les objets, même natifs, à la différence des CRDs qui n'ajoutent que de nouveaux types.",
+      "remediation": "Revoyez « Le point d'extension le plus puissant » : le webhook agit sur tous les objets, natifs compris.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 2,
+      "subtheme": "Webhook contournable",
+      "type": "TRUE_FALSE",
+      "prompt": "Un webhook ne peut imposer sa politique que si le client accepte volontairement de l'appeler.",
+      "justification": "Faux : c'est l'apiserver qui appelle le webhook côté serveur, de façon inviolable. L'émetteur de l'objet ne peut pas s'y soustraire.",
+      "remediation": "Relisez « En résumé » : le webhook s'applique côté serveur, impossible à contourner par le client.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 2,
+      "subtheme": "Deux familles de webhooks",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sont exactes sur les webhooks d'admission ? (plusieurs réponses)",
+      "justification": "Le validating accepte/refuse sans modifier, le mutating modifie l'objet, et l'apiserver les appelle avant la persistance. Ils ne s'exécutent pas après l'écriture et ne se limitent pas aux CRDs.",
+      "remediation": "Revoyez « deux types de webhooks » : validating = accepter/refuser ; mutating = modifier ; appel avant etcd.",
+      "options": [
+        { "label": "Le validating accepte ou refuse sans modifier", "correct": true },
+        { "label": "Le mutating modifie l'objet", "correct": true },
+        { "label": "L'apiserver les appelle avant la persistance", "correct": true },
+        { "label": "Ils s'exécutent après l'écriture dans etcd", "correct": false },
+        { "label": "Ils ne concernent que les ressources définies par CRD", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 2,
+      "subtheme": "Usages typiques du mutating",
+      "type": "MULTI",
+      "prompt": "Quels usages conviennent à un mutating webhook ? (plusieurs réponses)",
+      "justification": "L'injection transparente d'un sidecar et l'ajout de labels/annotations par défaut sont des mutations. Le blocage d'une image non signée ou le refus d'un pod relèvent de la validation.",
+      "remediation": "Relisez « deux types de webhooks » : le mutating convient à l'injection et aux valeurs par défaut.",
+      "options": [
+        { "label": "Injection transparente d'un sidecar", "correct": true },
+        { "label": "Ajout de labels par défaut", "correct": true },
+        { "label": "Ajout d'annotations par défaut", "correct": true },
+        { "label": "Blocage d'une image non signée", "correct": false },
+        { "label": "Refus d'un pod non conforme", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 3,
+      "subtheme": "failurePolicy Fail",
+      "type": "MCQ",
+      "prompt": "Avec `failurePolicy: Fail`, que se passe-t-il si le webhook est injoignable ?",
+      "justification": "Avec Fail, l'objet est refusé : plus sûr côté sécurité, mais un webhook en panne peut bloquer tout le cluster, voire son propre redéploiement.",
+      "remediation": "Revoyez « Les précautions d'un webhook » : Fail refuse l'objet quand le webhook est injoignable.",
+      "options": [
+        { "label": "L'objet est refusé (sûr, mais risque de bloquer le cluster)", "correct": true },
+        { "label": "L'objet passe sans aucun contrôle", "correct": false },
+        { "label": "Le webhook est désactivé automatiquement", "correct": false },
+        { "label": "etcd redémarre pour se protéger", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 3,
+      "subtheme": "failurePolicy Ignore",
+      "type": "MCQ",
+      "prompt": "Avec `failurePolicy: Ignore`, que se passe-t-il si le webhook est injoignable ?",
+      "justification": "Avec Ignore, l'objet passe quand même : le cluster reste disponible, mais la politique n'est temporairement pas appliquée.",
+      "remediation": "Relisez « Les précautions d'un webhook » : Ignore laisse passer l'objet, sans appliquer la politique.",
+      "options": [
+        { "label": "L'objet passe quand même, la politique n'étant pas appliquée", "correct": true },
+        { "label": "L'objet est systématiquement refusé", "correct": false },
+        { "label": "Tout le cluster s'arrête", "correct": false },
+        { "label": "Le webhook se redéploie tout seul", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 3,
+      "subtheme": "Verrouillage kube-system",
+      "type": "MCQ",
+      "prompt": "Pourquoi faut-il exclure kube-system du scope d'un webhook ?",
+      "justification": "Intercepter kube-system (où tournent les composants internes de Kubernetes) risque de se verrouiller soi-même hors du cluster.",
+      "remediation": "Revoyez « Autres précautions d'expert » : exclure kube-system évite de se verrouiller hors du cluster.",
+      "options": [
+        { "label": "Pour ne pas se verrouiller soi-même hors du cluster", "correct": true },
+        { "label": "Pour accélérer les builds d'images", "correct": false },
+        { "label": "Parce que kube-system ne contient aucun objet", "correct": false },
+        { "label": "Pour chiffrer le contenu d'etcd", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 3,
+      "subtheme": "Chemin critique",
+      "type": "MCQ",
+      "prompt": "Pourquoi un webhook lent est-il dangereux ?",
+      "justification": "Le webhook est sur le chemin critique de l'API : s'il est lent, il ralentit toutes les créations d'objets qu'il touche.",
+      "remediation": "Relisez « Les précautions d'un webhook » : sur le chemin critique, un webhook lent ralentit toutes les créations.",
+      "options": [
+        { "label": "Il est sur le chemin critique et ralentit toutes les créations d'objets concernés", "correct": true },
+        { "label": "Il consomme tout le stockage du cluster", "correct": false },
+        { "label": "Il supprime les namespaces inactifs", "correct": false },
+        { "label": "Il désactive le système RBAC", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 3,
+      "subtheme": "Choix Fail vs Ignore",
+      "type": "MCQ",
+      "prompt": "Pour un webhook de sécurité critique où aucun objet ne doit passer sans contrôle, quel réglage privilégier (en acceptant le risque de blocage) ?",
+      "justification": "On privilégie Fail : aucun objet ne passe sans contrôle. C'est plus sûr, au prix d'un risque de blocage si le webhook tombe.",
+      "remediation": "Revoyez « Les précautions d'un webhook » : Fail = sûr mais paralysant ; adapté à la sécurité critique.",
+      "options": [
+        { "label": "Fail", "correct": true },
+        { "label": "Ignore", "correct": false },
+        { "label": "Désactiver complètement le webhook", "correct": false },
+        { "label": "Supprimer la failurePolicy", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 3,
+      "subtheme": "Cercle vicieux",
+      "type": "MCQ",
+      "prompt": "Quel risque spécifique un webhook en `Fail` peut-il créer s'il tombe en panne ?",
+      "justification": "En Fail, un webhook en panne peut bloquer toutes les créations d'objets, y compris empêcher son propre redéploiement : un cercle vicieux.",
+      "remediation": "Relisez « Les précautions d'un webhook » : Fail peut empêcher le redéploiement du webhook lui-même.",
+      "options": [
+        { "label": "Empêcher son propre redéploiement en bloquant toutes les créations", "correct": true },
+        { "label": "Dupliquer tous les pods du cluster", "correct": false },
+        { "label": "Vider le contenu d'etcd", "correct": false },
+        { "label": "Recréer entièrement kube-system", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 3,
+      "subtheme": "Haute disponibilité",
+      "type": "TRUE_FALSE",
+      "prompt": "Faire tourner plusieurs copies d'un webhook (HA) évite qu'une panne d'un exemplaire casse les créations d'objets.",
+      "justification": "Vrai : assurer la haute disponibilité (plusieurs copies du webhook) garantit qu'une panne d'un exemplaire ne casse rien.",
+      "remediation": "Revoyez « Autres précautions d'expert » : la haute disponibilité protège contre la panne d'un exemplaire.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 3,
+      "subtheme": "Fail toujours préférable",
+      "type": "TRUE_FALSE",
+      "prompt": "Le réglage `Fail` est toujours préférable car il rend le cluster plus disponible que `Ignore`.",
+      "justification": "Faux : Fail est plus SÛR mais moins DISPONIBLE (il peut bloquer le cluster). Ignore privilégie la disponibilité. Aucun choix n'est parfait.",
+      "remediation": "Relisez « Les précautions d'un webhook » : Fail = sûr mais paralysant ; Ignore = fluide mais risqué.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 3,
+      "subtheme": "Précautions d'expert",
+      "type": "MULTI",
+      "prompt": "Quelles précautions prendre pour un admission webhook en production ? (plusieurs réponses)",
+      "justification": "Il faut limiter le scope, exclure les namespaces système comme kube-system, soigner les timeouts et assurer la haute disponibilité. Intercepter tous les namespaces sans filtre ou augmenter la latence sont de mauvaises pratiques.",
+      "remediation": "Revoyez « Autres précautions d'expert » : scope limité, exclusion de kube-system, timeouts soignés, HA.",
+      "options": [
+        { "label": "Limiter le scope (namespaces et ressources interceptés)", "correct": true },
+        { "label": "Exclure les namespaces système comme kube-system", "correct": true },
+        { "label": "Soigner les timeouts", "correct": true },
+        { "label": "Assurer la haute disponibilité", "correct": true },
+        { "label": "Intercepter tous les namespaces sans aucun filtre", "correct": false }
+      ]
+    },
+    {
+      "competency": "admission-webhooks",
+      "difficulty": 3,
+      "subtheme": "Risques d'un webhook mal conçu",
+      "type": "MULTI",
+      "prompt": "Qu'est-ce qu'un webhook mal conçu (lent, trop large, injoignable) peut provoquer ? (plusieurs réponses)",
+      "justification": "Un webhook mal conçu peut provoquer une panne globale des créations d'objets, un blocage de tout le cluster en Fail et un ralentissement général. Il n'améliore pas les performances et ne nettoie pas RBAC.",
+      "remediation": "Relisez « À retenir » : un webhook mal conçu est une panne globale en puissance.",
+      "options": [
+        { "label": "Une panne globale des créations d'objets", "correct": true },
+        { "label": "Un blocage de tout le cluster en Fail", "correct": true },
+        { "label": "Un ralentissement général des créations", "correct": true },
+        { "label": "Une amélioration automatique des performances", "correct": false },
+        { "label": "Une suppression des règles RBAC inutiles", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 1,
+      "subtheme": "Trois mots de la boucle",
+      "type": "MCQ",
+      "prompt": "La boucle de réconciliation tient en trois mots répétés sans fin. Lesquels ?",
+      "justification": "La boucle de réconciliation tient en trois mots : observer, comparer, agir, répétés sans fin.",
+      "remediation": "Revoyez « Le pattern controller » : observer, comparer, agir est le cœur de la boucle.",
+      "options": [
+        { "label": "Observer, comparer, agir", "correct": true },
+        { "label": "Compiler, tester, livrer", "correct": false },
+        { "label": "Lire, écrire, supprimer", "correct": false },
+        { "label": "Planifier, router, loguer", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 1,
+      "subtheme": "Rôle de l'informer",
+      "type": "MCQ",
+      "prompt": "À quoi sert l'informer dans un contrôleur ?",
+      "justification": "L'informer surveille en permanence les objets du type concerné et prévient dès que quelque chose change.",
+      "remediation": "Relisez « Le pattern controller » : l'informer surveille les objets et déclenche Reconcile au changement.",
+      "options": [
+        { "label": "Surveiller les objets et prévenir dès qu'ils changent", "correct": true },
+        { "label": "Compiler le code Go de l'operator", "correct": false },
+        { "label": "Chiffrer le contenu d'etcd", "correct": false },
+        { "label": "Router le trafic réseau entre pods", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 1,
+      "subtheme": "Fonction Reconcile",
+      "type": "MCQ",
+      "prompt": "Comment nomme-t-on par convention la fonction déclenchée à chaque changement d'objet ?",
+      "justification": "Par convention, la fonction déclenchée à chaque changement s'appelle Reconcile (« réconcilier »).",
+      "remediation": "Revoyez « Le pattern controller » : la fonction clé s'appelle Reconcile.",
+      "options": [
+        { "label": "Reconcile", "correct": true },
+        { "label": "main", "correct": false },
+        { "label": "apply", "correct": false },
+        { "label": "schedule", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 1,
+      "subtheme": "État désiré",
+      "type": "MCQ",
+      "prompt": "Où est écrit l'état désiré d'une ressource custom ?",
+      "justification": "L'état désiré (ce que l'utilisateur a demandé) est écrit dans le champ spec de la ressource custom.",
+      "remediation": "Relisez « Le pattern controller » : l'état désiré se lit dans le champ spec.",
+      "options": [
+        { "label": "Dans le champ spec", "correct": true },
+        { "label": "Dans le champ status", "correct": false },
+        { "label": "Dans les logs du contrôleur", "correct": false },
+        { "label": "Dans un ConfigMap séparé obligatoire", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 1,
+      "subtheme": "Analogie thermostat",
+      "type": "MCQ",
+      "prompt": "À quel appareil du quotidien la boucle de réconciliation est-elle comparée ?",
+      "justification": "La boucle est comparée à un thermostat : il compare la température voulue à la température réelle et agit (allume le chauffage), en boucle.",
+      "remediation": "Revoyez l'analogie : la réconciliation fonctionne comme un thermostat.",
+      "options": [
+        { "label": "Un thermostat", "correct": true },
+        { "label": "Un routeur", "correct": false },
+        { "label": "Un disjoncteur", "correct": false },
+        { "label": "Un ventilateur", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 1,
+      "subtheme": "Agir",
+      "type": "MCQ",
+      "prompt": "Après avoir mesuré l'écart entre désiré et réel, que fait Reconcile ?",
+      "justification": "Elle agit pour combler l'écart : créer ce qui manque, mettre à jour ce qui a dérivé, supprimer ce qui est en trop.",
+      "remediation": "Relisez « Le pattern controller » : après avoir calculé l'écart, Reconcile agit pour le combler.",
+      "options": [
+        { "label": "Elle agit pour combler l'écart (créer, mettre à jour, supprimer)", "correct": true },
+        { "label": "Elle ignore l'écart constaté", "correct": false },
+        { "label": "Elle redémarre l'apiserver", "correct": false },
+        { "label": "Elle supprime la CRD", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 1,
+      "subtheme": "Idempotence",
+      "type": "TRUE_FALSE",
+      "prompt": "Appeler Reconcile plusieurs fois de suite doit produire le même résultat, sans rien casser.",
+      "justification": "Vrai : c'est la définition de l'idempotence, une propriété essentielle de Reconcile.",
+      "remediation": "Revoyez « Point crucial » : Reconcile doit être idempotente.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 1,
+      "subtheme": "Ordre des événements",
+      "type": "TRUE_FALSE",
+      "prompt": "Reconcile peut supposer un ordre précis des événements qui la déclenchent.",
+      "justification": "Faux : Reconcile ne doit pas supposer un ordre particulier ; elle peut être déclenchée à n'importe quel moment, plusieurs fois d'affilée.",
+      "remediation": "Relisez « Exemple » : Reconcile ne suppose aucun ordre des événements.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 1,
+      "subtheme": "Étapes de Reconcile",
+      "type": "MULTI",
+      "prompt": "Que fait la fonction Reconcile à chaque appel ? (plusieurs réponses)",
+      "justification": "Reconcile lit l'état désiré (spec), lit l'état réel du cluster et calcule puis comble l'écart. Elle ne compile pas l'operator ni ne supprime etcd.",
+      "remediation": "Revoyez « Le pattern controller » : lire le désiré, lire le réel, combler l'écart.",
+      "options": [
+        { "label": "Lire l'état désiré (spec)", "correct": true },
+        { "label": "Lire l'état réel du cluster", "correct": true },
+        { "label": "Calculer puis combler l'écart", "correct": true },
+        { "label": "Compiler le code de l'operator", "correct": false },
+        { "label": "Supprimer etcd", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 1,
+      "subtheme": "Objets liés lus",
+      "type": "MULTI",
+      "prompt": "Quels objets réels l'operator peut-il lire pour mesurer l'état existant ? (plusieurs réponses)",
+      "justification": "Pour lire l'état réel, l'operator consulte des Deployments, des Services et des PVC déjà créés. Les commits Git et les tickets d'incident ne sont pas des objets du cluster.",
+      "remediation": "Relisez « Le pattern controller » : l'état réel se lit via Deployments, Services, PVC du cluster.",
+      "options": [
+        { "label": "Des Deployments", "correct": true },
+        { "label": "Des Services", "correct": true },
+        { "label": "Des PVC (PersistentVolumeClaim)", "correct": true },
+        { "label": "Des commits Git", "correct": false },
+        { "label": "Des tickets d'incident", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 2,
+      "subtheme": "Thermostat détaillé",
+      "type": "MCQ",
+      "prompt": "Dans l'analogie du thermostat, à quoi correspond le spec de la ressource ?",
+      "justification": "Le spec correspond à la température voulue (l'état désiré, par exemple 20°C) que le thermostat cherche à atteindre.",
+      "remediation": "Revoyez l'analogie : le spec = la température voulue (état désiré).",
+      "options": [
+        { "label": "La température voulue (état désiré)", "correct": true },
+        { "label": "La température réelle de la pièce", "correct": false },
+        { "label": "Le radiateur qui chauffe", "correct": false },
+        { "label": "La pièce elle-même", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 2,
+      "subtheme": "Définition idempotent",
+      "type": "MCQ",
+      "prompt": "Que signifie « Reconcile est idempotente » ?",
+      "justification": "L'appeler plusieurs fois de suite produit le même résultat, sans rien casser : elle ne recrée rien en double si tout est déjà correct.",
+      "remediation": "Relisez « Point crucial » : idempotent = plusieurs appels, même résultat, sans effets indésirables.",
+      "options": [
+        { "label": "L'appeler plusieurs fois produit le même résultat, sans effets indésirables", "correct": true },
+        { "label": "Elle ne peut s'exécuter qu'une seule fois", "correct": false },
+        { "label": "Elle s'exécute toujours en parallèle", "correct": false },
+        { "label": "Elle supprime les doublons dans etcd", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 2,
+      "subtheme": "Définition Deployment",
+      "type": "MCQ",
+      "prompt": "Que fait un Deployment ?",
+      "justification": "Un Deployment fait tourner des copies d'une application.",
+      "remediation": "Revoyez « Le pattern controller » : un Deployment fait tourner des copies d'une appli.",
+      "options": [
+        { "label": "Il fait tourner des copies d'une application", "correct": true },
+        { "label": "Il réserve du stockage persistant", "correct": false },
+        { "label": "Il donne une adresse réseau stable", "correct": false },
+        { "label": "Il planifie une tâche horaire", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 2,
+      "subtheme": "Définition Service",
+      "type": "MCQ",
+      "prompt": "Que fournit un Service aux pods ?",
+      "justification": "Un Service donne aux pods une adresse réseau stable.",
+      "remediation": "Relisez « Le pattern controller » : un Service donne une adresse réseau stable aux pods.",
+      "options": [
+        { "label": "Une adresse réseau stable", "correct": true },
+        { "label": "Du stockage persistant", "correct": false },
+        { "label": "Une planification horaire", "correct": false },
+        { "label": "Un nouveau type d'objet (kind)", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 2,
+      "subtheme": "Définition PVC",
+      "type": "MCQ",
+      "prompt": "Que réserve un PersistentVolumeClaim (PVC) ?",
+      "justification": "Un PVC réserve du stockage qui survit aux redémarrages.",
+      "remediation": "Revoyez « Le pattern controller » : un PVC réserve du stockage qui survit aux redémarrages.",
+      "options": [
+        { "label": "Du stockage qui survit aux redémarrages", "correct": true },
+        { "label": "Une adresse IP fixe", "correct": false },
+        { "label": "Un quota de CPU", "correct": false },
+        { "label": "Un namespace dédié", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 2,
+      "subtheme": "Déclencheur de Reconcile",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qui déclenche l'appel de Reconcile ?",
+      "justification": "Un changement détecté par l'informer sur les objets surveillés déclenche l'appel de Reconcile.",
+      "remediation": "Relisez « Le pattern controller » : l'informer déclenche Reconcile à chaque changement.",
+      "options": [
+        { "label": "Un changement détecté par l'informer sur les objets surveillés", "correct": true },
+        { "label": "Un appel manuel obligatoire de l'administrateur", "correct": false },
+        { "label": "Le démarrage de l'apiserver uniquement", "correct": false },
+        { "label": "Un CronJob horaire imposé", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 2,
+      "subtheme": "Rien à faire si conforme",
+      "type": "TRUE_FALSE",
+      "prompt": "Si l'état réel est déjà conforme à l'état désiré, Reconcile ne doit rien recréer.",
+      "justification": "Vrai : si tout est déjà correct, Reconcile constate « c'est bon » et s'arrête, sans rien re-créer en double.",
+      "remediation": "Revoyez « Exemple » : si tout est conforme, Reconcile ne recrée rien.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 2,
+      "subtheme": "Reconcile unique",
+      "type": "TRUE_FALSE",
+      "prompt": "Reconcile n'est appelée qu'une seule fois par ressource, au moment de sa création.",
+      "justification": "Faux : Reconcile est déclenchée à chaque changement et peut être rappelée plusieurs fois, même sans changement ou après un redémarrage de l'operator.",
+      "remediation": "Relisez « Point crucial » : Reconcile est rappelée plusieurs fois, pas seulement à la création.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 2,
+      "subtheme": "Propriétés d'une bonne Reconcile",
+      "type": "MULTI",
+      "prompt": "Quelles propriétés une bonne fonction Reconcile doit-elle respecter ? (plusieurs réponses)",
+      "justification": "Reconcile doit être idempotente, ne pas supposer d'ordre et ne combler que l'écart constaté. Elle ne doit pas tout recréer ni dépendre d'un ordre strict des événements.",
+      "remediation": "Revoyez « Point crucial » : idempotente, sans hypothèse d'ordre, n'agir que sur l'écart.",
+      "options": [
+        { "label": "Être idempotente", "correct": true },
+        { "label": "Ne pas supposer d'ordre des événements", "correct": true },
+        { "label": "Ne combler que l'écart constaté", "correct": true },
+        { "label": "Recréer toutes les ressources à chaque appel", "correct": false },
+        { "label": "Dépendre d'un ordre strict des événements", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 2,
+      "subtheme": "Comparaison désiré / réel",
+      "type": "MULTI",
+      "prompt": "Pour réconcilier, quelles informations Reconcile compare-t-elle ? (plusieurs réponses)",
+      "justification": "Reconcile compare l'état désiré (le spec) à l'état réel (les objets existants dans le cluster). La version de Go ou la charge du navigateur ne sont pas pertinentes.",
+      "remediation": "Relisez « Le pattern controller » : Reconcile compare spec (désiré) et objets réels du cluster.",
+      "options": [
+        { "label": "L'état désiré (spec)", "correct": true },
+        { "label": "L'état réel (objets existants dans le cluster)", "correct": true },
+        { "label": "La version du langage Go", "correct": false },
+        { "label": "La charge CPU du navigateur de l'utilisateur", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 3,
+      "subtheme": "Rappel après redémarrage",
+      "type": "MCQ",
+      "prompt": "L'operator redémarre et Reconcile est rappelée alors que tout est déjà correct. Que doit-elle faire ?",
+      "justification": "Elle doit constater la conformité et ne rien recréer en double : c'est l'idempotence. Elle ne doit ni tout supprimer ni échouer.",
+      "remediation": "Revoyez « Exemple » : rappelée alors que tout est bon, Reconcile constate et s'arrête.",
+      "options": [
+        { "label": "Constater la conformité et ne rien recréer en double", "correct": true },
+        { "label": "Tout supprimer puis tout recréer", "correct": false },
+        { "label": "Échouer pour signaler le redémarrage", "correct": false },
+        { "label": "Ignorer définitivement la ressource", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 3,
+      "subtheme": "Operator = contrôleur",
+      "type": "MCQ",
+      "prompt": "Écrire un operator revient fondamentalement à...",
+      "justification": "Écrire un operator revient à écrire un contrôleur qui applique la boucle de réconciliation à ta propre CRD.",
+      "remediation": "Relisez « Le pattern controller » : écrire un operator = écrire un contrôleur appliquant la réconciliation à ta CRD.",
+      "options": [
+        { "label": "Écrire un contrôleur appliquant la boucle de réconciliation à sa CRD", "correct": true },
+        { "label": "Écrire un nouveau scheduler", "correct": false },
+        { "label": "Modifier directement le contenu d'etcd", "correct": false },
+        { "label": "Remplacer l'apiserver", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 3,
+      "subtheme": "Convergence",
+      "type": "MCQ",
+      "prompt": "Rappelée dix fois de suite, une Reconcile idempotente doit...",
+      "justification": "Elle doit converger vers le même état sans effets indésirables, quel que soit le nombre d'appels.",
+      "remediation": "Revoyez la solution de l'exercice : rappelée dix fois, Reconcile converge vers le même état.",
+      "options": [
+        { "label": "Converger vers le même état sans effets indésirables", "correct": true },
+        { "label": "Créer dix fois les ressources", "correct": false },
+        { "label": "Diverger un peu plus à chaque appel", "correct": false },
+        { "label": "Se bloquer au bout de quelques appels", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 3,
+      "subtheme": "Modèle natif",
+      "type": "MCQ",
+      "prompt": "La boucle observer/comparer/agir est, au fond...",
+      "justification": "C'est exactement le modèle des contrôleurs natifs de Kubernetes, appliqué à ton propre domaine.",
+      "remediation": "Relisez « Exemple » : la réconciliation reprend le modèle des contrôleurs natifs, pour ton domaine.",
+      "options": [
+        { "label": "Le modèle des contrôleurs natifs de Kubernetes, appliqué à ton domaine", "correct": true },
+        { "label": "Une invention propre aux admission webhooks", "correct": false },
+        { "label": "Un mécanisme réservé à etcd", "correct": false },
+        { "label": "Une exclusivité des CronJobs", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 3,
+      "subtheme": "Rôle du status pendant la réconciliation",
+      "type": "MCQ",
+      "prompt": "Pendant la réconciliation, pourquoi l'operator met-il à jour le status de la ressource ?",
+      "justification": "Il met à jour le status (conditions, phase) pour refléter l'avancement de la réconciliation, afin que l'utilisateur voie où en est sa ressource.",
+      "remediation": "Revoyez la solution de l'exercice : on met à jour le status pour refléter l'avancement.",
+      "options": [
+        { "label": "Pour refléter l'avancement (conditions, phase)", "correct": true },
+        { "label": "Pour déclencher le scheduler", "correct": false },
+        { "label": "Pour supprimer le champ spec", "correct": false },
+        { "label": "Pour vider etcd régulièrement", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 3,
+      "subtheme": "Pas d'hypothèse d'ordre",
+      "type": "MCQ",
+      "prompt": "Pourquoi Reconcile ne doit-elle pas supposer un ordre précis des événements ?",
+      "justification": "Parce qu'elle peut être déclenchée à n'importe quel moment, plusieurs fois d'affilée : elle doit converger quel que soit l'ordre.",
+      "remediation": "Relisez « Exemple » : Reconcile peut être déclenchée à tout moment, plusieurs fois d'affilée.",
+      "options": [
+        { "label": "Elle peut être déclenchée à tout moment, plusieurs fois d'affilée", "correct": true },
+        { "label": "Parce que l'apiserver est strictement monothread", "correct": false },
+        { "label": "Parce que l'informer trie les événements par priorité", "correct": false },
+        { "label": "Parce que le langage Go l'interdit", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 3,
+      "subtheme": "Idempotence et absence de doublon",
+      "type": "TRUE_FALSE",
+      "prompt": "Une Reconcile bien écrite ne duplique pas les ressources déjà correctes lorsqu'elle est rappelée.",
+      "justification": "Vrai : grâce à l'idempotence, rappelée alors que tout est correct, elle ne re-crée rien en double.",
+      "remediation": "Revoyez « Exemple » : une Reconcile idempotente ne crée pas de doublons.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 3,
+      "subtheme": "Recréation systématique",
+      "type": "TRUE_FALSE",
+      "prompt": "À chaque appel, Reconcile doit tout recréer de zéro pour être sûre du résultat.",
+      "justification": "Faux : elle ne doit agir que pour combler l'écart. Tout recréer casserait l'idempotence et dupliquerait les ressources.",
+      "remediation": "Relisez « Point crucial » : Reconcile ne recrée pas tout, elle ne comble que l'écart.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 3,
+      "subtheme": "Trois actions possibles",
+      "type": "MULTI",
+      "prompt": "Pour combler l'écart entre désiré et réel, quelles actions Reconcile peut-elle entreprendre ? (plusieurs réponses)",
+      "justification": "Reconcile peut créer ce qui manque, mettre à jour ce qui a dérivé et supprimer ce qui est en trop. Elle ne réécrit pas le code de l'operator ni ne redémarre les nœuds.",
+      "remediation": "Revoyez « Le pattern controller » : créer, mettre à jour, supprimer pour combler l'écart.",
+      "options": [
+        { "label": "Créer ce qui manque", "correct": true },
+        { "label": "Mettre à jour ce qui a dérivé", "correct": true },
+        { "label": "Supprimer ce qui est en trop", "correct": true },
+        { "label": "Réécrire le code source de l'operator", "correct": false },
+        { "label": "Redémarrer tous les nœuds du cluster", "correct": false }
+      ]
+    },
+    {
+      "competency": "boucle-reconciliation",
+      "difficulty": 3,
+      "subtheme": "Analogie thermostat complète",
+      "type": "MULTI",
+      "prompt": "Dans l'analogie du thermostat, quelles correspondances sont justes ? (plusieurs réponses)",
+      "justification": "La température voulue = l'état désiré (spec), la température réelle = l'état réel, allumer le chauffage = agir. Le thermostat n'est pas l'apiserver et la pièce n'est pas etcd.",
+      "remediation": "Revoyez l'analogie : température voulue = spec, température réelle = état réel, chauffer = agir.",
+      "options": [
+        { "label": "Température voulue = état désiré (spec)", "correct": true },
+        { "label": "Température réelle = état réel", "correct": true },
+        { "label": "Allumer le chauffage = agir", "correct": true },
+        { "label": "Le thermostat = l'apiserver", "correct": false },
+        { "label": "La pièce = etcd", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 1,
+      "subtheme": "Langage de controller-runtime",
+      "type": "MCQ",
+      "prompt": "Dans quel langage controller-runtime (et Kubernetes lui-même) est-il écrit ?",
+      "justification": "controller-runtime est écrit en Go, le langage dans lequel Kubernetes lui-même est écrit.",
+      "remediation": "Revoyez « Les outils » : controller-runtime et Kubernetes sont écrits en Go.",
+      "options": [
+        { "label": "Go", "correct": true },
+        { "label": "Java", "correct": false },
+        { "label": "Python", "correct": false },
+        { "label": "Rust", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 1,
+      "subtheme": "Rôle des frameworks",
+      "type": "MCQ",
+      "prompt": "Pourquoi utiliser Kubebuilder ou l'Operator SDK ?",
+      "justification": "Ils génèrent un projet complet à partir d'une CRD (scaffolding, RBAC, YAML, tests), pour éviter d'écrire un operator de zéro.",
+      "remediation": "Relisez « Les outils » : ces frameworks génèrent le squelette d'un operator.",
+      "options": [
+        { "label": "Pour générer le squelette d'un operator et éviter d'écrire tout de zéro", "correct": true },
+        { "label": "Pour remplacer etcd", "correct": false },
+        { "label": "Pour router le trafic réseau", "correct": false },
+        { "label": "Pour chiffrer les secrets du cluster", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 1,
+      "subtheme": "Rôle du status",
+      "type": "MCQ",
+      "prompt": "À quoi sert le champ status d'une ressource ?",
+      "justification": "Le champ status indique où en est vraiment la ressource (conditions, phase, messages), par opposition au spec qui dit ce que l'utilisateur veut.",
+      "remediation": "Revoyez « Status, finalizers & maturité » : le status dit où en est réellement la ressource.",
+      "options": [
+        { "label": "Indiquer où en est réellement la ressource", "correct": true },
+        { "label": "Décrire ce que l'utilisateur veut", "correct": false },
+        { "label": "Stocker le mot de passe de la ressource", "correct": false },
+        { "label": "Définir le type (kind) de la ressource", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 1,
+      "subtheme": "Rôle du finalizer",
+      "type": "MCQ",
+      "prompt": "À quoi sert un finalizer ?",
+      "justification": "Un finalizer garantit un nettoyage fiable avant qu'une ressource ne soit supprimée, par exemple pour effacer une ressource externe au cluster.",
+      "remediation": "Relisez « Status, finalizers & maturité » : le finalizer assure un nettoyage fiable avant suppression.",
+      "options": [
+        { "label": "Garantir un nettoyage fiable avant la suppression d'une ressource", "correct": true },
+        { "label": "Accélérer la création de la ressource", "correct": false },
+        { "label": "Chiffrer le champ spec", "correct": false },
+        { "label": "Router le trafic vers les pods", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 1,
+      "subtheme": "Outils de génération",
+      "type": "MCQ",
+      "prompt": "Quels outils génèrent un projet d'operator complet à partir d'une définition de CRD ?",
+      "justification": "Kubebuilder et l'Operator SDK génèrent un projet complet à partir de ta simple définition de CRD.",
+      "remediation": "Revoyez « Les outils » : Kubebuilder et Operator SDK génèrent le projet complet.",
+      "options": [
+        { "label": "Kubebuilder et l'Operator SDK", "correct": true },
+        { "label": "Helm et Ansible utilisés seuls", "correct": false },
+        { "label": "kubectl et etcd", "correct": false },
+        { "label": "Envoy et Istio", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 1,
+      "subtheme": "Boilerplate",
+      "type": "MCQ",
+      "prompt": "Que t'évitent d'écrire des frameworks comme Kubebuilder ?",
+      "justification": "Ils t'évitent le boilerplate : le code répétitif et sans intérêt qu'on réécrirait sinon à chaque projet. Tu n'écris plus que la logique métier.",
+      "remediation": "Relisez « À retenir » : les frameworks te font écrire le savoir-faire, pas le boilerplate.",
+      "options": [
+        { "label": "Le code répétitif (boilerplate)", "correct": true },
+        { "label": "La logique métier propre à ton besoin", "correct": false },
+        { "label": "Le champ spec de ta ressource", "correct": false },
+        { "label": "Le status de ta ressource", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 1,
+      "subtheme": "status et kubectl",
+      "type": "TRUE_FALSE",
+      "prompt": "Un status bien renseigné permet à kubectl get et describe de refléter l'état réel de la ressource.",
+      "justification": "Vrai : avec un status soigné, kubectl get affiche « Ready » ou « Provisioning », comme pour un pod natif.",
+      "remediation": "Revoyez « Status, finalizers & maturité » : le status soigné nourrit kubectl get/describe.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 1,
+      "subtheme": "Operator from scratch",
+      "type": "TRUE_FALSE",
+      "prompt": "On écrit toujours un operator entièrement de zéro, sans aucun framework.",
+      "justification": "Faux : on n'écrit pas un operator à partir de zéro. Des frameworks (controller-runtime, Kubebuilder, Operator SDK) font le gros du travail répétitif.",
+      "remediation": "Relisez « Les outils » : on s'appuie sur des frameworks, on n'écrit pas tout de zéro.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 1,
+      "subtheme": "Ce que génèrent les frameworks",
+      "type": "MULTI",
+      "prompt": "Que produisent Kubebuilder / Operator SDK pour toi ? (plusieurs réponses)",
+      "justification": "Ils produisent le scaffolding de fichiers, les fichiers CRD en YAML, les permissions RBAC et un cadre de test. Ils n'écrivent pas la logique métier ni ne fournissent de base de données.",
+      "remediation": "Revoyez « Les outils » : scaffolding, CRD YAML, RBAC, cadre de test sont générés.",
+      "options": [
+        { "label": "Le scaffolding (structure de fichiers de départ)", "correct": true },
+        { "label": "Les fichiers CRD en YAML", "correct": true },
+        { "label": "Les permissions RBAC nécessaires", "correct": true },
+        { "label": "Un cadre de test", "correct": true },
+        { "label": "La logique métier à ta place", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 1,
+      "subtheme": "Briques de controller-runtime",
+      "type": "MULTI",
+      "prompt": "Quelles briques controller-runtime fournit-il clé en main ? (plusieurs réponses)",
+      "justification": "controller-runtime fournit les informers, le client vers l'API, la file de travail (workqueue) et le squelette de Reconcile. Il ne fournit ni le code métier ni les sauvegardes de ta base.",
+      "remediation": "Relisez « Les outils » : informers, client, workqueue et squelette de Reconcile sont fournis.",
+      "options": [
+        { "label": "Les informers", "correct": true },
+        { "label": "Le client pour parler à l'API", "correct": true },
+        { "label": "La file de travail (workqueue)", "correct": true },
+        { "label": "Le squelette de la fonction Reconcile", "correct": true },
+        { "label": "Le code métier propre à ton domaine", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 2,
+      "subtheme": "spec vs status",
+      "type": "MCQ",
+      "prompt": "Quelle est la différence entre spec et status ?",
+      "justification": "Le spec exprime ce que l'utilisateur veut ; le status indique où en est vraiment la ressource.",
+      "remediation": "Revoyez « Status, finalizers & maturité » : spec = le voulu, status = le réel.",
+      "options": [
+        { "label": "spec = ce que l'utilisateur veut, status = où en est la ressource", "correct": true },
+        { "label": "spec = l'état réel, status = le désir de l'utilisateur", "correct": false },
+        { "label": "Les deux champs sont strictement identiques", "correct": false },
+        { "label": "status contient le type (kind) de la ressource", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 2,
+      "subtheme": "Operator sans Go",
+      "type": "MCQ",
+      "prompt": "Comment l'Operator SDK permet-il de créer un operator sans écrire de Go ?",
+      "justification": "L'Operator SDK sait fabriquer un operator à partir d'un chart Helm ou d'un playbook Ansible, sans écrire une seule ligne de Go.",
+      "remediation": "Relisez « Les outils » : l'Operator SDK part d'un chart Helm ou d'un playbook Ansible sans Go.",
+      "options": [
+        { "label": "À partir d'un chart Helm ou d'un playbook Ansible", "correct": true },
+        { "label": "À partir d'un simple Dockerfile", "correct": false },
+        { "label": "À partir d'un objet Service", "correct": false },
+        { "label": "À partir d'un ConfigMap", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 2,
+      "subtheme": "Terminating",
+      "type": "MCQ",
+      "prompt": "Que devient un objet protégé par un finalizer quand on le supprime ?",
+      "justification": "Tant que le finalizer est présent, Kubernetes n'efface pas l'objet : il le met en état Terminating.",
+      "remediation": "Revoyez « Status, finalizers & maturité » : un objet avec finalizer passe en Terminating, pas effacé.",
+      "options": [
+        { "label": "Il passe en état Terminating sans être effacé", "correct": true },
+        { "label": "Il disparaît immédiatement", "correct": false },
+        { "label": "Il est automatiquement recréé", "correct": false },
+        { "label": "Il change de namespace", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 2,
+      "subtheme": "printer columns",
+      "type": "MCQ",
+      "prompt": "À quoi servent les printer columns ?",
+      "justification": "Les printer columns enrichissent ce que montre kubectl get, par exemple en ajoutant une colonne « âge » ou « nombre de nœuds ».",
+      "remediation": "Relisez « Quelques finitions » : les printer columns enrichissent l'affichage de kubectl get.",
+      "options": [
+        { "label": "Enrichir l'affichage de kubectl get (ajouter des colonnes)", "correct": true },
+        { "label": "Chiffrer le contenu d'etcd", "correct": false },
+        { "label": "Planifier des tâches périodiques", "correct": false },
+        { "label": "Router le trafic entre les pods", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 2,
+      "subtheme": "OLM",
+      "type": "MCQ",
+      "prompt": "Que gère l'Operator Lifecycle Manager (OLM) ?",
+      "justification": "L'OLM gère l'installation et la mise à jour des opérateurs eux-mêmes.",
+      "remediation": "Revoyez « Quelques finitions » : l'OLM gère le cycle de vie (installation, mise à jour) des opérateurs.",
+      "options": [
+        { "label": "L'installation et la mise à jour des opérateurs eux-mêmes", "correct": true },
+        { "label": "Le routage réseau des pods", "correct": false },
+        { "label": "La planification des Jobs", "correct": false },
+        { "label": "Le stockage des secrets", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 2,
+      "subtheme": "Contenu de Reconcile avec framework",
+      "type": "MCQ",
+      "prompt": "Avec un framework comme Kubebuilder, que te reste-t-il à écrire ?",
+      "justification": "Avec le scaffolding généré, il ne te reste plus qu'à écrire la logique métier, à l'intérieur de Reconcile.",
+      "remediation": "Relisez « Les outils » : il ne reste à écrire que la logique métier dans Reconcile.",
+      "options": [
+        { "label": "Seulement la logique métier, dans Reconcile", "correct": true },
+        { "label": "Tout le code client vers l'API", "correct": false },
+        { "label": "Les informers de surveillance", "correct": false },
+        { "label": "La file de travail (workqueue)", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 2,
+      "subtheme": "Helm / Ansible sans Go",
+      "type": "TRUE_FALSE",
+      "prompt": "L'Operator SDK peut fabriquer un operator à partir d'un chart Helm ou d'un playbook Ansible, sans une ligne de Go.",
+      "justification": "Vrai : pour les cas basiques, l'Operator SDK sait fabriquer un operator à partir d'un chart Helm ou d'un playbook Ansible, sans Go.",
+      "remediation": "Revoyez « Les outils » : Helm ou Ansible permettent un operator sans Go.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 2,
+      "subtheme": "Finalizer et suppression immédiate",
+      "type": "TRUE_FALSE",
+      "prompt": "Tant qu'un finalizer est présent sur un objet, Kubernetes l'efface immédiatement.",
+      "justification": "Faux : tant que le finalizer est présent, Kubernetes n'efface PAS l'objet ; il le met en Terminating jusqu'à ce que le finalizer soit retiré.",
+      "remediation": "Relisez « Status, finalizers & maturité » : le finalizer bloque la suppression (état Terminating).",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 2,
+      "subtheme": "Attributs d'un operator mûr",
+      "type": "MULTI",
+      "prompt": "Qu'implémente un operator mûr pour se comporter comme un objet natif ? (plusieurs réponses)",
+      "justification": "Un operator mûr soigne le status, pose des finalizers pour le nettoyage et ajoute des printer columns. Il ne supprime pas la CRD après usage ni n'arrête l'apiserver.",
+      "remediation": "Revoyez « À retenir » : status soigné, nettoyage propre (finalizers), observabilité (printer columns).",
+      "options": [
+        { "label": "Un status soigné", "correct": true },
+        { "label": "Des finalizers pour le nettoyage", "correct": true },
+        { "label": "Des printer columns", "correct": true },
+        { "label": "La suppression de la CRD après usage", "correct": false },
+        { "label": "L'arrêt de l'apiserver", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 2,
+      "subtheme": "Contenu d'un status",
+      "type": "MULTI",
+      "prompt": "Que peut contenir un champ status bien renseigné ? (plusieurs réponses)",
+      "justification": "Un status peut contenir des conditions, une phase et des messages. Il ne doit pas contenir le mot de passe en clair ni le code Go de l'operator.",
+      "remediation": "Relisez « Status, finalizers & maturité » : le status porte conditions, phase et messages.",
+      "options": [
+        { "label": "Des conditions", "correct": true },
+        { "label": "Une phase", "correct": true },
+        { "label": "Des messages", "correct": true },
+        { "label": "Le mot de passe en clair", "correct": false },
+        { "label": "Le code Go de l'operator", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 3,
+      "subtheme": "Finalizer et ressource externe",
+      "type": "MCQ",
+      "prompt": "Un operator a créé un bucket de stockage cloud externe. Comment garantir que la suppression de la CR supprime aussi ce bucket ?",
+      "justification": "On pose un finalizer : à la suppression, l'objet passe en Terminating, l'operator nettoie le bucket, puis retire le finalizer, ce qui autorise la suppression définitive.",
+      "remediation": "Revoyez la solution de l'exercice : finalizer + nettoyage pendant Terminating + retrait du finalizer.",
+      "options": [
+        { "label": "Poser un finalizer, nettoyer le bucket en Terminating, puis retirer le finalizer", "correct": true },
+        { "label": "Compter sur etcd pour supprimer le bucket automatiquement", "correct": false },
+        { "label": "Ignorer le bucket, il disparaîtra seul", "correct": false },
+        { "label": "Supprimer la CRD pour forcer le nettoyage", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 3,
+      "subtheme": "deletionTimestamp",
+      "type": "MCQ",
+      "prompt": "Comment Reconcile sait-elle qu'une ressource est en cours de suppression ?",
+      "justification": "Reconcile détecte le deletionTimestamp posé sur l'objet quand on demande sa suppression ; elle lance alors le nettoyage externe.",
+      "remediation": "Revoyez la solution de l'exercice : Reconcile détecte le deletionTimestamp pour déclencher le nettoyage.",
+      "options": [
+        { "label": "Elle détecte le deletionTimestamp posé sur l'objet", "correct": true },
+        { "label": "Elle lit les logs de l'apiserver", "correct": false },
+        { "label": "Elle interroge le scheduler", "correct": false },
+        { "label": "Elle se fie uniquement au champ status", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 3,
+      "subtheme": "Ordre du nettoyage par finalizer",
+      "type": "MCQ",
+      "prompt": "Dans quel ordre se déroule le nettoyage via finalizer ?",
+      "justification": "L'ordre est : passage en Terminating → nettoyage externe → retrait du finalizer → suppression définitive de la CR.",
+      "remediation": "Relisez « Status, finalizers & maturité » : Terminating, puis nettoyage, puis retrait du finalizer, puis suppression.",
+      "options": [
+        { "label": "Terminating → nettoyage externe → retrait du finalizer → suppression définitive", "correct": true },
+        { "label": "Suppression définitive → nettoyage → retrait du finalizer", "correct": false },
+        { "label": "Retrait du finalizer → suppression → nettoyage", "correct": false },
+        { "label": "Nettoyage après la suppression définitive", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 3,
+      "subtheme": "Idempotence du nettoyage",
+      "type": "MCQ",
+      "prompt": "Si le bucket externe a déjà été supprimé lors d'un précédent passage, que doit faire le nettoyage ?",
+      "justification": "Le nettoyage doit être idempotent : si le bucket a déjà été supprimé, il ne doit pas échouer mais considérer l'état atteint.",
+      "remediation": "Revoyez la solution de l'exercice : on soigne l'idempotence du nettoyage pour ne pas échouer si c'est déjà fait.",
+      "options": [
+        { "label": "Ne pas échouer et considérer l'état atteint (idempotence)", "correct": true },
+        { "label": "Échouer bruyamment pour signaler l'anomalie", "correct": false },
+        { "label": "Recréer le bucket pour pouvoir le supprimer", "correct": false },
+        { "label": "Bloquer la suppression indéfiniment", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 3,
+      "subtheme": "Orphelin cloud",
+      "type": "MCQ",
+      "prompt": "Que risque-t-on en supprimant brutalement une CR sans finalizer alors qu'une ressource externe existe ?",
+      "justification": "Sans finalizer, supprimer la CR l'efface de Kubernetes sans nettoyer la ressource externe : elle reste orpheline et continue de coûter de l'argent.",
+      "remediation": "Relisez « Status, finalizers & maturité » : sans finalizer, la ressource externe reste orpheline.",
+      "options": [
+        { "label": "Laisser une ressource externe orpheline qui continue de coûter", "correct": true },
+        { "label": "Corrompre le contenu d'etcd", "correct": false },
+        { "label": "Supprimer le namespace kube-system", "correct": false },
+        { "label": "Redémarrer tous les nœuds du cluster", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 3,
+      "subtheme": "Niveaux de maturité",
+      "type": "MCQ",
+      "prompt": "Que décrit l'échelle des niveaux de maturité d'un operator ?",
+      "justification": "Les niveaux de maturité situent la sophistication d'un operator, de la simple installation basique jusqu'à l'auto-pilotage complet (métriques, réparation automatique).",
+      "remediation": "Revoyez « Quelques finitions » : les niveaux de maturité vont de l'installation basique à l'auto-pilotage.",
+      "options": [
+        { "label": "La sophistication, de l'installation basique à l'auto-pilotage complet", "correct": true },
+        { "label": "La version de Kubernetes minimale requise", "correct": false },
+        { "label": "La taille du cluster en nombre de nœuds", "correct": false },
+        { "label": "Le nombre de namespaces gérés", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 3,
+      "subtheme": "Finalizer = nettoyage fiable",
+      "type": "TRUE_FALSE",
+      "prompt": "Le finalizer permet à l'operator de nettoyer une ressource externe avant la suppression définitive de la CR.",
+      "justification": "Vrai : tant que le finalizer est là, l'objet reste en Terminating ; l'operator fait le ménage externe, puis retire le finalizer pour autoriser la suppression.",
+      "remediation": "Revoyez « Status, finalizers & maturité » : le finalizer garantit un nettoyage avant suppression.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 3,
+      "subtheme": "status facultatif sans impact",
+      "type": "TRUE_FALSE",
+      "prompt": "Sans status renseigné, kubectl get affiche malgré tout l'état réel (Ready / Provisioning) de la ressource.",
+      "justification": "Faux : sans status renseigné, l'utilisateur ne voit rien et ignore si sa ressource est prête ou en erreur. C'est l'operator qui doit mettre à jour le status.",
+      "remediation": "Relisez « Status, finalizers & maturité » : sans status renseigné, l'utilisateur ne voit pas l'état réel.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 3,
+      "subtheme": "Operator mûr = objet natif",
+      "type": "MULTI",
+      "prompt": "Qu'est-ce qu'un operator mûr reproduit pour se comporter comme un objet natif ? (plusieurs réponses)",
+      "justification": "Un operator mûr implémente une réconciliation idempotente, des finalizers pour le cleanup et un status pour l'observabilité. Il ne supprime pas RBAC et ne contourne pas l'apiserver.",
+      "remediation": "Revoyez la solution de l'exercice : réconciliation idempotente + finalizers + status.",
+      "options": [
+        { "label": "Une réconciliation idempotente", "correct": true },
+        { "label": "Des finalizers pour le cleanup", "correct": true },
+        { "label": "Un status pour l'observabilité", "correct": true },
+        { "label": "La suppression des règles RBAC", "correct": false },
+        { "label": "Le contournement de l'apiserver", "correct": false }
+      ]
+    },
+    {
+      "competency": "operator-mature",
+      "difficulty": 3,
+      "subtheme": "Finitions d'expert",
+      "type": "MULTI",
+      "prompt": "Quelles finitions enrichissent un operator professionnel ? (plusieurs réponses)",
+      "justification": "Les printer columns, l'OLM pour le cycle de vie et des conditions/phase dans le status enrichissent un operator professionnel. Abandonner les informers ou désactiver les finalizers serait contre-productif.",
+      "remediation": "Relisez « Quelques finitions » : printer columns, OLM, status détaillé font partie des finitions d'expert.",
+      "options": [
+        { "label": "Les printer columns", "correct": true },
+        { "label": "L'OLM pour gérer le cycle de vie", "correct": true },
+        { "label": "Des conditions et une phase dans le status", "correct": true },
+        { "label": "L'abandon des informers", "correct": false },
+        { "label": "La désactivation des finalizers par défaut", "correct": false }
+      ]
+    }
+  ]
+}

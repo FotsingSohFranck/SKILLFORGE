@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (138/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (148/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -155,16 +155,16 @@
 - [x] kubernetes/ingress-networking
 - [x] kubernetes/config-secrets
 - [x] kubernetes/resource-management
-- [ ] kubernetes/rbac
-- [ ] kubernetes/cluster-security
-- [ ] kubernetes/observability
-- [ ] kubernetes/autoscaling
-- [ ] kubernetes/scheduling
-- [ ] kubernetes/storage-volumes
-- [ ] kubernetes/deployment-strategies
-- [ ] kubernetes/helm-gitops
-- [ ] kubernetes/extending-kubernetes
-- [ ] kubernetes/cluster-operations
+- [x] kubernetes/rbac
+- [x] kubernetes/cluster-security
+- [x] kubernetes/observability
+- [x] kubernetes/autoscaling
+- [x] kubernetes/scheduling
+- [x] kubernetes/storage-volumes
+- [x] kubernetes/deployment-strategies
+- [x] kubernetes/helm-gitops
+- [x] kubernetes/extending-kubernetes
+- [x] kubernetes/cluster-operations
 
 ## rust (20)
 - [ ] rust/why-rust
