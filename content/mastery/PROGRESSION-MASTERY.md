@@ -1,6 +1,6 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (158/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
+> Généralisation par vagues (168/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
 > `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
@@ -177,16 +177,16 @@
 - [x] rust/lifetimes
 - [x] rust/structs
 - [x] rust/enums-pattern
-- [ ] rust/collections
-- [ ] rust/error-handling
-- [ ] rust/traits-generics
-- [ ] rust/closures-iterateurs
-- [ ] rust/modules-crates
-- [ ] rust/concurrency
-- [ ] rust/smart-pointers
-- [ ] rust/async
-- [ ] rust/testing
-- [ ] rust/projet-cli
+- [x] rust/collections
+- [x] rust/error-handling
+- [x] rust/traits-generics
+- [x] rust/closures-iterateurs
+- [x] rust/modules-crates
+- [x] rust/concurrency
+- [x] rust/smart-pointers
+- [x] rust/async
+- [x] rust/testing
+- [x] rust/projet-cli
 
 ## software-design (22)
 - [ ] software-design/clean-code
