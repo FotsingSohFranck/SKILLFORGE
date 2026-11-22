@@ -1,0 +1,1788 @@
+{
+  "ref": "mastery-message-brokers",
+  "node": "message-brokers",
+  "title": "Épreuve de maîtrise — Message brokers",
+  "objective": "Valider une maîtrise solide des brokers de messages : asynchrone et découplage, modèles file/pub-sub (RabbitMQ vs Kafka), garanties de livraison et idempotence, internes de Kafka (partitions, groupes, offsets) et messagerie fiable (outbox, exactly-once, lag).",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    { "key": "asynchrone-decouplage", "label": "Asynchrone, découplage & modèles de messagerie", "weight": 25 },
+    { "key": "garanties-idempotence", "label": "Garanties de livraison & idempotence", "weight": 25 },
+    { "key": "kafka-interne", "label": "Kafka en profondeur : partitions, groupes, offsets", "weight": 25 },
+    { "key": "messagerie-fiable", "label": "Messagerie fiable : outbox, exactly-once, lag", "weight": 25 }
+  ],
+  "questions": [
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 1,
+      "subtheme": "Traitement synchrone",
+      "type": "MCQ",
+      "prompt": "Que signifie traiter une tâche « en synchrone » ?",
+      "justification": "En synchrone, l'appelant attend que le traitement soit terminé avant de continuer : demandeur et exécutant sont synchronisés, l'un patiente pendant que l'autre travaille.",
+      "remediation": "Revois « Ne pas tout faire en synchrone » : synchrone = l'appelant attend la fin du traitement.",
+      "options": [
+        { "label": "L'appelant attend la fin du traitement avant de continuer", "correct": true },
+        { "label": "L'appelant dépose le travail et rend la main immédiatement", "correct": false },
+        { "label": "Le traitement est effectué sur une autre machine", "correct": false },
+        { "label": "Le traitement est reporté à une heure programmée", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 1,
+      "subtheme": "Message",
+      "type": "MCQ",
+      "prompt": "Dans un système de messagerie, qu'est-ce qu'un « message » ?",
+      "justification": "Un message est simplement un petit paquet de données décrivant un fait ou un travail à faire, par exemple « l'utilisateur 42 vient de s'inscrire ».",
+      "remediation": "Relis la définition du message : un petit paquet de données décrivant un fait ou une tâche.",
+      "options": [
+        { "label": "Un petit paquet de données décrivant un fait ou un travail", "correct": true },
+        { "label": "Une connexion réseau permanente entre deux services", "correct": false },
+        { "label": "Un fil d'exécution bloqué en attente", "correct": false },
+        { "label": "Une table de base de données partagée", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 1,
+      "subtheme": "Producteur",
+      "type": "MCQ",
+      "prompt": "Comment appelle-t-on celui qui dépose un message dans le broker ?",
+      "justification": "Celui qui dépose un message est le producteur (producer) ; celui qui le récupère et le traite est le consommateur.",
+      "remediation": "Revois le vocabulaire : le producteur dépose, le consommateur traite.",
+      "options": [
+        { "label": "Le producteur (producer)", "correct": true },
+        { "label": "Le consommateur (consumer)", "correct": false },
+        { "label": "Le courtier (broker)", "correct": false },
+        { "label": "L'abonné (subscriber)", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 1,
+      "subtheme": "Consommateur",
+      "type": "MCQ",
+      "prompt": "Comment appelle-t-on celui qui récupère un message et le traite ?",
+      "justification": "Le consommateur (consumer) est celui qui récupère le message déposé par le producteur et exécute le traitement associé.",
+      "remediation": "Revois le vocabulaire : le consommateur récupère et traite le message.",
+      "options": [
+        { "label": "Le consommateur (consumer)", "correct": true },
+        { "label": "Le producteur (producer)", "correct": false },
+        { "label": "L'émetteur initial de la requête", "correct": false },
+        { "label": "Le journal de transactions", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 1,
+      "subtheme": "Rôle du broker",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un « message broker » ?",
+      "justification": "Le mot broker signifie « courtier, intermédiaire » : il reçoit les messages d'un côté (producteurs) et les remet de l'autre (consommateurs).",
+      "remediation": "Relis l'intro : le broker est l'intermédiaire qui transporte les messages entre émetteur et traiteur.",
+      "options": [
+        { "label": "Un intermédiaire qui transporte les messages entre émetteurs et consommateurs", "correct": true },
+        { "label": "Une base de données relationnelle transactionnelle", "correct": false },
+        { "label": "Un serveur web qui répond aux requêtes HTTP", "correct": false },
+        { "label": "Un cache en mémoire pour accélérer les lectures", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 1,
+      "subtheme": "File d'attente",
+      "type": "MCQ",
+      "prompt": "Où le broker range-t-il les messages qui attendent d'être traités ?",
+      "justification": "Entre producteur et consommateur, le broker range les messages en attente dans une file (queue), généralement traités dans l'ordre d'arrivée.",
+      "remediation": "Revois la notion de file (queue) : une liste d'attente où patientent les messages.",
+      "options": [
+        { "label": "Dans une file (queue)", "correct": true },
+        { "label": "Dans la mémoire du producteur", "correct": false },
+        { "label": "Dans un fichier de log du consommateur", "correct": false },
+        { "label": "Dans le cache du navigateur", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 1,
+      "subtheme": "Asynchrone",
+      "type": "TRUE_FALSE",
+      "prompt": "En asynchrone, le producteur attend que le consommateur ait fini de traiter avant de rendre la main.",
+      "justification": "Faux : en asynchrone, le producteur dépose le message et rend la main immédiatement ; le consommateur traitera plus tard, sans que personne ne soit bloqué.",
+      "remediation": "Revois l'asynchrone : on dépose le message et on rend la main tout de suite.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 1,
+      "subtheme": "Bénéfice de l'asynchrone",
+      "type": "TRUE_FALSE",
+      "prompt": "Passer par un broker permet de ne pas bloquer l'appelant pendant une tâche lourde.",
+      "justification": "Vrai : au lieu d'exécuter la tâche lourde dans la requête, on dépose un message et on répond tout de suite ; la tâche est traitée en arrière-plan.",
+      "remediation": "Relis l'exemple de l'email de bienvenue : on répond immédiatement et l'email part après.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 1,
+      "subtheme": "Acteurs d'un broker",
+      "type": "MULTI",
+      "prompt": "Quels éléments interviennent dans un échange via un broker ?",
+      "justification": "Un échange via broker met en jeu un producteur (qui dépose), un consommateur (qui traite) et une file où patientent les messages. Un ordonnanceur de threads ou un compilateur n'en font pas partie.",
+      "remediation": "Revois le schéma « producteurs, file, consommateurs ».",
+      "options": [
+        { "label": "Un producteur", "correct": true },
+        { "label": "Un consommateur", "correct": true },
+        { "label": "Une file de messages", "correct": true },
+        { "label": "Un compilateur", "correct": false },
+        { "label": "Un ordonnanceur de threads du système d'exploitation", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 1,
+      "subtheme": "Tâches déléguées en asynchrone",
+      "type": "MULTI",
+      "prompt": "Quelles tâches gagne-t-on typiquement à déléguer en asynchrone via un broker ?",
+      "justification": "Les tâches lourdes ou faillibles (email, PDF, notifier plusieurs services) se prêtent à l'asynchrone. Afficher une page ou lire une valeur en cache sont des lectures rapides qui restent synchrones.",
+      "remediation": "Relis : l'asynchrone est utile pour les tâches lourdes (email, PDF, notifier dix services).",
+      "options": [
+        { "label": "Envoyer un email de bienvenue", "correct": true },
+        { "label": "Générer un PDF volumineux", "correct": true },
+        { "label": "Notifier dix autres services d'un changement", "correct": true },
+        { "label": "Afficher immédiatement une page web", "correct": false },
+        { "label": "Lire une valeur déjà présente en cache", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 2,
+      "subtheme": "Découplage temporel",
+      "type": "MCQ",
+      "prompt": "Que signifie le « découplage temporel » apporté par un broker ?",
+      "justification": "Le découplage temporel signifie que producteur et consommateur n'ont pas besoin d'être disponibles en même temps : le message attend dans la file jusqu'à ce que le consommateur soit prêt.",
+      "remediation": "Revois le découplage temporel : les deux parties n'ont pas à être présentes simultanément.",
+      "options": [
+        { "label": "Producteur et consommateur n'ont pas besoin d'être disponibles en même temps", "correct": true },
+        { "label": "Le producteur doit connaître l'adresse du consommateur", "correct": false },
+        { "label": "Les messages sont traités plus vite", "correct": false },
+        { "label": "Le broker supprime les messages non lus en quelques secondes", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 2,
+      "subtheme": "Découplage spatial",
+      "type": "MCQ",
+      "prompt": "Que signifie le « découplage spatial » apporté par un broker ?",
+      "justification": "Le découplage spatial signifie que le producteur n'a pas besoin de connaître le consommateur (son adresse, combien ils sont) : il parle au broker, et on peut ajouter ou retirer des consommateurs sans rien changer côté producteur.",
+      "remediation": "Revois le découplage spatial : le producteur ignore qui et combien de consommateurs il y a.",
+      "options": [
+        { "label": "Le producteur n'a pas besoin de connaître le consommateur ni leur nombre", "correct": true },
+        { "label": "Le producteur et le consommateur partagent la même machine", "correct": false },
+        { "label": "Les messages voyagent plus vite sur le réseau", "correct": false },
+        { "label": "Le consommateur doit démarrer avant le producteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 2,
+      "subtheme": "Absorption des pics",
+      "type": "MCQ",
+      "prompt": "Un vendredi soir, 10 000 commandes arrivent d'un coup. Quel rôle joue le broker ?",
+      "justification": "Le broker absorbe le pic : les 10 000 messages s'accumulent tranquillement dans la file et les consommateurs les traitent à leur rythme, sans effondrer le service.",
+      "remediation": "Relis l'exemple du pic : les messages s'accumulent dans la file, absorbant la charge.",
+      "options": [
+        { "label": "Il absorbe le pic : les messages s'accumulent dans la file et sont traités au rythme des consommateurs", "correct": true },
+        { "label": "Il rejette les commandes au-delà d'un seuil pour protéger les consommateurs", "correct": false },
+        { "label": "Il force les producteurs à ralentir jusqu'à vider la file", "correct": false },
+        { "label": "Il duplique chaque commande sur tous les consommateurs", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 2,
+      "subtheme": "File de travail",
+      "type": "MCQ",
+      "prompt": "Dans une file de travail (work queue), par combien de workers un message est-il consommé ?",
+      "justification": "Dans une file de travail, un message représente une tâche et n'est pris que par un seul worker : c'est de la répartition du travail.",
+      "remediation": "Revois la work queue : un message = une tâche, traitée par un seul worker.",
+      "options": [
+        { "label": "Un seul worker", "correct": true },
+        { "label": "Tous les workers qui écoutent la file", "correct": false },
+        { "label": "La moitié des workers, par tirage au sort", "correct": false },
+        { "label": "Aucun : le message est seulement archivé", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 2,
+      "subtheme": "Publish/subscribe",
+      "type": "MCQ",
+      "prompt": "En publication/abonnement (pub/sub), par qui un événement est-il reçu ?",
+      "justification": "En pub/sub, un message représente un fait et il est diffusé à tous les abonnés intéressés, chacun réagissant à sa façon.",
+      "remediation": "Revois le pub/sub : l'événement est reçu par tous les abonnés intéressés.",
+      "options": [
+        { "label": "Par tous les abonnés intéressés", "correct": true },
+        { "label": "Par un seul abonné choisi au hasard", "correct": false },
+        { "label": "Par le producteur lui-même uniquement", "correct": false },
+        { "label": "Par le premier abonné à répondre", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 2,
+      "subtheme": "Tâche vs événement",
+      "type": "MCQ",
+      "prompt": "« Redimensionner cette image » relève plutôt de quel modèle ?",
+      "justification": "Redimensionner une image est une tâche : un seul worker doit le faire, sinon on le fait deux fois pour rien. C'est donc une file de travail.",
+      "remediation": "Relis l'exemple : une tâche à faire une seule fois relève de la file de travail.",
+      "options": [
+        { "label": "Une file de travail (un seul worker exécute la tâche)", "correct": true },
+        { "label": "Un pub/sub (tous les abonnés redimensionnent l'image)", "correct": false },
+        { "label": "Un log rejoué par plusieurs consommateurs", "correct": false },
+        { "label": "Une transaction distribuée exactly-once", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 2,
+      "subtheme": "Diffusion pub/sub",
+      "type": "TRUE_FALSE",
+      "prompt": "En pub/sub, plusieurs consommateurs peuvent recevoir le même message et chacun y réagit à sa façon.",
+      "justification": "Vrai : c'est le propre du pub/sub, où un même événement est diffusé à tous les abonnés intéressés qui réagissent indépendamment.",
+      "remediation": "Revois l'analogie du haut-parleur : tout le monde entend l'annonce.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 2,
+      "subtheme": "Répartition du travail",
+      "type": "TRUE_FALSE",
+      "prompt": "Dans une file de travail avec 3 workers, chaque tâche est traitée par les 3 workers.",
+      "justification": "Faux : dans une file de travail, chaque tâche n'est prise que par un seul worker. Les 3 workers se partagent la charge, ils ne refont pas la même tâche.",
+      "remediation": "Revois la répartition : chaque tâche est prise par un seul worker, pas par tous.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 2,
+      "subtheme": "Bénéfices du découplage",
+      "type": "MULTI",
+      "prompt": "Quels bénéfices le découplage par un broker apporte-t-il ?",
+      "justification": "Le broker apporte un découplage temporel, un découplage spatial et l'absorption des pics de charge. Il ne crée pas de couplage fort et ne garantit pas un ordre global strict.",
+      "remediation": "Revois « Découpler dans le temps et l'espace » et l'absorption des pics.",
+      "options": [
+        { "label": "Découplage temporel (pas besoin d'être présents en même temps)", "correct": true },
+        { "label": "Découplage spatial (le producteur ignore qui consomme)", "correct": true },
+        { "label": "Absorption des pics de charge", "correct": true },
+        { "label": "Un couplage fort entre producteur et consommateur", "correct": false },
+        { "label": "Un ordre global strict garanti sur tout le système", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 2,
+      "subtheme": "Reconnaître un événement",
+      "type": "MULTI",
+      "prompt": "Quelles situations relèvent du pub/sub (un fait diffusé à plusieurs réacteurs) ?",
+      "justification": "« UtilisateurInscrit » et « CommandePayée » sont des faits auxquels plusieurs services réagissent (email, analytique, CRM, stock) : c'est du pub/sub. Redimensionner une image ou calculer un rapport sont des tâches à exécuter une seule fois.",
+      "remediation": "Relis : un fait auquel plusieurs services réagissent est un événement pub/sub.",
+      "options": [
+        { "label": "« UtilisateurInscrit » : email, analytique et CRM réagissent", "correct": true },
+        { "label": "« CommandePayée » : stock, facturation et notification réagissent", "correct": true },
+        { "label": "Redimensionner une image une seule fois", "correct": false },
+        { "label": "Calculer un rapport confié à un unique worker", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 3,
+      "subtheme": "Forces de RabbitMQ",
+      "type": "MCQ",
+      "prompt": "Dans quoi RabbitMQ excelle-t-il particulièrement ?",
+      "justification": "RabbitMQ est un broker de messages classique qui excelle au routage : aiguiller finement chaque message vers la bonne file selon des règles, avec files, priorités et accusés de traitement.",
+      "remediation": "Revois « RabbitMQ vs Kafka » : RabbitMQ brille au routage fin des messages.",
+      "options": [
+        { "label": "Le routage fin des messages vers la bonne file selon des règles", "correct": true },
+        { "label": "La conservation longue durée pour rejouer l'historique", "correct": false },
+        { "label": "L'event sourcing sur des volumes massifs", "correct": false },
+        { "label": "La reconstruction de caches par compaction de clés", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 3,
+      "subtheme": "Message consommé chez RabbitMQ",
+      "type": "MCQ",
+      "prompt": "Chez RabbitMQ, que devient un message une fois consommé ?",
+      "justification": "Une fois un message consommé, il disparaît de la file RabbitMQ, comme un colis livré qui n'est plus dans le centre de tri.",
+      "remediation": "Revois l'analogie du centre de tri : le message livré n'est plus dans la file.",
+      "options": [
+        { "label": "Il disparaît de la file", "correct": true },
+        { "label": "Il reste conservé pendant 7 jours par défaut", "correct": false },
+        { "label": "Il est recopié dans toutes les autres files", "correct": false },
+        { "label": "Il est archivé pour être rejoué depuis le début", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 3,
+      "subtheme": "Nature de Kafka",
+      "type": "MCQ",
+      "prompt": "Quelle est la nature fondamentale de Kafka ?",
+      "justification": "Kafka est un log distribué : une suite de messages écrits les uns après les autres et conservés un certain temps au lieu d'être effacés après lecture, réparti sur plusieurs machines.",
+      "remediation": "Revois : Kafka est un log distribué, pas une simple file.",
+      "options": [
+        { "label": "Un log distribué (messages conservés et ordonnés)", "correct": true },
+        { "label": "Une base de données relationnelle répliquée", "correct": false },
+        { "label": "Un cache clé-valeur en mémoire", "correct": false },
+        { "label": "Un routeur de requêtes HTTP synchrones", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 3,
+      "subtheme": "Rejouabilité Kafka",
+      "type": "MCQ",
+      "prompt": "Pourquoi plusieurs consommateurs peuvent-ils rejouer les messages dans Kafka ?",
+      "justification": "Parce que les messages sont conservés (rétention) au lieu d'être effacés après lecture : les consommateurs peuvent donc les relire depuis le début, autant de fois qu'ils veulent.",
+      "remediation": "Revois la rétention : Kafka conserve les messages, ce qui permet de les rejouer.",
+      "options": [
+        { "label": "Les messages sont conservés, pas effacés après lecture", "correct": true },
+        { "label": "Chaque lecture recrée une copie du message", "correct": false },
+        { "label": "Le producteur renvoie le message à la demande", "correct": false },
+        { "label": "Le broker reconstruit les messages à partir des offsets", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 3,
+      "subtheme": "Choix pour un flux rejouable",
+      "type": "MCQ",
+      "prompt": "Pour un flux d'événements massif, conservé et rejouable à très haut débit, lequel choisir ?",
+      "justification": "Kafka est fait pour cela : log distribué qui conserve les messages (rejouables), encaisse un débit énorme et laisse plusieurs consommateurs lire indépendamment, y compris depuis le début.",
+      "remediation": "Revois le résumé : Kafka pour les flux d'événements massifs, conservés et rejouables.",
+      "options": [
+        { "label": "Kafka", "correct": true },
+        { "label": "RabbitMQ", "correct": false },
+        { "label": "Une file de travail RabbitMQ avec priorités", "correct": false },
+        { "label": "Un appel REST synchrone", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 3,
+      "subtheme": "Choix pour des tâches routées",
+      "type": "MCQ",
+      "prompt": "Pour distribuer finement des tâches avec un routage riche et des priorités, lequel choisir ?",
+      "justification": "RabbitMQ est l'outil idéal pour distribuer des tâches avec routage riche, files et priorités, et faire des appels asynchrones (RPC asynchrones) entre services.",
+      "remediation": "Revois le résumé : RabbitMQ pour les files de tâches avec routage riche.",
+      "options": [
+        { "label": "RabbitMQ", "correct": true },
+        { "label": "Kafka", "correct": false },
+        { "label": "Un topic Kafka compacté", "correct": false },
+        { "label": "Un schema registry Avro", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 3,
+      "subtheme": "Conservation Kafka",
+      "type": "TRUE_FALSE",
+      "prompt": "Kafka efface le message dès qu'il est consommé par un consommateur.",
+      "justification": "Faux : contrairement à une file classique, Kafka conserve les messages selon une politique de rétention, même après leur lecture, ce qui permet de les rejouer.",
+      "remediation": "Revois la rétention : Kafka conserve les messages après lecture.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 3,
+      "subtheme": "Accusés RabbitMQ",
+      "type": "TRUE_FALSE",
+      "prompt": "RabbitMQ sait confirmer à un producteur qu'un message a bien été traité.",
+      "justification": "Vrai : RabbitMQ gère les accusés et sait confirmer qu'un message a été traité, ce qui en fait un bon support pour des appels asynchrones fiables entre services.",
+      "remediation": "Revois les atouts de RabbitMQ : routage, priorités et confirmations de traitement.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 3,
+      "subtheme": "Atouts de Kafka",
+      "type": "MULTI",
+      "prompt": "Quels atouts caractérisent Kafka ?",
+      "justification": "Kafka est un log distribué offrant rétention/rejouabilité, un très haut débit et un bon support de l'event sourcing. L'effacement immédiat après lecture et le routage fin par règles sont du côté de RabbitMQ.",
+      "remediation": "Revois les atouts de Kafka : log distribué, rétention, haut débit, event sourcing.",
+      "options": [
+        { "label": "Un log distribué réparti sur plusieurs machines", "correct": true },
+        { "label": "La rétention et la rejouabilité des messages", "correct": true },
+        { "label": "Un très haut débit (nombreux messages/seconde)", "correct": true },
+        { "label": "L'effacement immédiat du message après lecture", "correct": false },
+        { "label": "Le routage fin par règles comme fonction prioritaire", "correct": false }
+      ]
+    },
+    {
+      "competency": "asynchrone-decouplage",
+      "difficulty": 3,
+      "subtheme": "Atouts de RabbitMQ",
+      "type": "MULTI",
+      "prompt": "Quels atouts caractérisent RabbitMQ ?",
+      "justification": "RabbitMQ brille par son routage riche, ses files et priorités, et les appels asynchrones (RPC async). La conservation longue pour rejouer l'historique et l'event sourcing massif sont des forces de Kafka.",
+      "remediation": "Revois les atouts de RabbitMQ : routage, files, priorités, RPC asynchrones.",
+      "options": [
+        { "label": "Un routage riche des messages selon des règles", "correct": true },
+        { "label": "La gestion des files et des priorités", "correct": true },
+        { "label": "Les appels asynchrones entre services (RPC async)", "correct": true },
+        { "label": "La conservation longue durée pour rejouer l'historique", "correct": false },
+        { "label": "L'event sourcing sur des flux massifs", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 1,
+      "subtheme": "At-most-once",
+      "type": "MCQ",
+      "prompt": "Que garantit la sémantique « at-most-once » (au plus une fois) ?",
+      "justification": "At-most-once garantit zéro ou une livraison : jamais de doublon, mais une perte possible (un message perdu n'est pas renvoyé).",
+      "remediation": "Revois at-most-once : jamais de doublon, mais perte possible.",
+      "options": [
+        { "label": "Chaque message est livré zéro ou une fois (jamais de doublon, perte possible)", "correct": true },
+        { "label": "Chaque message est livré au moins une fois (doublon possible)", "correct": false },
+        { "label": "Chaque message est livré exactement une fois", "correct": false },
+        { "label": "Chaque message est livré au moins deux fois pour fiabilité", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 1,
+      "subtheme": "At-least-once",
+      "type": "MCQ",
+      "prompt": "Que garantit la sémantique « at-least-once » (au moins une fois) ?",
+      "justification": "At-least-once garantit une ou plusieurs livraisons : jamais de perte, mais un message peut être livré en double si le broker n'est pas sûr qu'il a bien été reçu.",
+      "remediation": "Revois at-least-once : jamais de perte, doublon possible.",
+      "options": [
+        { "label": "Chaque message est livré une ou plusieurs fois (jamais de perte, doublon possible)", "correct": true },
+        { "label": "Chaque message est livré zéro ou une fois (perte possible)", "correct": false },
+        { "label": "Chaque message est livré exactement une fois", "correct": false },
+        { "label": "Les messages sont livrés dans un ordre global strict", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 1,
+      "subtheme": "Exactly-once",
+      "type": "MCQ",
+      "prompt": "Que décrit la sémantique « exactly-once » (exactement une fois) ?",
+      "justification": "Exactly-once décrit une livraison une fois pile, ni perte ni doublon. C'est l'idéal, mais coûteux et difficile à garantir vraiment en distribué.",
+      "remediation": "Revois exactly-once : une fois pile, mais coûteux et limité.",
+      "options": [
+        { "label": "Chaque message est livré une fois pile, ni perte ni doublon", "correct": true },
+        { "label": "Chaque message est livré au plus une fois", "correct": false },
+        { "label": "Chaque message est livré au moins une fois", "correct": false },
+        { "label": "Chaque message est livré sur toutes les partitions à la fois", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 1,
+      "subtheme": "Doublon",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un « doublon » dans un système de messagerie ?",
+      "justification": "Un doublon, c'est simplement le même message reçu deux fois, situation typique de l'at-least-once.",
+      "remediation": "Revois : un doublon, c'est le même message reçu deux fois.",
+      "options": [
+        { "label": "Le même message reçu deux fois", "correct": true },
+        { "label": "Deux messages différents fusionnés en un seul", "correct": false },
+        { "label": "Un message corrompu pendant le transport", "correct": false },
+        { "label": "Un message dupliqué volontairement sur une seconde file", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 1,
+      "subtheme": "Garantie en pratique",
+      "type": "MCQ",
+      "prompt": "Quelle sémantique de livraison domine en pratique comme meilleur compromis ?",
+      "justification": "En pratique, on vit surtout avec at-least-once : on préfère un doublon à une perte, c'est le meilleur compromis.",
+      "remediation": "Relis la conclusion : at-least-once est le compromis courant en pratique.",
+      "options": [
+        { "label": "At-least-once", "correct": true },
+        { "label": "At-most-once", "correct": false },
+        { "label": "Exactly-once garanti partout", "correct": false },
+        { "label": "Aucune garantie", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 1,
+      "subtheme": "Conséquence at-least-once",
+      "type": "MCQ",
+      "prompt": "Quelle conséquence directe l'at-least-once impose-t-il au consommateur ?",
+      "justification": "Puisqu'un message peut arriver plusieurs fois, le consommateur doit être prêt à recevoir des doublons, c'est-à-dire être idempotent.",
+      "remediation": "Revois : en at-least-once, le consommateur doit tolérer les doublons.",
+      "options": [
+        { "label": "Il doit être prêt à recevoir des doublons", "correct": true },
+        { "label": "Il doit renvoyer chaque message au producteur", "correct": false },
+        { "label": "Il doit traiter les messages dans un ordre global strict", "correct": false },
+        { "label": "Il doit supprimer tous les messages après lecture", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 1,
+      "subtheme": "Perte en at-most-once",
+      "type": "TRUE_FALSE",
+      "prompt": "En at-most-once, un message peut être perdu et ne sera pas renvoyé.",
+      "justification": "Vrai : at-most-once ne garantit jamais de doublon, mais autorise la perte (un message perdu n'est pas renvoyé).",
+      "remediation": "Revois at-most-once : perte possible, jamais de doublon.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 1,
+      "subtheme": "Perte en at-least-once",
+      "type": "TRUE_FALSE",
+      "prompt": "En at-least-once, des messages peuvent être perdus sans être jamais renvoyés.",
+      "justification": "Faux : at-least-once ne perd jamais rien ; en revanche un message peut être livré en double.",
+      "remediation": "Revois at-least-once : jamais de perte, mais doublons possibles.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 1,
+      "subtheme": "Les trois sémantiques",
+      "type": "MULTI",
+      "prompt": "Quelles sont les trois sémantiques de livraison standard ?",
+      "justification": "Les trois garanties de livraison sont at-most-once, at-least-once et exactly-once. « At-random-once » et « at-every-node » n'existent pas.",
+      "remediation": "Revois les trois garanties : at-most-once, at-least-once, exactly-once.",
+      "options": [
+        { "label": "At-most-once", "correct": true },
+        { "label": "At-least-once", "correct": true },
+        { "label": "Exactly-once", "correct": true },
+        { "label": "At-random-once", "correct": false },
+        { "label": "At-every-node", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 1,
+      "subtheme": "Caractéristiques at-least-once",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations décrivent correctement l'at-least-once ?",
+      "justification": "At-least-once ne perd jamais de message, peut produire des doublons et constitue le compromis courant. Il ne garantit pas l'absence de doublon ni une perte fréquente.",
+      "remediation": "Revois at-least-once : jamais de perte, doublons possibles, compromis fréquent.",
+      "options": [
+        { "label": "Jamais de perte de message", "correct": true },
+        { "label": "Des doublons sont possibles", "correct": true },
+        { "label": "C'est le compromis le plus courant en pratique", "correct": true },
+        { "label": "Jamais de doublon garanti", "correct": false },
+        { "label": "La perte de messages est fréquente", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 2,
+      "subtheme": "Définition de l'idempotence",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un consommateur « idempotent » ?",
+      "justification": "Un consommateur est idempotent si traiter le même message une ou plusieurs fois produit exactement le même état final.",
+      "remediation": "Revois l'idempotence : appliquer deux fois donne le même résultat qu'une fois.",
+      "options": [
+        { "label": "Traiter le même message une ou dix fois produit le même état final", "correct": true },
+        { "label": "Il traite les messages plus vite à chaque passage", "correct": false },
+        { "label": "Il ne traite jamais deux fois le même type de message", "correct": false },
+        { "label": "Il supprime automatiquement les doublons côté broker", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 2,
+      "subtheme": "Pourquoi l'idempotence",
+      "type": "MCQ",
+      "prompt": "Pourquoi un consommateur doit-il être idempotent ?",
+      "justification": "Parce qu'en at-least-once un message peut arriver deux fois ; l'idempotence garantit qu'un rejeu ne produit pas d'effet supplémentaire.",
+      "remediation": "Relis le lien at-least-once → idempotence : le doublon ne doit pas changer l'état.",
+      "options": [
+        { "label": "Parce qu'en at-least-once un message peut arriver plusieurs fois", "correct": true },
+        { "label": "Parce que les messages arrivent toujours dans le désordre", "correct": false },
+        { "label": "Parce que le broker perd régulièrement des messages", "correct": false },
+        { "label": "Parce que l'ordre global strict est impossible", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 2,
+      "subtheme": "Clé d'idempotence",
+      "type": "MCQ",
+      "prompt": "À quoi sert une « clé d'idempotence » ?",
+      "justification": "Chaque message porte un identifiant unique (ex. l'id de transaction) ; le consommateur mémorise les ids déjà traités et ignore un id déjà vu.",
+      "remediation": "Revois la clé d'idempotence : mémoriser les ids traités et ignorer les rejeux.",
+      "options": [
+        { "label": "Identifier un message pour ignorer un id déjà traité", "correct": true },
+        { "label": "Chiffrer le contenu du message", "correct": false },
+        { "label": "Choisir la partition de destination", "correct": false },
+        { "label": "Définir la durée de rétention du message", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 2,
+      "subtheme": "Upsert",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un « upsert » et pourquoi aide-t-il à l'idempotence ?",
+      "justification": "Upsert = update or insert : une écriture qui crée la ligne si elle n'existe pas, sinon la met à jour. Rejouée, elle réécrit la même valeur au lieu de créer un doublon.",
+      "remediation": "Revois l'upsert : crée ou met à jour, donc rejouable sans doublon.",
+      "options": [
+        { "label": "Une écriture qui crée la ligne si absente, sinon la met à jour", "correct": true },
+        { "label": "Une insertion qui échoue si la ligne existe déjà", "correct": false },
+        { "label": "Une suppression suivie d'une réinsertion", "correct": false },
+        { "label": "Un verrou exclusif posé sur la ligne", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 2,
+      "subtheme": "Rejeu sans idempotence",
+      "type": "MCQ",
+      "prompt": "Sans idempotence, qu'arrive-t-il si le broker rejoue un message « débiter 50 € » ?",
+      "justification": "Sans idempotence, un retry du broker sur « débiter 50 € » débite deux fois, car l'opération est appliquée à chaque passage.",
+      "remediation": "Relis l'exemple du débit : sans idempotence, un rejeu débite deux fois.",
+      "options": [
+        { "label": "Le compte est débité deux fois", "correct": true },
+        { "label": "Le second débit est automatiquement annulé", "correct": false },
+        { "label": "Le broker détecte et ignore le doublon tout seul", "correct": false },
+        { "label": "Le message est envoyé en dead-letter queue", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 2,
+      "subtheme": "Vérification d'état",
+      "type": "MCQ",
+      "prompt": "En quoi consiste la technique de « vérification d'état » pour l'idempotence ?",
+      "justification": "La vérification d'état consiste à regarder, avant d'agir, si le travail n'est pas déjà fait (« cette commande est-elle déjà payée ? »).",
+      "remediation": "Revois la vérification d'état : contrôler si le travail est déjà fait avant d'agir.",
+      "options": [
+        { "label": "Vérifier avant d'agir si le travail n'est pas déjà fait", "correct": true },
+        { "label": "Rejouer systématiquement le message au démarrage", "correct": false },
+        { "label": "Augmenter le délai entre deux tentatives", "correct": false },
+        { "label": "Compter le nombre total de messages reçus", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 2,
+      "subtheme": "Opération non idempotente",
+      "type": "TRUE_FALSE",
+      "prompt": "« Ajouter 10 € au solde » est une opération idempotente.",
+      "justification": "Faux : refaire « ajouter 10 € » ajoute encore 10 €, donc le résultat change à chaque application. Ce n'est pas idempotent.",
+      "remediation": "Revois le contre-exemple : ajouter 10 € n'est pas idempotent.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 2,
+      "subtheme": "Analogie de l'ascenseur",
+      "type": "TRUE_FALSE",
+      "prompt": "Appuyer cinq fois sur le bouton d'appel de l'ascenseur revient à appuyer une fois : c'est idempotent.",
+      "justification": "Vrai : que l'on appuie une ou cinq fois, l'ascenseur vient une seule fois ; appuyer encore ne change rien, c'est l'image même de l'idempotence.",
+      "remediation": "Revois l'analogie de l'ascenseur : appuyer plus ne change pas le résultat.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 2,
+      "subtheme": "Techniques d'idempotence",
+      "type": "MULTI",
+      "prompt": "Quelles techniques rendent un consommateur idempotent ?",
+      "justification": "Les trois techniques courantes sont la clé d'idempotence, l'upsert et la vérification d'état. Désactiver les retries ou augmenter le timeout ne rend pas le traitement idempotent.",
+      "remediation": "Revois les trois techniques : clé d'idempotence, upsert, vérification d'état.",
+      "options": [
+        { "label": "Une clé d'idempotence mémorisant les ids traités", "correct": true },
+        { "label": "Un upsert plutôt qu'un insert", "correct": true },
+        { "label": "Une vérification d'état avant d'agir", "correct": true },
+        { "label": "Désactiver tous les retries du broker", "correct": false },
+        { "label": "Augmenter le timeout de connexion", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 2,
+      "subtheme": "Opérations idempotentes",
+      "type": "MULTI",
+      "prompt": "Lesquelles de ces opérations sont naturellement idempotentes ?",
+      "justification": "Fixer un statut à une valeur donnée et faire un upsert d'une même ligne sont idempotents (rejoués, ils donnent le même état). Incrémenter un compteur ou ajouter un montant changent le résultat à chaque passage.",
+      "remediation": "Revois : fixer une valeur ou upserter est idempotent ; incrémenter ne l'est pas.",
+      "options": [
+        { "label": "Fixer le statut d'une commande à « PAYÉE »", "correct": true },
+        { "label": "Faire un upsert d'une ligne avec la même valeur", "correct": true },
+        { "label": "Incrémenter un compteur de +1", "correct": false },
+        { "label": "Ajouter 10 € au solde", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 3,
+      "subtheme": "Message qui échoue en boucle",
+      "type": "MCQ",
+      "prompt": "Que provoque un message qui fait planter le consommateur et qui est relivré sans fin ?",
+      "justification": "S'il est relivré sans fin, un tel message bloque toute la file derrière lui, car rien ne peut passer tant qu'il n'est pas traité.",
+      "remediation": "Revois « Dead-letter & ordre » : un message en échec sans fin bloque la file.",
+      "options": [
+        { "label": "Il bloque toute la file derrière lui", "correct": true },
+        { "label": "Il est automatiquement supprimé au bout d'une seconde", "correct": false },
+        { "label": "Il est redirigé vers le producteur d'origine", "correct": false },
+        { "label": "Il accélère le traitement des messages suivants", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 3,
+      "subtheme": "Dead-letter queue",
+      "type": "MCQ",
+      "prompt": "À quoi sert une « dead-letter queue » (DLQ) ?",
+      "justification": "Après N tentatives, on déplace le message problématique dans une DLQ : une file à part où on isole ces messages pour les inspecter ou les rejouer plus tard, sans figer le flux normal.",
+      "remediation": "Revois la DLQ : isoler après N tentatives les messages problématiques.",
+      "options": [
+        { "label": "Isoler après N tentatives les messages problématiques", "correct": true },
+        { "label": "Accélérer les messages prioritaires", "correct": false },
+        { "label": "Sauvegarder tous les messages traités avec succès", "correct": false },
+        { "label": "Dupliquer les messages pour fiabilité", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 3,
+      "subtheme": "Portée de l'ordre",
+      "type": "MCQ",
+      "prompt": "Dans quelles limites l'ordre des messages est-il généralement garanti ?",
+      "justification": "L'ordre n'est garanti que dans certaines limites : par partition chez Kafka, par file chez RabbitMQ ; jamais sous forme d'ordre global strict sur tout le système.",
+      "remediation": "Revois : l'ordre est garanti par partition (Kafka) ou par file (RabbitMQ).",
+      "options": [
+        { "label": "Par partition (Kafka) ou par file (RabbitMQ)", "correct": true },
+        { "label": "Globalement sur tout le système, toujours", "correct": false },
+        { "label": "Uniquement si un seul producteur existe", "correct": false },
+        { "label": "Seulement pour les messages en dead-letter queue", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 3,
+      "subtheme": "Erreur sur l'ordre",
+      "type": "MCQ",
+      "prompt": "Quelle hypothèse sur l'ordre est une erreur fréquente de conception ?",
+      "justification": "Concevoir un système en supposant un ordre global strict (tous les messages du système dans un ordre parfait) est une erreur fréquente : l'ordre n'est garanti que localement.",
+      "remediation": "Revois : supposer un ordre global strict est une erreur fréquente.",
+      "options": [
+        { "label": "Supposer un ordre global strict sur tout le système", "correct": true },
+        { "label": "Router par clé commune vers la même partition", "correct": false },
+        { "label": "Concevoir un traitement tolérant un ordre imparfait", "correct": false },
+        { "label": "Limiter le nombre de tentatives avant la DLQ", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 3,
+      "subtheme": "Désordre entre partitions",
+      "type": "MCQ",
+      "prompt": "Deux événements `PanierVidé` et `ArticleAjouté` partis presque en même temps passent par des partitions différentes. Que peut-il arriver ?",
+      "justification": "Comme l'ordre n'est garanti qu'au sein d'une partition, deux événements passant par des partitions différentes peuvent être traités dans le désordre.",
+      "remediation": "Relis l'exemple : des partitions différentes peuvent produire un traitement dans le désordre.",
+      "options": [
+        { "label": "Ils peuvent être traités dans le désordre", "correct": true },
+        { "label": "Ils sont toujours traités dans l'ordre d'envoi", "correct": false },
+        { "label": "Le second est automatiquement rejeté", "correct": false },
+        { "label": "Ils sont fusionnés en un seul événement", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 3,
+      "subtheme": "Garantir l'ordre lié",
+      "type": "MCQ",
+      "prompt": "Comment garantir que deux événements liés soient traités dans l'ordre chez Kafka ?",
+      "justification": "Il faut les router vers la même partition via une clé commune : au sein d'une même partition, l'ordre est préservé.",
+      "remediation": "Revois : router vers la même partition via une clé commune préserve l'ordre.",
+      "options": [
+        { "label": "Les router vers la même partition via une clé commune", "correct": true },
+        { "label": "Les répartir sur deux partitions différentes", "correct": false },
+        { "label": "Les envoyer sur deux topics distincts", "correct": false },
+        { "label": "Désactiver les consumer groups", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 3,
+      "subtheme": "Rôle de la DLQ",
+      "type": "TRUE_FALSE",
+      "prompt": "Déplacer un message en DLQ après N échecs libère le flux normal au lieu de le figer.",
+      "justification": "Vrai : en isolant le message problématique dans la DLQ, on évite qu'il bloque la file, et le flux normal reprend.",
+      "remediation": "Revois la DLQ : elle isole le message bloquant pour libérer le flux.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 3,
+      "subtheme": "Préservation de l'ordre",
+      "type": "TRUE_FALSE",
+      "prompt": "L'ordre d'envoi des messages est toujours strictement préservé à la réception, quel que soit le broker.",
+      "justification": "Faux : l'ordre n'est garanti que dans certaines limites (par partition ou par file). Supposer un ordre strict global est faux en général.",
+      "remediation": "Revois : l'ordre n'est garanti que localement, pas globalement.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 3,
+      "subtheme": "Gérer un message en échec",
+      "type": "MULTI",
+      "prompt": "Quelles réponses sont pertinentes face à un message qui échoue en boucle ?",
+      "justification": "On borne le nombre de tentatives, on l'envoie en DLQ pour libérer le flux, puis on l'analyse. Le relivrer indéfiniment ou supprimer toute la file sont de mauvaises réponses.",
+      "remediation": "Revois : retries bornés, DLQ, puis analyse du message problématique.",
+      "options": [
+        { "label": "Limiter le nombre de tentatives", "correct": true },
+        { "label": "L'envoyer en dead-letter queue", "correct": true },
+        { "label": "L'inspecter et l'analyser ensuite", "correct": true },
+        { "label": "Le relivrer indéfiniment", "correct": false },
+        { "label": "Supprimer toute la file concernée", "correct": false }
+      ]
+    },
+    {
+      "competency": "garanties-idempotence",
+      "difficulty": 3,
+      "subtheme": "Gérer l'ordre correctement",
+      "type": "MULTI",
+      "prompt": "Quelles façons de gérer l'ordre sont correctes ?",
+      "justification": "On route par clé commune vers la même partition quand l'ordre compte, ou on conçoit un traitement tolérant un ordre imparfait. Compter sur un ordre global strict ou mélanger les clés au hasard sont des erreurs.",
+      "remediation": "Revois : router par clé vers la même partition, ou tolérer un ordre imparfait.",
+      "options": [
+        { "label": "Router par clé commune vers la même partition", "correct": true },
+        { "label": "Concevoir un traitement tolérant un ordre imparfait", "correct": true },
+        { "label": "Compter sur un ordre global strict garanti", "correct": false },
+        { "label": "Attribuer les clés au hasard pour chaque message lié", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 1,
+      "subtheme": "Topic",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un « topic » dans Kafka ?",
+      "justification": "Un topic est un flux nommé de messages, par exemple `commandes`. Kafka le découpe ensuite en partitions.",
+      "remediation": "Revois : un topic est un flux nommé de messages.",
+      "options": [
+        { "label": "Un flux nommé de messages", "correct": true },
+        { "label": "Un seul message isolé", "correct": false },
+        { "label": "Un consommateur abonné à une file", "correct": false },
+        { "label": "Une table de base de données", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 1,
+      "subtheme": "Partition",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'une « partition » d'un topic Kafka ?",
+      "justification": "Une partition est un sous-canal parallèle du topic, chacune étant une suite ordonnée de messages. C'est l'unité de parallélisme et d'ordre.",
+      "remediation": "Revois : la partition est un sous-canal ordonné du topic.",
+      "options": [
+        { "label": "Un sous-canal parallèle, suite ordonnée de messages", "correct": true },
+        { "label": "Une copie de sauvegarde du topic", "correct": false },
+        { "label": "Un groupe de consommateurs", "correct": false },
+        { "label": "Un index sur le contenu des messages", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 1,
+      "subtheme": "Offset",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un « offset » dans Kafka ?",
+      "justification": "L'offset est le numéro de position d'un message dans sa partition (0, 1, 2, 3...), comme un marque-page.",
+      "remediation": "Revois : l'offset est le numéro de position d'un message dans sa partition.",
+      "options": [
+        { "label": "Le numéro de position d'un message dans sa partition", "correct": true },
+        { "label": "Le nombre total de partitions d'un topic", "correct": false },
+        { "label": "La durée de rétention d'un message", "correct": false },
+        { "label": "L'identifiant du consumer group", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 1,
+      "subtheme": "Consumer group",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un « consumer group » ?",
+      "justification": "Un consumer group est un ensemble de consommateurs qui se partagent les partitions d'un topic, chaque partition étant lue par un seul membre à la fois.",
+      "remediation": "Revois : un consumer group se partage les partitions d'un topic.",
+      "options": [
+        { "label": "Un ensemble de consommateurs qui se partagent les partitions", "correct": true },
+        { "label": "Un ensemble de producteurs qui écrivent ensemble", "correct": false },
+        { "label": "Une file de messages prioritaires", "correct": false },
+        { "label": "Un groupe de topics liés", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 1,
+      "subtheme": "Committer un offset",
+      "type": "MCQ",
+      "prompt": "Que signifie « committer » un offset ?",
+      "justification": "Committer un offset, c'est enregistrer « j'ai traité jusqu'ici », de façon à reprendre au bon endroit après un redémarrage.",
+      "remediation": "Revois l'analogie du marque-page : committer, c'est enregistrer sa position.",
+      "options": [
+        { "label": "Enregistrer la position « j'ai traité jusqu'ici »", "correct": true },
+        { "label": "Supprimer les messages déjà lus de la partition", "correct": false },
+        { "label": "Dupliquer la partition sur une autre machine", "correct": false },
+        { "label": "Changer la clé de partitionnement", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 1,
+      "subtheme": "Portée de l'ordre",
+      "type": "MCQ",
+      "prompt": "À quel niveau l'ordre des messages est-il garanti dans Kafka ?",
+      "justification": "L'ordre n'est garanti qu'au sein d'une partition, jamais sur le topic entier.",
+      "remediation": "Revois : l'ordre est garanti au sein d'une partition seulement.",
+      "options": [
+        { "label": "Au sein d'une partition", "correct": true },
+        { "label": "Sur le topic entier", "correct": false },
+        { "label": "Entre tous les topics du cluster", "correct": false },
+        { "label": "Entre tous les consumer groups", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 1,
+      "subtheme": "Ordre sur le topic",
+      "type": "TRUE_FALSE",
+      "prompt": "L'ordre des messages est garanti sur le topic entier dans Kafka.",
+      "justification": "Faux : l'ordre n'est garanti qu'au sein d'une partition. Deux messages de partitions différentes peuvent être traités dans n'importe quel ordre.",
+      "remediation": "Revois : pas d'ordre garanti à l'échelle du topic, seulement par partition.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 1,
+      "subtheme": "Reprise après redémarrage",
+      "type": "TRUE_FALSE",
+      "prompt": "Grâce à l'offset committé, un consommateur reprend au bon endroit après un redémarrage.",
+      "justification": "Vrai : l'offset committé indique « j'ai traité jusqu'ici », donc après un redémarrage le consommateur reprend là où il s'était arrêté au lieu de tout relire.",
+      "remediation": "Revois : l'offset committé permet de reprendre à la bonne position.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 1,
+      "subtheme": "Vocabulaire Kafka",
+      "type": "MULTI",
+      "prompt": "Quels éléments font partie du modèle Kafka ?",
+      "justification": "Topic, partition, offset et consumer group sont des éléments du modèle Kafka. Un index B-tree ou une table relationnelle n'en font pas partie.",
+      "remediation": "Revois le vocabulaire Kafka : topic, partition, offset, consumer group.",
+      "options": [
+        { "label": "Topic", "correct": true },
+        { "label": "Partition", "correct": true },
+        { "label": "Offset", "correct": true },
+        { "label": "Index B-tree", "correct": false },
+        { "label": "Table relationnelle", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 1,
+      "subtheme": "Propriétés de la partition",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sont vraies au sujet d'une partition Kafka ?",
+      "justification": "Une partition est une suite ordonnée de messages, l'unité de parallélisme et l'unité d'ordre. Elle ne garantit pas l'ordre global du topic et n'efface pas les messages après lecture.",
+      "remediation": "Revois : la partition est l'unité de parallélisme ET d'ordre.",
+      "options": [
+        { "label": "C'est une suite ordonnée de messages", "correct": true },
+        { "label": "C'est l'unité de parallélisme", "correct": true },
+        { "label": "C'est l'unité d'ordre", "correct": true },
+        { "label": "Elle garantit l'ordre global du topic", "correct": false },
+        { "label": "Elle efface les messages dès leur lecture", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 2,
+      "subtheme": "Borne du parallélisme",
+      "type": "MCQ",
+      "prompt": "Par quoi le parallélisme de consommation d'un topic est-il borné ?",
+      "justification": "Le parallélisme est borné par le nombre de partitions : avec 4 partitions, au plus 4 consommateurs d'un groupe travaillent en même temps sur ce topic.",
+      "remediation": "Revois : le parallélisme est borné par le nombre de partitions.",
+      "options": [
+        { "label": "Par le nombre de partitions", "correct": true },
+        { "label": "Par le nombre de topics", "correct": false },
+        { "label": "Par la durée de rétention", "correct": false },
+        { "label": "Par le nombre de producteurs", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 2,
+      "subtheme": "Choix de la partition",
+      "type": "MCQ",
+      "prompt": "Comment Kafka choisit-il la partition d'un message porteur d'une clé ?",
+      "justification": "Kafka calcule `hash(clé) % nombre_de_partitions` : le hash transforme la clé en un nombre, et le modulo le ramène dans l'intervalle des partitions.",
+      "remediation": "Revois : la partition est choisie par hash(clé) modulo nombre de partitions.",
+      "options": [
+        { "label": "Par hash(clé) modulo le nombre de partitions", "correct": true },
+        { "label": "Au hasard, uniformément", "correct": false },
+        { "label": "Par ordre d'arrivée, en tourniquet strict quelle que soit la clé", "correct": false },
+        { "label": "Selon la taille du message", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 2,
+      "subtheme": "Messages de même clé",
+      "type": "MCQ",
+      "prompt": "Où tombent deux messages portant la même clé ?",
+      "justification": "Tous les messages d'une même clé tombent dans la même partition (hash identique), donc restent ordonnés entre eux.",
+      "remediation": "Revois : même clé → même partition → ordre préservé entre ces messages.",
+      "options": [
+        { "label": "Dans la même partition, et restent ordonnés entre eux", "correct": true },
+        { "label": "Dans deux partitions différentes pour paralléliser", "correct": false },
+        { "label": "Dans la partition la moins chargée", "correct": false },
+        { "label": "Dans une partition tirée au hasard à chaque envoi", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 2,
+      "subtheme": "Règle du consumer group",
+      "type": "MCQ",
+      "prompt": "Quelle est la règle d'or du consumer group ?",
+      "justification": "Chaque partition est lue par un seul membre du groupe à un instant donné, pour éviter que deux consommateurs traitent le même message.",
+      "remediation": "Revois : une partition est lue par un seul membre du groupe à la fois.",
+      "options": [
+        { "label": "Chaque partition est lue par un seul membre du groupe à la fois", "correct": true },
+        { "label": "Chaque partition est lue par tous les membres du groupe", "correct": false },
+        { "label": "Chaque membre lit toutes les partitions", "correct": false },
+        { "label": "Les partitions sont lues dans un ordre aléatoire par tous", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 2,
+      "subtheme": "Plus de consommateurs que de partitions",
+      "type": "MCQ",
+      "prompt": "Que se passe-t-il s'il y a plus de consommateurs que de partitions dans un groupe ?",
+      "justification": "Les consommateurs en trop restent oisifs (rien à lire), car chaque partition n'est attribuée qu'à un seul membre.",
+      "remediation": "Revois : au-delà du nombre de partitions, les consommateurs en trop restent oisifs.",
+      "options": [
+        { "label": "Les consommateurs en trop restent oisifs", "correct": true },
+        { "label": "Chaque partition est alors lue par deux consommateurs", "correct": false },
+        { "label": "Kafka crée automatiquement de nouvelles partitions", "correct": false },
+        { "label": "Les messages sont dupliqués pour occuper tout le monde", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 2,
+      "subtheme": "Pub/sub avec Kafka",
+      "type": "MCQ",
+      "prompt": "Comment Kafka réalise-t-il du pub/sub ?",
+      "justification": "Plusieurs consumer groups peuvent lire le même topic indépendamment : chaque groupe reçoit tous les messages de son côté, ce qui réalise le pub/sub.",
+      "remediation": "Revois : plusieurs groupes lisent le même topic indépendamment = pub/sub.",
+      "options": [
+        { "label": "Plusieurs consumer groups lisent le même topic indépendamment", "correct": true },
+        { "label": "Un seul groupe lit chaque partition deux fois", "correct": false },
+        { "label": "Le producteur envoie une copie à chaque consommateur", "correct": false },
+        { "label": "Chaque message est écrit dans un topic par abonné", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 2,
+      "subtheme": "Parallélisme borné",
+      "type": "TRUE_FALSE",
+      "prompt": "Avec 4 partitions, au plus 4 consommateurs d'un même groupe travaillent en parallèle sur ce topic.",
+      "justification": "Vrai : le parallélisme de consommation est borné par le nombre de partitions, donc 4 partitions autorisent au plus 4 consommateurs actifs dans le groupe.",
+      "remediation": "Revois : le nombre de partitions borne le nombre de consommateurs actifs.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 2,
+      "subtheme": "Indépendance des groupes",
+      "type": "TRUE_FALSE",
+      "prompt": "Deux consumer groups distincts se partagent les messages d'un topic, chacun n'en voyant qu'une partie.",
+      "justification": "Faux : chaque consumer group reçoit tous les messages du topic indépendamment. Ce sont les membres d'un même groupe qui se partagent les partitions, pas les groupes entre eux.",
+      "remediation": "Revois : chaque groupe reçoit tous les messages ; le partage se fait entre membres d'un groupe.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 2,
+      "subtheme": "Rôles de la clé",
+      "type": "MULTI",
+      "prompt": "Quels rôles la clé d'un message Kafka joue-t-elle ?",
+      "justification": "La clé décide la partition (via hash), garde ordonnés les messages de même clé et définit ainsi le périmètre d'ordre. Elle ne chiffre pas le message et ne définit pas la rétention.",
+      "remediation": "Revois : la clé choisit la partition et définit le périmètre d'ordre.",
+      "options": [
+        { "label": "Décider la partition de destination", "correct": true },
+        { "label": "Garder ordonnés les messages de même clé", "correct": true },
+        { "label": "Définir le périmètre d'ordre (ce qui reste ordonné)", "correct": true },
+        { "label": "Chiffrer le contenu du message", "correct": false },
+        { "label": "Définir la durée de rétention", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 2,
+      "subtheme": "Vrai sur les consumer groups",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur les consumer groups sont vraies ?",
+      "justification": "Une partition est lue par un seul membre à la fois, plusieurs groupes lisent le même topic indépendamment, et les consommateurs excédentaires restent oisifs. Une partition n'est pas lue par tous les membres, et plusieurs groupes par topic sont autorisés.",
+      "remediation": "Revois les règles des consumer groups : partition unique par membre, groupes indépendants, excédents oisifs.",
+      "options": [
+        { "label": "Une partition est lue par un seul membre à la fois", "correct": true },
+        { "label": "Plusieurs groupes lisent le même topic indépendamment", "correct": true },
+        { "label": "Les consommateurs excédentaires restent oisifs", "correct": true },
+        { "label": "Une partition est lue simultanément par tous les membres", "correct": false },
+        { "label": "Un seul consumer group par topic est autorisé", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 3,
+      "subtheme": "Commit après traitement",
+      "type": "MCQ",
+      "prompt": "Committer l'offset APRÈS avoir traité le message donne quelle sémantique ?",
+      "justification": "Commiter après traitement donne at-least-once : un crash entre le traitement et le commit fait rejouer le message (marque-page pas avancé), d'où un doublon possible mais aucune perte.",
+      "remediation": "Revois : commit après traitement = at-least-once (doublon possible, pas de perte).",
+      "options": [
+        { "label": "At-least-once", "correct": true },
+        { "label": "At-most-once", "correct": false },
+        { "label": "Exactly-once garanti sans idempotence", "correct": false },
+        { "label": "Aucune garantie", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 3,
+      "subtheme": "Commit avant traitement",
+      "type": "MCQ",
+      "prompt": "Committer l'offset AVANT de traiter le message donne quelle sémantique ?",
+      "justification": "Commiter avant de traiter donne at-most-once : un crash après le commit mais avant le traitement perd le message (le marque-page a avancé sur un message jamais traité).",
+      "remediation": "Revois : commit avant traitement = at-most-once (perte possible).",
+      "options": [
+        { "label": "At-most-once", "correct": true },
+        { "label": "At-least-once", "correct": false },
+        { "label": "Exactly-once", "correct": false },
+        { "label": "Ordre global strict", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 3,
+      "subtheme": "Rebalancing",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le « rebalancing » dans un consumer group ?",
+      "justification": "Quand un membre entre ou sort du groupe, Kafka déclenche un rebalancing : il redistribue les partitions entre les membres restants, moment délicat (courte pause de consommation).",
+      "remediation": "Revois : le rebalancing redistribue les partitions quand un membre arrive ou part.",
+      "options": [
+        { "label": "La redistribution des partitions quand un membre entre ou sort", "correct": true },
+        { "label": "La suppression des messages déjà lus", "correct": false },
+        { "label": "La compaction des clés du topic", "correct": false },
+        { "label": "La duplication des partitions pour la tolérance aux pannes", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 3,
+      "subtheme": "Log compaction",
+      "type": "MCQ",
+      "prompt": "Que conserve la « log compaction » pour chaque clé ?",
+      "justification": "La log compaction ne conserve, pour chaque clé, que la dernière valeur : le topic devient un instantané de l'état courant, utile pour reconstruire un cache.",
+      "remediation": "Revois la compaction : garder la dernière valeur par clé.",
+      "options": [
+        { "label": "La dernière valeur par clé", "correct": true },
+        { "label": "Toutes les versions de chaque clé", "correct": false },
+        { "label": "La première valeur par clé", "correct": false },
+        { "label": "Aucune valeur, seulement les clés", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 3,
+      "subtheme": "Schema registry",
+      "type": "MCQ",
+      "prompt": "À quoi sert un « schema registry » ?",
+      "justification": "Un schema registry impose le format des messages et gère son évolution de façon compatible, évitant qu'un producteur casse ses consommateurs en changeant le format.",
+      "remediation": "Revois le schema registry : imposer le format et gérer son évolution compatible.",
+      "options": [
+        { "label": "Imposer le format des messages et gérer son évolution compatible", "correct": true },
+        { "label": "Choisir la partition de chaque message", "correct": false },
+        { "label": "Stocker les offsets des consommateurs", "correct": false },
+        { "label": "Compacter les clés du topic", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 3,
+      "subtheme": "Rétention",
+      "type": "MCQ",
+      "prompt": "Que fait la « rétention » dans Kafka ?",
+      "justification": "La rétention conserve les messages pendant une durée ou jusqu'à une taille configurée (ex. 7 jours), même après leur lecture, ce qui permet de les rejouer.",
+      "remediation": "Revois la rétention : conservation configurée des messages, même après lecture.",
+      "options": [
+        { "label": "Conserver les messages une durée/taille configurée, même après lecture", "correct": true },
+        { "label": "Effacer chaque message dès sa lecture", "correct": false },
+        { "label": "Garder uniquement la dernière valeur par clé", "correct": false },
+        { "label": "Limiter le nombre de consommateurs", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 3,
+      "subtheme": "Crash et rejeu",
+      "type": "TRUE_FALSE",
+      "prompt": "Avec un commit APRÈS traitement, un crash entre traitement et commit fait rejouer le message : doublon possible, mais aucune perte.",
+      "justification": "Vrai : le marque-page n'a pas avancé, donc au redémarrage le message est relu (doublon possible), mais rien n'est perdu. C'est l'at-least-once.",
+      "remediation": "Revois : commit après traitement = rejeu possible au redémarrage, sans perte.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 3,
+      "subtheme": "Moment de commit magique",
+      "type": "TRUE_FALSE",
+      "prompt": "Il existe un moment de commit « magique » garantissant l'exactly-once sans aucune idempotence.",
+      "justification": "Faux : il n'existe pas de moment magique ; on choisit sa sémantique par sa stratégie de commit et on rend le consommateur idempotent pour vivre avec l'at-least-once.",
+      "remediation": "Revois : pas de commit magique ; l'idempotence reste nécessaire.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 3,
+      "subtheme": "Limiter le rebalancing",
+      "type": "MULTI",
+      "prompt": "Quelles techniques limitent l'impact du rebalancing ?",
+      "justification": "Le rebalancing coopératif et le static membership (identité stable des consommateurs) réduisent les rééquilibrages inutiles. Supprimer les offsets ou augmenter la rétention n'y changent rien.",
+      "remediation": "Revois : rebalancing coopératif et static membership limitent les rééquilibrages.",
+      "options": [
+        { "label": "Le rebalancing coopératif", "correct": true },
+        { "label": "Le static membership (identité stable des consommateurs)", "correct": true },
+        { "label": "Supprimer tous les offsets committés", "correct": false },
+        { "label": "Augmenter la durée de rétention", "correct": false }
+      ]
+    },
+    {
+      "competency": "kafka-interne",
+      "difficulty": 3,
+      "subtheme": "Rétention, compaction, schémas",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur la rétention, la compaction et les schémas sont exactes ?",
+      "justification": "La compaction garde la dernière valeur par clé, la rétention permet le rejeu, et Avro/Protobuf décrivent un schéma explicite et compact. La compaction ne supprime pas toutes les valeurs, et la rétention n'efface pas au moment de la lecture.",
+      "remediation": "Revois « Rétention, compaction & schémas » : dernière valeur par clé, rejeu, schéma explicite.",
+      "options": [
+        { "label": "La compaction garde la dernière valeur par clé", "correct": true },
+        { "label": "La rétention permet le rejeu de l'historique", "correct": true },
+        { "label": "Avro et Protobuf décrivent un schéma explicite et compact", "correct": true },
+        { "label": "La compaction supprime toutes les valeurs d'une clé", "correct": false },
+        { "label": "La rétention efface le message au moment de sa lecture", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 1,
+      "subtheme": "Dual-write problem",
+      "type": "MCQ",
+      "prompt": "Quel est le « dual-write problem » (problème de la double écriture) ?",
+      "justification": "Un service doit écrire en base ET publier un message décrivant ce changement, mais aucune transaction ne couvre les deux systèmes ensemble : l'un peut réussir sans l'autre.",
+      "remediation": "Revois « Le problème du double-write » : base et broker ne sont pas couverts par une même transaction.",
+      "options": [
+        { "label": "Écrire en base ET publier un message, sans transaction couvrant les deux", "correct": true },
+        { "label": "Écrire deux fois la même ligne en base", "correct": false },
+        { "label": "Avoir deux producteurs qui écrivent sur le même topic", "correct": false },
+        { "label": "Commiter deux fois un offset Kafka", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 1,
+      "subtheme": "Transaction",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'une « transaction » au sens atomique ?",
+      "justification": "Une transaction est un groupe d'opérations atomique : soit tout réussit, soit tout est annulé, jamais à moitié.",
+      "remediation": "Revois : une transaction est atomique, tout ou rien.",
+      "options": [
+        { "label": "Un groupe d'opérations atomique : tout réussit ou tout est annulé", "correct": true },
+        { "label": "Une opération réseau entre deux services", "correct": false },
+        { "label": "Un message envoyé à plusieurs partitions", "correct": false },
+        { "label": "Une tentative de livraison répétée", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 1,
+      "subtheme": "Pattern outbox",
+      "type": "MCQ",
+      "prompt": "Où le pattern outbox écrit-il le message à envoyer ?",
+      "justification": "Le pattern outbox écrit, dans la même transaction que la donnée métier, une ligne dans une table `outbox` contenant le message à envoyer.",
+      "remediation": "Revois le pattern outbox : écrire le message dans une table outbox, dans la même transaction.",
+      "options": [
+        { "label": "Dans une table outbox, dans la même transaction que la donnée métier", "correct": true },
+        { "label": "Directement sur le broker, avant de valider la base", "correct": false },
+        { "label": "Dans un fichier de log séparé", "correct": false },
+        { "label": "Dans le cache du producteur", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 1,
+      "subtheme": "Relais d'outbox",
+      "type": "MCQ",
+      "prompt": "Qui publie les messages de la table outbox vers le broker ?",
+      "justification": "Un processus séparé (le « coursier ») lit la table outbox et publie chaque message vers le broker de façon fiable, puis marque la ligne comme envoyée.",
+      "remediation": "Revois : un processus séparé lit l'outbox et publie les messages.",
+      "options": [
+        { "label": "Un processus séparé qui lit l'outbox et publie les messages", "correct": true },
+        { "label": "Le consommateur final lui-même", "correct": false },
+        { "label": "Le broker, qui lit directement la base", "correct": false },
+        { "label": "Aucun : les messages partent automatiquement au COMMIT", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 1,
+      "subtheme": "Consumer lag",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le « consumer lag » ?",
+      "justification": "Le lag est l'écart entre le dernier message produit et le dernier message consommé dans une partition : combien de messages attendent encore d'être traités.",
+      "remediation": "Revois : le lag est l'écart entre dernier message produit et dernier consommé.",
+      "options": [
+        { "label": "L'écart entre le dernier message produit et le dernier consommé", "correct": true },
+        { "label": "Le temps de connexion au broker", "correct": false },
+        { "label": "Le nombre de partitions d'un topic", "correct": false },
+        { "label": "La durée de rétention configurée", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 1,
+      "subtheme": "Poison message",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un « poison message » (message empoisonné) ?",
+      "justification": "Un poison message est un message qui fait échouer le consommateur à chaque tentative (donnée invalide, bug non prévu).",
+      "remediation": "Revois : un poison message fait échouer le consommateur à chaque tentative.",
+      "options": [
+        { "label": "Un message qui fait échouer le consommateur à chaque tentative", "correct": true },
+        { "label": "Un message volontairement malveillant chiffré", "correct": false },
+        { "label": "Un message dupliqué par le producteur", "correct": false },
+        { "label": "Un message trop ancien supprimé par la rétention", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 1,
+      "subtheme": "Portée de la transaction",
+      "type": "TRUE_FALSE",
+      "prompt": "Une transaction de base de données couvre aussi la publication du message vers le broker.",
+      "justification": "Faux : une transaction de base de données ne protège que la base, pas la publication vers le broker, qui est un système distinct.",
+      "remediation": "Revois : la transaction ne couvre que la base, pas le broker.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 1,
+      "subtheme": "Garantie de l'outbox",
+      "type": "TRUE_FALSE",
+      "prompt": "Le pattern outbox évite d'avoir une commande enregistrée sans événement publié.",
+      "justification": "Vrai : donnée et message-à-envoyer sont écrits dans la même transaction atomique, donc il ne peut y avoir de commande sans ligne d'outbox à publier.",
+      "remediation": "Revois le pattern outbox : donnée et événement réussissent ou échouent ensemble.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 1,
+      "subtheme": "Risques du double-write",
+      "type": "MULTI",
+      "prompt": "Quels sont les risques du dual-write (écrire en base puis publier séparément) ?",
+      "justification": "Le double-write peut laisser une commande sans notification (base OK, publication échoue), un événement sans commande (message parti, base échouée), bref une incohérence. Il n'affecte pas la rétention ni les partitions.",
+      "remediation": "Revois les risques du double-write : commande sans événement, événement sans commande, incohérence.",
+      "options": [
+        { "label": "Une commande enregistrée mais personne n'est notifié", "correct": true },
+        { "label": "Un message parle d'une commande qui n'existe pas", "correct": true },
+        { "label": "Un état incohérent entre base et broker", "correct": true },
+        { "label": "Un doublement de la durée de rétention", "correct": false },
+        { "label": "Une perte de partitions du topic", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 1,
+      "subtheme": "Éléments du pattern outbox",
+      "type": "MULTI",
+      "prompt": "Quels éléments composent le pattern outbox ?",
+      "justification": "Le pattern outbox repose sur une table outbox, une écriture dans la même transaction que la donnée métier, et un processus de publication séparé. Un double COMMIT indépendant ou la suppression de la base n'en font pas partie.",
+      "remediation": "Revois les éléments du pattern outbox : table outbox, même transaction, relais de publication.",
+      "options": [
+        { "label": "Une table outbox", "correct": true },
+        { "label": "Une écriture dans la même transaction que la donnée", "correct": true },
+        { "label": "Un processus de publication séparé", "correct": true },
+        { "label": "Deux COMMIT indépendants côté base et côté broker", "correct": false },
+        { "label": "La suppression régulière de la base de données", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 2,
+      "subtheme": "Deux écritures à la suite",
+      "type": "MCQ",
+      "prompt": "Pourquoi faire les deux écritures « à la suite » dans le code ne résout-il pas le dual-write ?",
+      "justification": "Parce qu'un crash entre les deux lignes reste toujours possible : l'une peut être faite sans l'autre. La proximité dans le code ne crée pas d'atomicité.",
+      "remediation": "Revois : un crash entre les deux lignes casse la cohérence, l'ordre dans le code n'y change rien.",
+      "options": [
+        { "label": "Un crash entre les deux lignes reste toujours possible", "correct": true },
+        { "label": "Parce que la base est plus lente que le broker", "correct": false },
+        { "label": "Parce que le broker refuse les écritures proches", "correct": false },
+        { "label": "Parce que l'ordre des lignes est inversé à l'exécution", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 2,
+      "subtheme": "CDC",
+      "type": "MCQ",
+      "prompt": "En quoi consiste le CDC (Change Data Capture) ?",
+      "justification": "Le CDC lit directement les changements de la base (son journal interne) et transforme chaque changement en événement, sans polling.",
+      "remediation": "Revois le CDC : capturer les changements de la base et les transformer en événements.",
+      "options": [
+        { "label": "Lire les changements de la base et les transformer en événements", "correct": true },
+        { "label": "Interroger régulièrement la table outbox", "correct": false },
+        { "label": "Dupliquer la base sur plusieurs machines", "correct": false },
+        { "label": "Compacter les clés d'un topic", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 2,
+      "subtheme": "Debezium",
+      "type": "MCQ",
+      "prompt": "Que lit un outil comme Debezium pour capturer les changements ?",
+      "justification": "Debezium lit directement le WAL de la base (Write-Ahead Log) et transforme chaque changement en événement, sans polling.",
+      "remediation": "Revois : Debezium lit le WAL de la base, sans polling.",
+      "options": [
+        { "label": "Le WAL de la base (journal des écritures)", "correct": true },
+        { "label": "Le cache applicatif du producteur", "correct": false },
+        { "label": "Les offsets des consommateurs Kafka", "correct": false },
+        { "label": "La dead-letter queue", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 2,
+      "subtheme": "WAL",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le WAL (Write-Ahead Log) de PostgreSQL ?",
+      "justification": "Le WAL est le journal interne où PostgreSQL écrit toute modification avant de l'appliquer : c'est ce que le CDC exploite pour capturer les changements.",
+      "remediation": "Revois : le WAL est le journal où PostgreSQL écrit toute modification avant de l'appliquer.",
+      "options": [
+        { "label": "Le journal où PostgreSQL écrit toute modification avant de l'appliquer", "correct": true },
+        { "label": "La table outbox gérée par l'application", "correct": false },
+        { "label": "Le cache de requêtes de la base", "correct": false },
+        { "label": "Le registre de schémas des messages", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 2,
+      "subtheme": "Polling de l'outbox",
+      "type": "MCQ",
+      "prompt": "Que signifie alimenter le relais d'outbox « par polling » ?",
+      "justification": "Le polling consiste à interroger régulièrement la table outbox (« y a-t-il du nouveau ? ») : simple, mais génère des requêtes répétées.",
+      "remediation": "Revois le polling : interroger régulièrement la table, simple mais répétitif.",
+      "options": [
+        { "label": "Interroger régulièrement la table outbox pour voir les nouveautés", "correct": true },
+        { "label": "Lire le WAL de la base sans requête", "correct": false },
+        { "label": "Laisser le broker notifier l'application", "correct": false },
+        { "label": "Dupliquer la table outbox par sécurité", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 2,
+      "subtheme": "Lag qui croît",
+      "type": "MCQ",
+      "prompt": "Que signale un consumer lag qui croît continuellement ?",
+      "justification": "Un lag qui croît signale des consommateurs trop lents ou en panne : les messages s'accumulent plus vite qu'ils ne sont traités.",
+      "remediation": "Revois : un lag croissant = consommateurs trop lents ou en panne.",
+      "options": [
+        { "label": "Des consommateurs trop lents ou en panne", "correct": true },
+        { "label": "Un système parfaitement sain", "correct": false },
+        { "label": "Une rétention trop courte", "correct": false },
+        { "label": "Un producteur arrêté", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 2,
+      "subtheme": "CDC vs polling",
+      "type": "TRUE_FALSE",
+      "prompt": "Le CDC permet d'éviter le polling répété de la table outbox.",
+      "justification": "Vrai : au lieu d'interroger la table en boucle, le CDC lit le WAL et transforme les changements en événements, sans polling.",
+      "remediation": "Revois : le CDC capte les changements sans polling répété.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 2,
+      "subtheme": "Lag stable",
+      "type": "TRUE_FALSE",
+      "prompt": "Un lag stable est forcément le signe d'un système en panne.",
+      "justification": "Faux : un lag stable est au contraire sain. C'est un lag qui croît continuellement qui signale un problème.",
+      "remediation": "Revois : un lag stable est sain ; c'est un lag croissant qui alerte.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 2,
+      "subtheme": "Alimenter le relais",
+      "type": "MULTI",
+      "prompt": "Quelles sont les façons d'alimenter le relais qui publie l'outbox ?",
+      "justification": "On peut interroger la table par polling, ou utiliser le CDC (ex. Debezium lisant le WAL). Générer un UUID ou faire un rebalancing coopératif ne sont pas des façons d'alimenter le relais.",
+      "remediation": "Revois : deux façons d'alimenter le relais, le polling et le CDC.",
+      "options": [
+        { "label": "Le polling de la table outbox", "correct": true },
+        { "label": "Le CDC via Debezium lisant le WAL", "correct": true },
+        { "label": "La génération d'un UUID aléatoire", "correct": false },
+        { "label": "Le rebalancing coopératif du consumer group", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 2,
+      "subtheme": "Réagir à un lag croissant",
+      "type": "MULTI",
+      "prompt": "Quelles réponses sont pertinentes face à un lag qui croît ?",
+      "justification": "On surveille et alerte sur le lag, on ajoute des consommateurs (dans la limite du nombre de partitions) et on accélère le traitement. Supprimer la file ou ignorer la métrique sont de mauvaises réponses.",
+      "remediation": "Revois : surveiller, scaler (jusqu'au nombre de partitions) et accélérer le traitement.",
+      "options": [
+        { "label": "Surveiller et alerter sur le lag", "correct": true },
+        { "label": "Ajouter des consommateurs, dans la limite du nombre de partitions", "correct": true },
+        { "label": "Accélérer le traitement des consommateurs", "correct": true },
+        { "label": "Supprimer la file concernée", "correct": false },
+        { "label": "Ignorer la métrique de lag", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 3,
+      "subtheme": "Producteur idempotent",
+      "type": "MCQ",
+      "prompt": "Que garantit le « producteur idempotent » de Kafka ?",
+      "justification": "Le producteur idempotent évite les doublons créés par ses propres retries : si le producteur renvoie un message par sécurité, Kafka ne l'écrit qu'une fois.",
+      "remediation": "Revois : le producteur idempotent évite les doublons dus à ses propres retries.",
+      "options": [
+        { "label": "Il évite les doublons dus à ses propres retries", "correct": true },
+        { "label": "Il garantit l'ordre global de tous les topics", "correct": false },
+        { "label": "Il supprime les messages déjà consommés", "correct": false },
+        { "label": "Il annule les effets de bord externes", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 3,
+      "subtheme": "Transactions Kafka",
+      "type": "MCQ",
+      "prompt": "Quel exactly-once les transactions Kafka permettent-elles ?",
+      "justification": "Les transactions Kafka permettent d'écrire dans plusieurs partitions ET de commiter l'offset de lecture de façon atomique, offrant un exactly-once au sein de Kafka (de topic à topic).",
+      "remediation": "Revois : les transactions Kafka donnent un exactly-once au sein de Kafka (topic à topic).",
+      "options": [
+        { "label": "Un exactly-once au sein de Kafka (de topic à topic)", "correct": true },
+        { "label": "Un exactly-once absolu de bout en bout, effets externes compris", "correct": false },
+        { "label": "Un at-most-once sur tous les effets de bord", "correct": false },
+        { "label": "Un ordre global strict sur tout le cluster", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 3,
+      "subtheme": "Effet de bord externe",
+      "type": "MCQ",
+      "prompt": "Que deviennent les garanties exactly-once de Kafka dès qu'un effet de bord externe intervient (email, paiement) ?",
+      "justification": "Dès qu'un effet de bord externe entre en jeu, ces garanties ne s'étendent pas : on ne peut pas « annuler » un email déjà parti.",
+      "remediation": "Revois : l'exactly-once de Kafka ne couvre pas les effets de bord externes.",
+      "options": [
+        { "label": "Elles ne s'étendent pas à l'effet externe", "correct": true },
+        { "label": "Elles garantissent l'annulation automatique de l'effet", "correct": false },
+        { "label": "Elles dédupliquent l'email côté destinataire", "correct": false },
+        { "label": "Elles transforment l'effet en at-most-once garanti", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 3,
+      "subtheme": "Garantie robuste de bout en bout",
+      "type": "MCQ",
+      "prompt": "Quelle est la garantie robuste de bout en bout face aux effets de bord externes ?",
+      "justification": "La seule garantie robuste redevient at-least-once + consommateur idempotent : on tolère le rejeu grâce à l'idempotence.",
+      "remediation": "Revois : at-least-once + consommateur idempotent est la garantie robuste de bout en bout.",
+      "options": [
+        { "label": "At-least-once + consommateur idempotent", "correct": true },
+        { "label": "Exactly-once absolu de bout en bout", "correct": false },
+        { "label": "At-most-once sans idempotence", "correct": false },
+        { "label": "Ordre global strict garanti", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 3,
+      "subtheme": "Poison message qui bloque",
+      "type": "MCQ",
+      "prompt": "Qu'arrive-t-il si un poison message est relivré sans fin, surtout quand l'ordre est requis ?",
+      "justification": "Relivré sans fin, un poison message bloque la partition derrière lui : rien ne peut passer tant qu'il n'est pas traité, comme une voiture en panne sur une voie unique.",
+      "remediation": "Revois : un poison message relivré sans fin bloque la partition.",
+      "options": [
+        { "label": "Il bloque la partition derrière lui", "correct": true },
+        { "label": "Il est ignoré après la première tentative", "correct": false },
+        { "label": "Il accélère les messages suivants", "correct": false },
+        { "label": "Il est renvoyé au producteur d'origine", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 3,
+      "subtheme": "Parade au poison message",
+      "type": "MCQ",
+      "prompt": "Quelle est la parade recommandée contre un poison message ?",
+      "justification": "La parade est un nombre de retries borné, puis un envoi en dead-letter queue pour libérer le flux, plus de l'observabilité (logs, métriques) pour analyser ensuite.",
+      "remediation": "Revois : retries bornés, puis DLQ, plus de l'observabilité.",
+      "options": [
+        { "label": "Retries bornés, puis envoi en dead-letter queue, plus observabilité", "correct": true },
+        { "label": "Relivraison infinie jusqu'à succès", "correct": false },
+        { "label": "Suppression immédiate de la partition", "correct": false },
+        { "label": "Arrêt de tous les consommateurs du groupe", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 3,
+      "subtheme": "Exactly-once de bout en bout",
+      "type": "TRUE_FALSE",
+      "prompt": "L'exactly-once absolu, de bout en bout dans un système distribué, est facile à garantir.",
+      "justification": "Faux : l'exactly-once absolu de bout en bout est un idéal difficile. Kafka n'offre un exactly-once que dans son propre périmètre.",
+      "remediation": "Revois : l'exactly-once de bout en bout est un idéal difficile, pas une évidence.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 3,
+      "subtheme": "Email déjà envoyé",
+      "type": "TRUE_FALSE",
+      "prompt": "On ne peut pas « annuler » un email déjà envoyé, donc l'exactly-once de Kafka ne couvre pas cet effet externe.",
+      "justification": "Vrai : une fois l'email parti, c'est hors du périmètre de Kafka ; ses garanties ne s'étendent pas aux effets de bord externes.",
+      "remediation": "Revois l'analogie : on ne rappelle pas un appel déjà passé ni un email déjà envoyé.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 3,
+      "subtheme": "Briques exactly-once Kafka",
+      "type": "MULTI",
+      "prompt": "Quelles sont les briques réelles d'exactly-once offertes par Kafka ?",
+      "justification": "Kafka offre un producteur idempotent (évite les doublons de ses retries) et des transactions Kafka (écritures multi-partitions + commit d'offset atomiques). Annuler un email ou supprimer le WAL ne sont pas des briques exactly-once.",
+      "remediation": "Revois : producteur idempotent et transactions Kafka sont les deux briques réelles.",
+      "options": [
+        { "label": "Un producteur idempotent", "correct": true },
+        { "label": "Des transactions Kafka (écritures + commit d'offset atomiques)", "correct": true },
+        { "label": "L'annulation d'un email déjà envoyé", "correct": false },
+        { "label": "La suppression du WAL de la base", "correct": false }
+      ]
+    },
+    {
+      "competency": "messagerie-fiable",
+      "difficulty": 3,
+      "subtheme": "Bonnes pratiques d'exploitation",
+      "type": "MULTI",
+      "prompt": "Quelles sont de bonnes pratiques d'exploitation d'un broker en production ?",
+      "justification": "On surveille le consumer lag, on borne les retries et on isole les poison messages en DLQ. Relivrer indéfiniment un poison message ou supposer un exactly-once de bout en bout sont de mauvaises pratiques.",
+      "remediation": "Revois les réflexes d'exploitation : surveiller le lag, borner les retries, isoler en DLQ.",
+      "options": [
+        { "label": "Surveiller et alerter sur le consumer lag", "correct": true },
+        { "label": "Borner le nombre de retries", "correct": true },
+        { "label": "Isoler les poison messages en dead-letter queue", "correct": true },
+        { "label": "Relivrer indéfiniment un poison message", "correct": false },
+        { "label": "Supposer un exactly-once de bout en bout sans idempotence", "correct": false }
+      ]
+    }
+  ]
+}

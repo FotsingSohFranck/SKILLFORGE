@@ -1,0 +1,1770 @@
+{
+  "ref": "mastery-indexes-performance",
+  "node": "indexes-performance",
+  "title": "Épreuve de maîtrise — Index & performance",
+  "objective": "Valider la maîtrise des index PostgreSQL : rôle et coût d'un index, lecture d'un plan d'exécution et raisonnement du planner, détection et correction du N+1 et des défaillances, et choix du bon type ou de la bonne variante d'index.",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    { "key": "fondamentaux-index", "label": "Fondamentaux des index", "weight": 25 },
+    { "key": "plans-et-planner", "label": "Plans d'exécution et planner", "weight": 25 },
+    { "key": "n-plus-un-et-profiling", "label": "N+1 et profiling de performance", "weight": 25 },
+    { "key": "types-et-variantes-index", "label": "Types et variantes d'index", "weight": 25 }
+  ],
+  "questions": [
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 1,
+      "subtheme": "parcours-sequentiel",
+      "type": "MCQ",
+      "prompt": "Sur une table `users` de 10 millions de lignes sans index sur `email`, comment la base trouve-t-elle la ligne dont `email = 'ada@dev'` ?",
+      "justification": "Sans index, la base n'a pas d'accès direct : elle réalise un parcours séquentiel (seq scan) et lit les lignes une par une du début à la fin jusqu'à trouver la bonne.",
+      "remediation": "Revois « L'index, table des matières de la base » : sans index, une recherche par valeur impose un sequential scan de toute la table.",
+      "options": [
+        { "label": "Elle lit les lignes une par une jusqu'à trouver la bonne (parcours séquentiel)", "correct": true },
+        { "label": "Elle saute directement à la ligne grâce à un index implicite", "correct": false },
+        { "label": "Elle calcule la position de la ligne à partir de l'email", "correct": false },
+        { "label": "Elle refuse la requête tant qu'aucun index n'existe", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 1,
+      "subtheme": "role-index",
+      "type": "MCQ",
+      "prompt": "À quoi sert principalement un index dans une base de données ?",
+      "justification": "Un index est une structure construite à côté de la table pour retrouver une valeur directement, sans relire toute la table.",
+      "remediation": "Revois le rôle de l'index : retrouver une ligne par sa valeur sans tout parcourir.",
+      "options": [
+        { "label": "Retrouver une valeur directement, sans parcourir toute la table", "correct": true },
+        { "label": "Compresser les données de la table pour gagner de l'espace", "correct": false },
+        { "label": "Empêcher les doublons sur toutes les colonnes", "correct": false },
+        { "label": "Sauvegarder automatiquement la table sur le disque", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 1,
+      "subtheme": "type-defaut",
+      "type": "MCQ",
+      "prompt": "Quel est le type d'index le plus courant, utilisé par défaut ?",
+      "justification": "Le B-tree (arbre équilibré trié) est le type d'index le plus courant : il permet de descendre vers la valeur en quelques sauts au lieu de tout parcourir.",
+      "remediation": "Retiens que le B-tree est l'index par défaut et couvre la grande majorité des besoins.",
+      "options": [
+        { "label": "B-tree", "correct": true },
+        { "label": "GIN", "correct": false },
+        { "label": "BRIN", "correct": false },
+        { "label": "Hash", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 1,
+      "subtheme": "analogie",
+      "type": "MCQ",
+      "prompt": "Quelle analogie décrit le mieux un index de base de données ?",
+      "justification": "L'index est comparé à l'index alphabétique à la fin d'un livre : d'une valeur, il donne l'emplacement exact des lignes, sans relire tout le livre.",
+      "remediation": "Revois l'analogie de l'index à la fin d'un livre : on va à l'entrée, on lit les pages, on y saute directement.",
+      "options": [
+        { "label": "L'index alphabétique à la fin d'un livre qui pointe vers les bonnes pages", "correct": true },
+        { "label": "La couverture du livre qui résume son contenu", "correct": false },
+        { "label": "Une photocopie complète du livre rangée à côté", "correct": false },
+        { "label": "Le numéro ISBN qui identifie le livre", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 1,
+      "subtheme": "cout-ecriture",
+      "type": "MCQ",
+      "prompt": "Un index accélère les lectures, mais quel est son principal inconvénient ?",
+      "justification": "À chaque INSERT, UPDATE ou DELETE, la base doit mettre à jour l'index : il ralentit donc les écritures et occupe de l'espace disque.",
+      "remediation": "Revois « Le coût d'un index » : il accélère les lectures mais ralentit les écritures.",
+      "options": [
+        { "label": "Il ralentit les écritures et occupe de l'espace disque", "correct": true },
+        { "label": "Il rend les lectures moins fiables", "correct": false },
+        { "label": "Il supprime des lignes de la table", "correct": false },
+        { "label": "Il empêche d'utiliser les jointures", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 1,
+      "subtheme": "quoi-indexer",
+      "type": "MCQ",
+      "prompt": "Quelle colonne est, en règle générale, un bon candidat à l'indexation ?",
+      "justification": "On indexe ce que les requêtes réelles sollicitent : clés étrangères, colonnes de WHERE, JOIN ou ORDER BY fréquents. Une colonne `user_id` servant à retrouver les inscriptions est typique.",
+      "remediation": "Revois quoi indexer : clés étrangères et colonnes de filtre/jointure/tri fréquents.",
+      "options": [
+        { "label": "Une clé étrangère `user_id` souvent filtrée et jointe", "correct": true },
+        { "label": "Une colonne `commentaire` libre que personne ne filtre", "correct": false },
+        { "label": "Une colonne qui n'apparaît dans aucune requête", "correct": false },
+        { "label": "Une colonne modifiée à chaque écriture mais jamais lue", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 1,
+      "subtheme": "lecture-vs-ecriture",
+      "type": "TRUE_FALSE",
+      "prompt": "Un index accélère les lectures mais ralentit les écritures (INSERT, UPDATE, DELETE).",
+      "justification": "C'est exactement le compromis d'un index : gain en lecture, coût en écriture car l'index doit être maintenu à chaque modification.",
+      "remediation": "Retiens le compromis lecture/écriture de tout index.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 1,
+      "subtheme": "ne-pas-tout-indexer",
+      "type": "TRUE_FALSE",
+      "prompt": "Pour être certain d'être performant, il faut indexer toutes les colonnes de chaque table.",
+      "justification": "Faux : on n'indexe pas tout. Chaque index coûte de l'espace et ralentit les écritures ; on indexe seulement ce que les requêtes réelles sollicitent.",
+      "remediation": "Revois « on n'indexe pas tout » : un index inutile est un pur coût.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 1,
+      "subtheme": "bons-candidats",
+      "type": "MULTI",
+      "prompt": "Parmi ces colonnes, lesquelles sont de bons candidats à un index ? (plusieurs réponses)",
+      "justification": "Les clés étrangères, les colonnes de WHERE fréquent et les colonnes de ORDER BY fréquent méritent un index. Une colonne jamais filtrée ni triée serait un index inutile.",
+      "remediation": "Revois quoi indexer : FK, filtres, jointures et tris fréquents ; pas les colonnes jamais sollicitées.",
+      "options": [
+        { "label": "Une clé étrangère utilisée dans des jointures", "correct": true },
+        { "label": "Une colonne fréquemment présente dans un `WHERE`", "correct": true },
+        { "label": "Une colonne fréquemment utilisée dans un `ORDER BY`", "correct": true },
+        { "label": "Une colonne `notes` libre que personne ne filtre jamais", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 1,
+      "subtheme": "couts-index",
+      "type": "MULTI",
+      "prompt": "Quels sont les coûts réels d'un index ? (plusieurs réponses)",
+      "justification": "Un index occupe de l'espace disque supplémentaire et doit être mis à jour à chaque écriture, ce qui ralentit les INSERT/UPDATE/DELETE. Il n'empêche pas les lectures et n'altère pas les données.",
+      "remediation": "Revois « Le coût d'un index » : espace disque + maintenance à chaque écriture.",
+      "options": [
+        { "label": "De l'espace disque supplémentaire", "correct": true },
+        { "label": "Une maintenance de l'index à chaque INSERT/UPDATE/DELETE", "correct": true },
+        { "label": "Un ralentissement des écritures", "correct": true },
+        { "label": "Une corruption des lignes existantes", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 2,
+      "subtheme": "index-composite-prefixe",
+      "type": "MCQ",
+      "prompt": "Avec un index composite `enrollments(user_id, roadmap_id)`, quelle requête peut l'utiliser efficacement ?",
+      "justification": "Un index composite est utilisable sur son préfixe gauche : `WHERE user_id = :id` (première colonne) l'exploite, de même que `user_id` + `roadmap_id` ensemble.",
+      "remediation": "Revois l'index composite : l'ordre des colonnes compte, seul le préfixe gauche est utilisable.",
+      "options": [
+        { "label": "`WHERE user_id = :id`", "correct": true },
+        { "label": "`WHERE roadmap_id = :rid` seul", "correct": false },
+        { "label": "`WHERE lower(user_id) = :id`", "correct": false },
+        { "label": "Une requête sans aucune condition sur `user_id` ni `roadmap_id`", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 2,
+      "subtheme": "creation-index",
+      "type": "MCQ",
+      "prompt": "Quelle commande crée un index B-tree sur la colonne `user_id` de la table `enrollments` ?",
+      "justification": "La syntaxe standard est `CREATE INDEX nom ON table(colonne)`, par exemple `CREATE INDEX idx_enrollments_user ON enrollments(user_id)`.",
+      "remediation": "Revois la section CODE « Créer et cibler un index » pour la syntaxe de CREATE INDEX.",
+      "options": [
+        { "label": "`CREATE INDEX idx_enrollments_user ON enrollments(user_id)`", "correct": true },
+        { "label": "`CREATE INDEX enrollments SET user_id`", "correct": false },
+        { "label": "`ALTER TABLE enrollments ADD INDEX(user_id) FAST`", "correct": false },
+        { "label": "`INDEX enrollments ON user_id`", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 2,
+      "subtheme": "index-inutilise",
+      "type": "MCQ",
+      "prompt": "Que faire d'un index qui n'est utilisé par aucune requête ?",
+      "justification": "Un index jamais utilisé est un poids mort : il consomme de l'espace et ralentit les écritures sans aucun gain en lecture. On le supprime.",
+      "remediation": "Revois « Un index jamais utilisé est un poids mort à supprimer ».",
+      "options": [
+        { "label": "Le supprimer, car il coûte sans rien rapporter", "correct": true },
+        { "label": "Le garder, un index ne coûte jamais rien", "correct": false },
+        { "label": "Le dupliquer pour accélérer les écritures", "correct": false },
+        { "label": "Le convertir automatiquement en clé primaire", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 2,
+      "subtheme": "diagnostic-lenteur",
+      "type": "MCQ",
+      "prompt": "Une requête `WHERE email = ...` est lente sur une table `users` de 5 M de lignes. Quelle est la cause la plus probable ?",
+      "justification": "L'absence d'index sur `email` force un sequential scan de 5 M de lignes. Le correctif est de créer un index (ou un index UNIQUE si l'email est unique) sur `email`.",
+      "remediation": "Revois l'exercice de la leçon « Les index » : colonne non indexée = seq scan = lenteur.",
+      "options": [
+        { "label": "La colonne `email` n'est pas indexée, d'où un parcours séquentiel", "correct": true },
+        { "label": "La table contient trop d'index sur `email`", "correct": false },
+        { "label": "Le type `email` interdit l'indexation", "correct": false },
+        { "label": "La requête utilise forcément le mauvais index", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 2,
+      "subtheme": "unicite",
+      "type": "MCQ",
+      "prompt": "Si les emails doivent être uniques ET fréquemment recherchés, quel choix est le plus adapté ?",
+      "justification": "Un index UNIQUE sur `email` garantit l'unicité tout en servant d'index de recherche : on obtient la contrainte métier et l'accès direct d'un seul coup.",
+      "remediation": "Retiens qu'un index UNIQUE combine contrainte d'unicité et accélération des recherches.",
+      "options": [
+        { "label": "Un index UNIQUE sur `email`", "correct": true },
+        { "label": "Aucun index, pour accélérer les écritures", "correct": false },
+        { "label": "Un index sur chaque autre colonne sauf `email`", "correct": false },
+        { "label": "Un index UNIQUE sur la clé primaire uniquement", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 2,
+      "subtheme": "ordre-colonnes",
+      "type": "MCQ",
+      "prompt": "Un index composite `(roadmap_id, user_id)` est-il équivalent à `(user_id, roadmap_id)` ?",
+      "justification": "Non : l'ordre des colonnes d'un index composite compte, car seul le préfixe gauche est exploitable. Les deux index servent des requêtes différentes.",
+      "remediation": "Revois « l'ordre des colonnes compte (préfixe utilisable) ».",
+      "options": [
+        { "label": "Non, l'ordre change quelles requêtes peuvent l'utiliser", "correct": true },
+        { "label": "Oui, l'ordre des colonnes est sans importance", "correct": false },
+        { "label": "Oui, PostgreSQL réordonne automatiquement les colonnes", "correct": false },
+        { "label": "Non, mais seulement pour les index UNIQUE", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 2,
+      "subtheme": "fk-jointure",
+      "type": "TRUE_FALSE",
+      "prompt": "Indexer une clé étrangère accélère à la fois les jointures et les recherches par cette clé.",
+      "justification": "Vrai : une clé étrangère comme `enrollments(user_id)` est sans cesse filtrée et jointe ; l'indexer accélère ces deux usages.",
+      "remediation": "Revois pourquoi on indexe en priorité les clés étrangères.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 2,
+      "subtheme": "ordre-sans-importance",
+      "type": "TRUE_FALSE",
+      "prompt": "Dans un index composite, l'ordre des colonnes n'a aucune importance.",
+      "justification": "Faux : l'ordre est déterminant car seul le préfixe gauche de l'index est utilisable par les requêtes.",
+      "remediation": "Revois la notion de préfixe utilisable dans un index composite.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 2,
+      "subtheme": "usages-index-user",
+      "type": "MULTI",
+      "prompt": "Quelles requêtes bénéficient d'un index sur `enrollments(user_id)` ? (plusieurs réponses)",
+      "justification": "`WHERE user_id = :id`, une jointure sur `user_id` et la recherche « les inscriptions de cet utilisateur » profitent de l'index. Un filtre sur une autre colonne non indexée n'en profite pas.",
+      "remediation": "Revois les usages d'un index sur une clé étrangère : filtre et jointure sur cette colonne.",
+      "options": [
+        { "label": "`WHERE user_id = :id`", "correct": true },
+        { "label": "Une jointure `JOIN ... ON enrollments.user_id = users.id`", "correct": true },
+        { "label": "La recherche des inscriptions d'un utilisateur donné", "correct": true },
+        { "label": "`WHERE created_at > :date` sur une colonne non indexée", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 2,
+      "subtheme": "prefixe-composite",
+      "type": "MULTI",
+      "prompt": "Pour un index composite `(user_id, roadmap_id)`, quels filtres peuvent l'exploiter ? (plusieurs réponses)",
+      "justification": "Le préfixe gauche est utilisable : `user_id` seul et `user_id` + `roadmap_id` ensemble. `roadmap_id` seul ne l'est pas, car il n'est pas en tête de l'index.",
+      "remediation": "Revois la règle du préfixe gauche d'un index composite.",
+      "options": [
+        { "label": "`WHERE user_id = :id`", "correct": true },
+        { "label": "`WHERE user_id = :id AND roadmap_id = :rid`", "correct": true },
+        { "label": "`WHERE roadmap_id = :rid` seul", "correct": false },
+        { "label": "`WHERE roadmap_id = :rid AND autre_colonne = :x`", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 3,
+      "subtheme": "write-heavy",
+      "type": "MCQ",
+      "prompt": "Une table reçoit un très gros volume d'écritures et presque aucune lecture ciblée. Quelle stratégie d'indexation est la plus saine ?",
+      "justification": "Chaque index ralentit les écritures et doit être maintenu. Sur une table write-heavy avec peu de lectures ciblées, on limite les index au strict nécessaire pour ne pas pénaliser les INSERT/UPDATE/DELETE.",
+      "remediation": "Revois le compromis lecture/écriture : sur une table très écrite, chaque index superflu coûte cher.",
+      "options": [
+        { "label": "Limiter les index au strict nécessaire", "correct": true },
+        { "label": "Indexer chaque colonne pour anticiper tout besoin", "correct": false },
+        { "label": "Créer plusieurs index composites redondants", "correct": false },
+        { "label": "Dupliquer chaque index pour la robustesse", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 3,
+      "subtheme": "amplification-ecriture",
+      "type": "MCQ",
+      "prompt": "Pourquoi multiplier les index sur une table ralentit-il chaque INSERT ?",
+      "justification": "À chaque INSERT, la base doit insérer l'entrée correspondante dans chaque index de la table. Plus il y a d'index, plus l'écriture a de structures à maintenir.",
+      "remediation": "Revois l'analogie du livre : plus d'index à la fin = plus de corrections à chaque modification.",
+      "options": [
+        { "label": "Parce que chaque index doit être mis à jour à chaque insertion", "correct": true },
+        { "label": "Parce que les index verrouillent définitivement la table", "correct": false },
+        { "label": "Parce que l'INSERT recalcule toutes les statistiques", "correct": false },
+        { "label": "Parce que les index empêchent l'écriture concurrente", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 3,
+      "subtheme": "id-connu-avant-insert",
+      "type": "MCQ",
+      "prompt": "Dans un code Java, pour générer un identifiant `uuid` v7 avant l'insertion (quand la clé doit être connue côté application), que faut-il utiliser ?",
+      "justification": "Les clés de ce projet sont en UUID v7. Si l'ID doit être connu avant l'insertion, on le génère côté Java avec une librairie v7 (`uuid-creator`, `java-uuid-generator`), jamais `UUID.randomUUID()` qui produit du v4.",
+      "remediation": "Revois les conventions UUID v7 : librairie v7 côté Java, jamais `UUID.randomUUID()`.",
+      "options": [
+        { "label": "Une librairie UUID v7 (`uuid-creator` ou `java-uuid-generator`)", "correct": true },
+        { "label": "`UUID.randomUUID()` du JDK", "correct": false },
+        { "label": "Un entier auto-incrémenté côté application", "correct": false },
+        { "label": "Un hash MD5 de l'email", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 3,
+      "subtheme": "index-redondant",
+      "type": "MCQ",
+      "prompt": "Vous avez déjà un index `(user_id, roadmap_id)`. Ajouter un index `(user_id)` seul est-il généralement utile ?",
+      "justification": "Non : l'index composite `(user_id, roadmap_id)` couvre déjà le préfixe `user_id`. Un index `(user_id)` seul serait largement redondant et ajouterait un coût d'écriture pour peu de gain.",
+      "remediation": "Revois le préfixe gauche : un composite couvre déjà les requêtes sur sa première colonne.",
+      "options": [
+        { "label": "Non, le composite couvre déjà le préfixe `user_id`", "correct": true },
+        { "label": "Oui, il faut toujours un index par colonne", "correct": false },
+        { "label": "Oui, sinon `user_id` seul n'est jamais indexé", "correct": false },
+        { "label": "Non, car `(user_id)` casserait le composite existant", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 3,
+      "subtheme": "selectivite-colonne",
+      "type": "MCQ",
+      "prompt": "Indexer une colonne booléenne `actif` qui vaut `true` pour 95 % des lignes apporte généralement peu. Pourquoi ?",
+      "justification": "Une colonne peu sélective (presque toutes les lignes partagent la même valeur) ramène une grande fraction de la table ; le moteur préfère alors un parcours complet et l'index B-tree est peu utile. Un index partiel ciblant la minorité serait plus pertinent.",
+      "remediation": "Revois la sélectivité : un index aide quand il filtre peu de lignes, pas quand presque tout correspond.",
+      "options": [
+        { "label": "La colonne est peu sélective : filtrer `true` ramène presque toute la table", "correct": true },
+        { "label": "Les booléens ne peuvent pas être indexés", "correct": false },
+        { "label": "Un index sur un booléen corrompt les données", "correct": false },
+        { "label": "PostgreSQL interdit les index sur moins de deux valeurs distinctes", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 3,
+      "subtheme": "uuid-v7-date-sensible",
+      "type": "MCQ",
+      "prompt": "Pourquoi faut-il éviter d'exposer un UUID v7 comme identifiant public quand la date de création est sensible ?",
+      "justification": "Un UUID v7 encode un horodatage dans sa valeur. L'exposer publiquement révèle donc approximativement l'instant de création de la ressource, ce qui peut être une fuite d'information si cette date est sensible.",
+      "remediation": "Revois la convention UUID v7 : ne pas l'exposer comme identifiant public si la date de création est sensible.",
+      "options": [
+        { "label": "Parce qu'un UUID v7 encode un horodatage qui révèle l'instant de création", "correct": true },
+        { "label": "Parce qu'un UUID v7 n'est pas unique", "correct": false },
+        { "label": "Parce qu'un UUID v7 change à chaque lecture", "correct": false },
+        { "label": "Parce qu'un UUID v7 ne peut pas servir de clé primaire", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 3,
+      "subtheme": "uuid-v4-interdit",
+      "type": "TRUE_FALSE",
+      "prompt": "Dans ce projet, générer une clé primaire avec `UUID.randomUUID()` est conforme aux conventions.",
+      "justification": "Faux : `UUID.randomUUID()` produit du v4, alors que le projet impose de l'UUID v7 (généré en base via `DEFAULT uuidv7()` ou côté Java avec une librairie v7).",
+      "remediation": "Revois l'interdiction d'`UUID.randomUUID()` (v4) : ici les clés sont en v7.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 3,
+      "subtheme": "concurrently-prod",
+      "type": "TRUE_FALSE",
+      "prompt": "`CREATE INDEX CONCURRENTLY` permet de construire un index sans bloquer les écritures de la table.",
+      "justification": "Vrai : un `CREATE INDEX` classique pose un verrou qui bloque les écritures ; la variante `CONCURRENTLY` construit l'index sans bloquer (plus lente et hors transaction).",
+      "remediation": "Revois la section CODE « Créer un index sans bloquer la production ».",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 3,
+      "subtheme": "quand-ne-pas-indexer",
+      "type": "MULTI",
+      "prompt": "Dans quelles situations ajouter un index est probablement une mauvaise idée ? (plusieurs réponses)",
+      "justification": "Indexer une colonne jamais filtrée/jointe/triée, créer un index redondant avec un composite existant, ou multiplier les index sur une table très écrite sont de mauvaises idées. Indexer une clé étrangère souvent jointe est au contraire recommandé.",
+      "remediation": "Revois quand un index est un coût net : colonne inutilisée, redondance, table write-heavy.",
+      "options": [
+        { "label": "Sur une colonne qui n'apparaît dans aucune requête", "correct": true },
+        { "label": "En doublon d'un préfixe déjà couvert par un index composite", "correct": true },
+        { "label": "En multipliant les index sur une table surtout écrite", "correct": true },
+        { "label": "Sur une clé étrangère fréquemment jointe", "correct": false }
+      ]
+    },
+    {
+      "competency": "fondamentaux-index",
+      "difficulty": 3,
+      "subtheme": "arbitrages",
+      "type": "MULTI",
+      "prompt": "Quels éléments doivent entrer dans la décision de créer ou non un index ? (plusieurs réponses)",
+      "justification": "On pèse la fréquence des requêtes de lecture concernées, le volume d'écritures (coût de maintenance) et la sélectivité de la colonne. La couleur de l'éditeur SQL n'a évidemment aucun rapport.",
+      "remediation": "Revois l'arbitrage coût/bénéfice d'un index : lectures servies, écritures pénalisées, sélectivité.",
+      "options": [
+        { "label": "La fréquence des requêtes de lecture qui filtreraient cette colonne", "correct": true },
+        { "label": "Le volume d'écritures sur la table (coût de maintenance de l'index)", "correct": true },
+        { "label": "La sélectivité de la colonne (fraction de lignes filtrées)", "correct": true },
+        { "label": "La couleur de l'interface de l'éditeur SQL", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 1,
+      "subtheme": "explain-role",
+      "type": "MCQ",
+      "prompt": "Que fait la commande `EXPLAIN` ?",
+      "justification": "`EXPLAIN` montre le plan d'exécution choisi par le moteur, sans exécuter la requête.",
+      "remediation": "Revois « EXPLAIN : demander le plan » : EXPLAIN montre le plan sans exécuter.",
+      "options": [
+        { "label": "Elle montre le plan d'exécution de la requête sans l'exécuter", "correct": true },
+        { "label": "Elle supprime tous les index de la table", "correct": false },
+        { "label": "Elle optimise automatiquement la requête", "correct": false },
+        { "label": "Elle exécute la requête deux fois pour comparer", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 1,
+      "subtheme": "explain-analyze",
+      "type": "MCQ",
+      "prompt": "En quoi `EXPLAIN ANALYZE` diffère-t-il d'`EXPLAIN` simple ?",
+      "justification": "`EXPLAIN ANALYZE` exécute vraiment la requête et fournit les temps réels mesurés, alors qu'`EXPLAIN` se limite à des estimations sans exécuter.",
+      "remediation": "Revois la différence : ANALYZE exécute et mesure les temps réels.",
+      "options": [
+        { "label": "Il exécute vraiment la requête et donne les temps réels mesurés", "correct": true },
+        { "label": "Il n'affiche jamais le coût estimé", "correct": false },
+        { "label": "Il ne fonctionne que sur les tables sans index", "correct": false },
+        { "label": "Il empêche la requête de s'exécuter", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 1,
+      "subtheme": "seq-scan-plan",
+      "type": "MCQ",
+      "prompt": "Dans un plan, que signifie « Seq Scan on enrollments » ?",
+      "justification": "`Seq Scan` indique un parcours séquentiel : la table est lue entièrement, ligne par ligne, sans utiliser d'index.",
+      "remediation": "Revois la section CODE « Seq Scan vs Index Scan ».",
+      "options": [
+        { "label": "La table est parcourue entièrement, sans index", "correct": true },
+        { "label": "Un index est utilisé pour accéder aux lignes", "correct": false },
+        { "label": "La requête a été refusée", "correct": false },
+        { "label": "Les lignes sont triées avant lecture", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 1,
+      "subtheme": "index-scan-plan",
+      "type": "MCQ",
+      "prompt": "Que signifie « Index Scan using idx_enrollments_user » dans un plan ?",
+      "justification": "`Index Scan` signifie que le moteur suit l'index indiqué pour accéder directement aux lignes, au lieu de parcourir toute la table.",
+      "remediation": "Revois « Index Scan » : l'index est exploité pour viser les lignes.",
+      "options": [
+        { "label": "L'index est exploité pour retrouver les lignes", "correct": true },
+        { "label": "L'index a été supprimé pendant la requête", "correct": false },
+        { "label": "La table n'a aucun index", "correct": false },
+        { "label": "Le moteur ignore l'index au profit d'un seq scan", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 1,
+      "subtheme": "planner-role",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le planner de PostgreSQL ?",
+      "justification": "Le planner est le composant qui choisit le plan d'exécution : il imagine plusieurs plans, estime leur coût et retient le moins cher.",
+      "remediation": "Revois « Le planner raisonne sur des statistiques ».",
+      "options": [
+        { "label": "Le composant qui choisit le plan d'exécution le moins coûteux", "correct": true },
+        { "label": "L'outil qui planifie les sauvegardes de la base", "correct": false },
+        { "label": "Le journal des requêtes lentes", "correct": false },
+        { "label": "Le module qui crée automatiquement les index", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 1,
+      "subtheme": "gps-analogie",
+      "type": "MCQ",
+      "prompt": "Dans l'analogie du GPS, `EXPLAIN` correspond à :",
+      "justification": "`EXPLAIN` = demander l'itinéraire prévu avant de partir (les routes et une durée estimée), sans faire le trajet. `EXPLAIN ANALYZE` = faire le trajet pour de vrai.",
+      "remediation": "Revois l'analogie du GPS pour EXPLAIN vs EXPLAIN ANALYZE.",
+      "options": [
+        { "label": "Demander l'itinéraire prévu avant de partir", "correct": true },
+        { "label": "Faire réellement le trajet et chronométrer chaque étape", "correct": false },
+        { "label": "Supprimer la destination de l'historique", "correct": false },
+        { "label": "Recalculer le trafic toutes les secondes", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 1,
+      "subtheme": "explain-nexecute-pas",
+      "type": "TRUE_FALSE",
+      "prompt": "`EXPLAIN` (sans `ANALYZE`) montre le plan sans exécuter la requête.",
+      "justification": "Vrai : `EXPLAIN` seul affiche le plan estimé sans exécuter la requête ; c'est `ANALYZE` qui l'exécute réellement.",
+      "remediation": "Revois la distinction EXPLAIN / EXPLAIN ANALYZE.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 1,
+      "subtheme": "seq-scan-toujours-mauvais",
+      "type": "TRUE_FALSE",
+      "prompt": "Un Seq Scan est toujours le signe d'un problème à corriger.",
+      "justification": "Faux : si la requête ramène une grosse fraction de la table, le Seq Scan est le bon choix. Il n'est un problème que lorsqu'un index aurait permis de viser peu de lignes.",
+      "remediation": "Revois « Seq Scan n'est pas toujours un défaut ».",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 1,
+      "subtheme": "contenu-plan",
+      "type": "MULTI",
+      "prompt": "Que lit-on dans un plan d'exécution ? (plusieurs réponses)",
+      "justification": "Un plan montre les opérations (parcours, index, jointures), le coût estimé de chaque étape et le nombre de lignes manipulé. Il ne contient pas le mot de passe de la base.",
+      "remediation": "Revois ce que contient un plan : opérations, coût estimé, nombre de lignes.",
+      "options": [
+        { "label": "Les opérations (parcours de table, utilisation d'index, jointures)", "correct": true },
+        { "label": "Le coût estimé de chaque étape", "correct": true },
+        { "label": "Le nombre de lignes manipulé à chaque étape", "correct": true },
+        { "label": "Le mot de passe de connexion à la base", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 1,
+      "subtheme": "scans-reconnus",
+      "type": "MULTI",
+      "prompt": "Parmi ces noms, lesquels désignent des façons de lire des lignes dans un plan PostgreSQL ? (plusieurs réponses)",
+      "justification": "Seq Scan, Index Scan et Index Only Scan sont des modes de lecture des lignes. « Random Scan » n'existe pas dans la terminologie PostgreSQL.",
+      "remediation": "Revois « Seq Scan, Index Scan, Bitmap, Index-Only ».",
+      "options": [
+        { "label": "Seq Scan", "correct": true },
+        { "label": "Index Scan", "correct": true },
+        { "label": "Index Only Scan", "correct": true },
+        { "label": "Random Scan", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 2,
+      "subtheme": "planner-estimateur",
+      "type": "MCQ",
+      "prompt": "Sur quoi le planner s'appuie-t-il pour estimer le coût des plans ?",
+      "justification": "Le planner est un estimateur de coûts qui s'appuie sur des statistiques (nombre de lignes, valeurs distinctes, valeurs fréquentes, corrélation) collectées par `ANALYZE` et l'autovacuum.",
+      "remediation": "Revois « Le planner raisonne sur des statistiques ».",
+      "options": [
+        { "label": "Des statistiques approximatives sur le contenu des tables", "correct": true },
+        { "label": "Une liste de règles figées du type « s'il y a un index, l'utiliser »", "correct": false },
+        { "label": "L'ordre alphabétique des noms de colonnes", "correct": false },
+        { "label": "Le nombre d'utilisateurs connectés", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 2,
+      "subtheme": "stats-perimees",
+      "type": "MCQ",
+      "prompt": "Après un gros import, le planner choisit un mauvais plan. Quelle commande rafraîchit les statistiques ?",
+      "justification": "`ANALYZE` recalcule les statistiques du planner. Après un import massif, les stats sont périmées (la table paraît presque vide) et le plan est inadapté ; `ANALYZE` corrige cela.",
+      "remediation": "Revois le rôle d'`ANALYZE` pour rafraîchir les statistiques.",
+      "options": [
+        { "label": "`ANALYZE`", "correct": true },
+        { "label": "`EXPLAIN`", "correct": false },
+        { "label": "`DROP INDEX`", "correct": false },
+        { "label": "`REINDEX` seul suffit toujours", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 2,
+      "subtheme": "index-ignore-selectivite",
+      "type": "MCQ",
+      "prompt": "Pourquoi le moteur peut-il, à raison, ignorer un index existant pour une requête qui ramène 80 % des lignes ?",
+      "justification": "Quand une requête ramène une grande fraction de la table, passer par l'index puis revenir chercher chaque ligne coûte plus cher qu'un parcours complet. Le moteur choisit alors le Seq Scan.",
+      "remediation": "Revois « Pourquoi l'index n'est parfois pas utilisé » : faible sélectivité.",
+      "options": [
+        { "label": "Parcourir toute la table coûte moins que des allers-retours via l'index", "correct": true },
+        { "label": "Un index ne fonctionne jamais au-delà de 1 000 lignes", "correct": false },
+        { "label": "Le moteur oublie l'existence de l'index", "correct": false },
+        { "label": "Les index sont désactivés pour les gros SELECT", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 2,
+      "subtheme": "fonction-sur-colonne",
+      "type": "MCQ",
+      "prompt": "Pourquoi `WHERE lower(email) = 'ada@dev'` n'utilise-t-il pas un index posé sur `email` ?",
+      "justification": "L'index connaît les valeurs brutes de `email`, pas le résultat de `lower(email)`. Il faut un index d'expression construit sur `lower(email)`.",
+      "remediation": "Revois « Une fonction est appliquée à la colonne » et l'index d'expression.",
+      "options": [
+        { "label": "L'index porte sur `email` brut, pas sur `lower(email)`", "correct": true },
+        { "label": "La fonction `lower` est interdite dans un WHERE", "correct": false },
+        { "label": "Les index ne gèrent jamais les colonnes texte", "correct": false },
+        { "label": "`email` doit d'abord être trié manuellement", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 2,
+      "subtheme": "bitmap-heap-scan",
+      "type": "MCQ",
+      "prompt": "Quand le moteur choisit-il typiquement un Bitmap Heap Scan ?",
+      "justification": "Le Bitmap Heap Scan est choisi pour une sélectivité moyenne (beaucoup de lignes à récupérer) : le moteur construit une carte des positions puis lit le heap dans l'ordre du disque, en une passe efficace.",
+      "remediation": "Revois « Bitmap Heap Scan » : sélectivité moyenne, lecture ordonnée du heap.",
+      "options": [
+        { "label": "Quand il y a beaucoup de lignes à récupérer (sélectivité moyenne)", "correct": true },
+        { "label": "Quand la requête ne ramène qu'une seule ligne", "correct": false },
+        { "label": "Quand aucune colonne n'est indexée", "correct": false },
+        { "label": "Quand la table est vide", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 2,
+      "subtheme": "index-only-scan",
+      "type": "MCQ",
+      "prompt": "Quel est le cas idéal où le moteur répond sans jamais ouvrir la table (le heap) ?",
+      "justification": "L'Index Only Scan survient quand toutes les colonnes demandées sont déjà présentes dans l'index : le moteur répond sans ouvrir le heap.",
+      "remediation": "Revois « Index Only Scan » : toutes les colonnes nécessaires sont dans l'index.",
+      "options": [
+        { "label": "Index Only Scan", "correct": true },
+        { "label": "Seq Scan", "correct": false },
+        { "label": "Nested Loop", "correct": false },
+        { "label": "Bitmap Heap Scan", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 2,
+      "subtheme": "analyze-vs-explain",
+      "type": "TRUE_FALSE",
+      "prompt": "La commande `ANALYZE` (qui met à jour les statistiques) est différente de l'option `ANALYZE` de `EXPLAIN ANALYZE` (qui exécute la requête).",
+      "justification": "Vrai : `ANALYZE` seul rafraîchit les statistiques du planner, tandis que `EXPLAIN ANALYZE` exécute la requête pour mesurer les temps réels. Ce sont deux usages distincts du même mot-clé.",
+      "remediation": "Distingue `ANALYZE` (stats) de `EXPLAIN ANALYZE` (exécution mesurée).",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 2,
+      "subtheme": "regles-figees",
+      "type": "TRUE_FALSE",
+      "prompt": "PostgreSQL suit une règle figée : « s'il existe un index, il l'utilise toujours ».",
+      "justification": "Faux : le planner est un estimateur de coûts, pas un moteur de règles. Il peut choisir un Seq Scan si c'est moins cher, même quand un index existe.",
+      "remediation": "Revois que le planner estime des coûts plutôt que d'appliquer des règles figées.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 2,
+      "subtheme": "causes-index-ignore",
+      "type": "MULTI",
+      "prompt": "Quelles raisons peuvent expliquer qu'un index existant soit ignoré par le plan ? (plusieurs réponses)",
+      "justification": "Une requête peu sélective, une fonction appliquée à la colonne, des statistiques périmées ou des types incompatibles peuvent faire ignorer un index. La présence d'une clé primaire sur une autre table n'a aucun effet.",
+      "remediation": "Revois les cas où l'index n'est pas utilisé dans « lire un plan ».",
+      "options": [
+        { "label": "La requête ramène une grande partie de la table", "correct": true },
+        { "label": "Une fonction est appliquée à la colonne indexée", "correct": true },
+        { "label": "Les statistiques du planner sont périmées", "correct": true },
+        { "label": "Une autre table possède une clé primaire", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 2,
+      "subtheme": "contenu-statistiques",
+      "type": "MULTI",
+      "prompt": "Que contiennent les statistiques sur lesquelles raisonne le planner ? (plusieurs réponses)",
+      "justification": "Les statistiques comprennent le nombre de lignes, le nombre de valeurs distinctes, les valeurs les plus fréquentes et la corrélation entre l'ordre des valeurs et leur rangement physique. Elles ne contiennent pas le texte des requêtes des utilisateurs.",
+      "remediation": "Revois le contenu des statistiques du planner.",
+      "options": [
+        { "label": "Le nombre de lignes de la table", "correct": true },
+        { "label": "Le nombre de valeurs distinctes d'une colonne", "correct": true },
+        { "label": "Les valeurs les plus fréquentes", "correct": true },
+        { "label": "Le texte SQL de chaque requête utilisateur", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 3,
+      "subtheme": "nested-loop-sous-estimation",
+      "type": "MCQ",
+      "prompt": "Un plan montre un Nested Loop estimant « 1 ligne » alors qu'il en traite des milliers, après un import massif. Quel est le réflexe ?",
+      "justification": "Le Nested Loop a été choisi sur une estimation faussée par des statistiques périmées. Lancer `ANALYZE` (ou `VACUUM ANALYZE`) rafraîchit les stats ; le planner re-estime et bascule vers un Hash Join adapté.",
+      "remediation": "Revois l'exercice de « Comprendre le planner » : stats périmées → ANALYZE.",
+      "options": [
+        { "label": "Lancer `ANALYZE` pour rafraîchir les statistiques périmées", "correct": true },
+        { "label": "Supprimer tous les index de la table", "correct": false },
+        { "label": "Augmenter le nombre de connexions du pool", "correct": false },
+        { "label": "Réécrire la requête en plusieurs sous-requêtes au hasard", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 3,
+      "subtheme": "nested-loop-choix",
+      "type": "MCQ",
+      "prompt": "Dans quel cas un Nested Loop est-il une bonne stratégie de jointure ?",
+      "justification": "Le Nested Loop est parfait quand un des deux côtés ne ramène que peu de lignes : pour chaque ligne du petit côté, on cherche les correspondances dans l'autre, idéalement via un index.",
+      "remediation": "Revois « Stratégies de jointure » : Nested Loop quand un côté est petit.",
+      "options": [
+        { "label": "Quand un des deux côtés ne ramène que peu de lignes", "correct": true },
+        { "label": "Quand les deux tables sont énormes et non triées", "correct": false },
+        { "label": "Quand aucune colonne de jonction n'est indexée des deux côtés", "correct": false },
+        { "label": "Quand les deux entrées sont déjà triées sur la colonne de jonction", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 3,
+      "subtheme": "hash-join",
+      "type": "MCQ",
+      "prompt": "Quelle stratégie de jointure est efficace pour deux gros ensembles sans tri utile ?",
+      "justification": "Le Hash Join construit une table de hachage à partir d'un côté puis y cherche chaque ligne de l'autre : efficace pour deux grands ensembles non triés.",
+      "remediation": "Revois « Hash Join » : deux gros ensembles sans tri utile.",
+      "options": [
+        { "label": "Hash Join", "correct": true },
+        { "label": "Nested Loop", "correct": false },
+        { "label": "Merge Join", "correct": false },
+        { "label": "Index Only Scan", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 3,
+      "subtheme": "merge-join",
+      "type": "MCQ",
+      "prompt": "Quand le Merge Join est-il la stratégie idéale ?",
+      "justification": "Le Merge Join est idéal quand les deux entrées sont déjà triées sur la colonne de jonction : on les parcourt en parallèle et on les fusionne comme deux listes ordonnées.",
+      "remediation": "Revois « Merge Join » : deux entrées déjà triées sur la colonne de jonction.",
+      "options": [
+        { "label": "Quand les deux entrées sont déjà triées sur la colonne de jonction", "correct": true },
+        { "label": "Quand un seul côté ramène une ligne", "correct": false },
+        { "label": "Quand aucune des deux tables n'a d'ordre", "correct": false },
+        { "label": "Quand il n'existe aucune colonne commune", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 3,
+      "subtheme": "bitmap-vs-index-scan",
+      "type": "MCQ",
+      "prompt": "Voir un Bitmap Heap Scan au lieu d'un Index Scan vous apprend quoi sur votre condition ?",
+      "justification": "Le Bitmap Heap Scan indique une sélectivité moyenne : la condition ramène beaucoup de lignes (pas très sélective), ce qui oriente directement l'optimisation.",
+      "remediation": "Revois l'exemple de « Seq Scan, Index Scan, Bitmap, Index-Only ».",
+      "options": [
+        { "label": "La condition n'est pas très sélective (beaucoup de lignes ramenées)", "correct": true },
+        { "label": "La condition est extrêmement sélective (une seule ligne)", "correct": false },
+        { "label": "L'index est corrompu", "correct": false },
+        { "label": "La table n'a aucune statistique", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 3,
+      "subtheme": "buffers-option",
+      "type": "MCQ",
+      "prompt": "Qu'ajoute l'option `BUFFERS` à `EXPLAIN (ANALYZE, BUFFERS)` ?",
+      "justification": "`BUFFERS` ajoute le détail des lectures : combien de blocs ont été trouvés en cache (chauds, rapides) et combien ont dû être lus sur disque (froids), ce qui distingue une lenteur d'indexation d'une lenteur de données froides.",
+      "remediation": "Revois « Pour aller plus loin » et l'option BUFFERS.",
+      "options": [
+        { "label": "Le détail des blocs lus en cache versus lus sur disque", "correct": true },
+        { "label": "La liste des utilisateurs connectés", "correct": false },
+        { "label": "Le nombre d'index de la base", "correct": false },
+        { "label": "Le mot de passe de la connexion", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 3,
+      "subtheme": "corr-cache-chaud-froid",
+      "type": "TRUE_FALSE",
+      "prompt": "Deux exécutions identiques peuvent afficher des temps très différents parce que la première lit sur disque (froid) et la seconde depuis le cache (chaud).",
+      "justification": "Vrai : `BUFFERS` révèle cet écart. La première exécution lit des blocs froids sur disque ; la seconde les retrouve en cache, d'où un temps bien plus court, sans changer une ligne de SQL.",
+      "remediation": "Revois l'exemple BUFFERS cache chaud vs disque froid.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 3,
+      "subtheme": "autovacuum-apres-import",
+      "type": "TRUE_FALSE",
+      "prompt": "Après un gros import, il vaut mieux attendre que l'autovacuum rafraîchisse les statistiques plutôt que de lancer `ANALYZE` soi-même.",
+      "justification": "Faux : l'autovacuum finit par le faire, mais après un import massif on ne l'attend pas ; on lance `ANALYZE` (ou `VACUUM ANALYZE`) immédiatement pour éviter un mauvais plan entre-temps.",
+      "remediation": "Revois l'exercice : après un gros import, lancer ANALYZE sans attendre l'autovacuum.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 3,
+      "subtheme": "strategies-jointure",
+      "type": "MULTI",
+      "prompt": "Quelles sont les trois stratégies de jointure parmi lesquelles le planner choisit ? (plusieurs réponses)",
+      "justification": "Le planner choisit entre Nested Loop, Hash Join et Merge Join. « Bitmap Join » n'est pas une stratégie de jointure.",
+      "remediation": "Revois les trois stratégies de jointure : Nested Loop, Hash Join, Merge Join.",
+      "options": [
+        { "label": "Nested Loop", "correct": true },
+        { "label": "Hash Join", "correct": true },
+        { "label": "Merge Join", "correct": true },
+        { "label": "Bitmap Join", "correct": false }
+      ]
+    },
+    {
+      "competency": "plans-et-planner",
+      "difficulty": 3,
+      "subtheme": "diagnostic-plan",
+      "type": "MULTI",
+      "prompt": "Face à un plan lent, quels diagnostics et correctifs sont pertinents ? (plusieurs réponses)",
+      "justification": "Vérifier si les statistiques sont à jour (et lancer `ANALYZE`), lire les scans et stratégies choisis, et utiliser `EXPLAIN (ANALYZE, BUFFERS)` sont des réflexes sains. Désactiver le planner n'est pas une option offerte ici.",
+      "remediation": "Revois la démarche de diagnostic via EXPLAIN et les statistiques.",
+      "options": [
+        { "label": "Vérifier et rafraîchir les statistiques avec `ANALYZE`", "correct": true },
+        { "label": "Lire les types de scan et de jointure retenus", "correct": true },
+        { "label": "Utiliser `EXPLAIN (ANALYZE, BUFFERS)` pour voir cache/disque", "correct": true },
+        { "label": "Supprimer définitivement le planner de PostgreSQL", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 1,
+      "subtheme": "definition-n1",
+      "type": "MCQ",
+      "prompt": "En quoi consiste le problème N+1 ?",
+      "justification": "Le N+1 : 1 requête pour charger une liste, puis 1 requête par élément de la liste pour ses détails, soit 1 + N requêtes.",
+      "remediation": "Revois « 1 + N requêtes ».",
+      "options": [
+        { "label": "1 requête pour une liste, puis 1 requête par élément de la liste", "correct": true },
+        { "label": "N requêtes exécutées en une seule passe optimisée", "correct": false },
+        { "label": "Une requête qui renvoie N fois trop de colonnes", "correct": false },
+        { "label": "N insertions suivies d'une lecture unique", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 1,
+      "subtheme": "compte-requetes",
+      "type": "MCQ",
+      "prompt": "Une page affichant 200 commandes déclenche 201 requêtes SQL. De quoi s'agit-il ?",
+      "justification": "C'est un N+1 typique : 1 requête pour la liste + 1 requête par commande (200), soit 201 au total.",
+      "remediation": "Revois l'exercice N+1 : 200 commandes → 201 requêtes.",
+      "options": [
+        { "label": "D'un problème N+1", "correct": true },
+        { "label": "D'un index manquant unique", "correct": false },
+        { "label": "D'un timeout en cascade", "correct": false },
+        { "label": "D'un épuisement du pool de connexions", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 1,
+      "subtheme": "symptome-n1",
+      "type": "MCQ",
+      "prompt": "Quel est le symptôme typique d'un N+1 ?",
+      "justification": "Le symptôme typique est une page dont la lenteur augmente avec la quantité de données affichées : invisible avec 5 éléments, catastrophique avec 5000.",
+      "remediation": "Revois « Symptôme typique » du N+1.",
+      "options": [
+        { "label": "Une page dont la lenteur augmente avec la quantité de données affichées", "correct": true },
+        { "label": "Une page toujours lente, quel que soit le volume", "correct": false },
+        { "label": "Une erreur qui bloque toute écriture", "correct": false },
+        { "label": "Une page rapide qui devient soudainement vide", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 1,
+      "subtheme": "detecter-logs",
+      "type": "MCQ",
+      "prompt": "Comment détecter simplement un N+1 ?",
+      "justification": "On compte le nombre de requêtes déclenchées par une seule action : les logs SQL ou des métriques applicatives le révèlent immédiatement.",
+      "remediation": "Revois « Détecter et corriger » : compter les requêtes dans les logs SQL.",
+      "options": [
+        { "label": "Compter les requêtes déclenchées par une action via les logs SQL", "correct": true },
+        { "label": "Mesurer la taille du disque occupé par les index", "correct": false },
+        { "label": "Vérifier le nombre de colonnes de la table", "correct": false },
+        { "label": "Compter les connexions ouvertes au démarrage", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 1,
+      "subtheme": "pg-stat-statements",
+      "type": "MCQ",
+      "prompt": "Quel outil PostgreSQL agrège, pour chaque type de requête, le temps total passé et le nombre d'appels ?",
+      "justification": "`pg_stat_statements` est l'extension de référence : elle agrège par type de requête le temps total et le nombre d'appels, révélant les vraies coupables.",
+      "remediation": "Revois « Repérer les requêtes lentes » et pg_stat_statements.",
+      "options": [
+        { "label": "`pg_stat_statements`", "correct": true },
+        { "label": "`EXPLAIN`", "correct": false },
+        { "label": "`CREATE INDEX`", "correct": false },
+        { "label": "`pg_trgm`", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 1,
+      "subtheme": "jointure-fix",
+      "type": "MCQ",
+      "prompt": "Quelle est la solution la plus fréquente pour corriger un N+1 ?",
+      "justification": "La jointure (`JOIN`) : au lieu de N requêtes, on demande la liste et ses détails en une seule requête qui relie les deux tables.",
+      "remediation": "Revois « La jointure » comme correctif principal du N+1.",
+      "options": [
+        { "label": "Charger la liste et ses détails en une seule requête avec un JOIN", "correct": true },
+        { "label": "Ajouter un cache Redis avant tout", "correct": false },
+        { "label": "Augmenter la taille du pool de connexions", "correct": false },
+        { "label": "Supprimer tous les index concernés", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 1,
+      "subtheme": "orm-masque",
+      "type": "TRUE_FALSE",
+      "prompt": "Un ORM trop automatique peut masquer un N+1 en déclenchant une requête cachée chaque fois qu'on lit une propriété liée.",
+      "justification": "Vrai : le N+1 est souvent masqué par un ORM qui lance une requête cachée dès qu'on accède à une propriété liée, sans qu'on s'en aperçoive.",
+      "remediation": "Revois le rôle de l'ORM dans l'origine du N+1.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 1,
+      "subtheme": "n1-invisible-dev",
+      "type": "TRUE_FALSE",
+      "prompt": "Un N+1 est souvent invisible en développement avec peu de données de test.",
+      "justification": "Vrai : avec 5 éléments de test, 6 requêtes passent inaperçues ; en production avec 5000 éléments, c'est 5001 requêtes et la page s'écroule.",
+      "remediation": "Revois pourquoi le N+1 est invisible en développement.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 1,
+      "subtheme": "correctifs-n1",
+      "type": "MULTI",
+      "prompt": "Quelles sont des façons valables de corriger un N+1 ? (plusieurs réponses)",
+      "justification": "La jointure, le chargement par lots (`WHERE id IN (...)`) et la dénormalisation prudente corrigent un N+1. Augmenter le nombre de colonnes affichées n'a rien à voir.",
+      "remediation": "Revois les trois correctifs du N+1 : JOIN, batching, dénormalisation prudente.",
+      "options": [
+        { "label": "Charger via une jointure (`JOIN`)", "correct": true },
+        { "label": "Charger par lots avec `WHERE id IN (1, 2, 3, …)`", "correct": true },
+        { "label": "Dénormaliser prudemment pour éviter une jointure répétée", "correct": true },
+        { "label": "Afficher davantage de colonnes par ligne", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 1,
+      "subtheme": "outils-detection",
+      "type": "MULTI",
+      "prompt": "Quels outils aident à repérer les requêtes problématiques en production ? (plusieurs réponses)",
+      "justification": "Les logs SQL, les métriques applicatives, `pg_stat_statements` et le slow query log aident à repérer les requêtes problématiques. La couleur du thème de l'IDE n'y contribue pas.",
+      "remediation": "Revois les outils de profiling : logs SQL, métriques, pg_stat_statements, slow query log.",
+      "options": [
+        { "label": "Les logs SQL", "correct": true },
+        { "label": "`pg_stat_statements`", "correct": true },
+        { "label": "Le slow query log", "correct": true },
+        { "label": "Le thème de couleurs de l'IDE", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 2,
+      "subtheme": "batching",
+      "type": "MCQ",
+      "prompt": "En quoi consiste le chargement par lots (batching) pour corriger un N+1 ?",
+      "justification": "Le batching récupère d'abord la liste, puis charge tous les détails manquants en une requête groupée avec `WHERE id IN (1, 2, 3, …)`, au lieu d'une requête par identifiant.",
+      "remediation": "Revois « Le chargement par lots » dans « Détecter et corriger ».",
+      "options": [
+        { "label": "Charger tous les détails en une requête groupée `WHERE id IN (...)`", "correct": true },
+        { "label": "Exécuter chaque requête deux fois pour fiabiliser", "correct": false },
+        { "label": "Mettre chaque requête dans une transaction séparée", "correct": false },
+        { "label": "Ajouter un index sur chaque colonne affichée", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 2,
+      "subtheme": "cache-apres-n1",
+      "type": "MCQ",
+      "prompt": "Faut-il corriger un N+1 avant ou après avoir posé un cache par-dessus ?",
+      "justification": "Il faut régler le N+1 avant de poser un cache : cacher par-dessus un N+1 ne fait que « cacher la poussière sous le tapis » ; régler le N+1 rapporte souvent plus qu'un cache.",
+      "remediation": "Revois la « Règle d'ordre » : régler le N+1 avant de cacher.",
+      "options": [
+        { "label": "Avant : régler le N+1 d'abord, cacher ensuite", "correct": true },
+        { "label": "Après : le cache règle le N+1 à lui seul", "correct": false },
+        { "label": "Peu importe, les deux sont équivalents", "correct": false },
+        { "label": "Jamais : un N+1 ne se corrige pas", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 2,
+      "subtheme": "cout-total-vs-unitaire",
+      "type": "MCQ",
+      "prompt": "Pourquoi une requête de 20 ms exécutée 100 000 fois peut-elle coûter plus qu'une requête de 2 s lancée 3 fois par jour ?",
+      "justification": "Le coût total prime : 20 ms × 100 000 dépasse largement 2 s × 3. La requête la plus coûteuse au total n'est pas forcément la plus lente prise une fois.",
+      "remediation": "Revois « la requête la plus coûteuse au total n'est pas la plus lente une fois ».",
+      "options": [
+        { "label": "Parce que le coût total dépend du temps unitaire multiplié par le nombre d'appels", "correct": true },
+        { "label": "Parce qu'une requête courte est toujours mal écrite", "correct": false },
+        { "label": "Parce que 100 000 appels créent 100 000 index", "correct": false },
+        { "label": "Parce que la requête de 2 s n'est jamais comptabilisée", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 2,
+      "subtheme": "pool-epuise",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que l'épuisement du pool de connexions ?",
+      "justification": "Le pool est un stock limité de connexions partagées. Si trop de requêtes lentes retiennent ces connexions en même temps, il n'en reste plus de libre et les nouvelles demandes attendent.",
+      "remediation": "Revois « L'épuisement du pool de connexions » dans les défaillances typiques.",
+      "options": [
+        { "label": "Trop de requêtes lentes retiennent les connexions, les nouvelles demandes attendent", "correct": true },
+        { "label": "La base supprime automatiquement les connexions inactives sans impact", "correct": false },
+        { "label": "Le pool double de taille à chaque requête", "correct": false },
+        { "label": "Les index saturent le disque", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 2,
+      "subtheme": "verrous-transaction-longue",
+      "type": "MCQ",
+      "prompt": "Pourquoi une transaction longue est-elle dangereuse pour les autres requêtes ?",
+      "justification": "La base verrouille les lignes qu'une transaction modifie. Une transaction longue garde ses verrous longtemps et bloque les autres opérations qui veulent les mêmes lignes.",
+      "remediation": "Revois « Les verrous » : une transaction longue retient ses verrous.",
+      "options": [
+        { "label": "Elle garde ses verrous longtemps et bloque les autres opérations", "correct": true },
+        { "label": "Elle supprime les index pendant son exécution", "correct": false },
+        { "label": "Elle vide le cache de la base", "correct": false },
+        { "label": "Elle force un Seq Scan sur toutes les tables", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 2,
+      "subtheme": "slow-query-log",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un slow query log ?",
+      "justification": "Le slow query log est un journal qui enregistre automatiquement toute requête dépassant un seuil de durée (par exemple 500 ms), utile pour attraper les cas ponctuels.",
+      "remediation": "Revois la définition du slow query log.",
+      "options": [
+        { "label": "Un journal des requêtes dépassant un seuil de durée", "correct": true },
+        { "label": "Un index spécial pour les requêtes lentes", "correct": false },
+        { "label": "Un cache qui stocke les requêtes rapides", "correct": false },
+        { "label": "Une sauvegarde des plans d'exécution", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 2,
+      "subtheme": "n1-plus-rentable",
+      "type": "TRUE_FALSE",
+      "prompt": "Régler un N+1 rapporte souvent plus que d'ajouter un cache par-dessus le problème.",
+      "justification": "Vrai : régler un N+1 est généralement plus rentable et durable qu'un cache posé par-dessus, qui ne fait que masquer la cause.",
+      "remediation": "Revois la « Règle d'ordre » : corriger le N+1 avant de cacher.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 2,
+      "subtheme": "intuition-vs-mesure",
+      "type": "TRUE_FALSE",
+      "prompt": "En production, il vaut mieux deviner ce qui est lent à partir de son intuition plutôt que de mesurer.",
+      "justification": "Faux : en production on ne devine pas, on mesure. L'intuition se trompe souvent, les chiffres jamais.",
+      "remediation": "Revois « on ne devine pas ce qui est lent : on mesure ».",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 2,
+      "subtheme": "defaillances-typiques",
+      "type": "MULTI",
+      "prompt": "Quelles sont des défaillances typiques d'une base qui se dégrade ? (plusieurs réponses)",
+      "justification": "L'épuisement du pool de connexions, les verrous retenus par une transaction longue, le bloat MVCC (autovacuum en retard) et les timeouts en cascade sont des défaillances typiques. L'augmentation du nombre de colonnes affichées n'en est pas une.",
+      "remediation": "Revois « Les défaillances typiques ».",
+      "options": [
+        { "label": "L'épuisement du pool de connexions", "correct": true },
+        { "label": "Les verrous retenus par une transaction longue", "correct": true },
+        { "label": "Le bloat MVCC quand l'autovacuum prend du retard", "correct": true },
+        { "label": "L'ajout de colonnes dans l'affichage de la page", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 2,
+      "subtheme": "lecture-pg-stat",
+      "type": "MULTI",
+      "prompt": "Que fournit `pg_stat_statements` pour chaque type de requête ? (plusieurs réponses)",
+      "justification": "L'extension cumule le temps total passé et le nombre d'appels par type de requête, ce qui permet de repérer les vraies coupables. Elle ne fournit pas le nom de l'utilisateur OS ni la température du serveur.",
+      "remediation": "Revois ce qu'agrège pg_stat_statements : temps total et nombre d'appels.",
+      "options": [
+        { "label": "Le temps total passé", "correct": true },
+        { "label": "Le nombre d'appels", "correct": true },
+        { "label": "La possibilité d'identifier les requêtes les plus coûteuses au total", "correct": true },
+        { "label": "La température physique du serveur", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 3,
+      "subtheme": "ordre-optimisations",
+      "type": "MCQ",
+      "prompt": "Quel est le premier geste dans l'ordre des optimisations ?",
+      "justification": "L'ordre commence par supprimer le travail inutile : régler les N+1, arrêter de sur-fetcher, éviter le `SELECT *`. Vient ensuite indexer, puis cacher, puis paralléliser/répliquer.",
+      "remediation": "Revois « L'ordre des optimisations » : d'abord supprimer le travail inutile.",
+      "options": [
+        { "label": "Supprimer le travail inutile (N+1, sur-fetch, SELECT *)", "correct": true },
+        { "label": "Monter un cluster Redis distribué", "correct": false },
+        { "label": "Mettre en place la réplication en lecture", "correct": false },
+        { "label": "Ajouter des serveurs supplémentaires", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 3,
+      "subtheme": "goulot-prouve",
+      "type": "MCQ",
+      "prompt": "Quel principe commande tout le travail d'optimisation ?",
+      "justification": "On optimise le goulot d'étranglement prouvé par la mesure, pas celui qu'on imagine. Le bottleneck est l'endroit précis qui limite toute la chaîne.",
+      "remediation": "Revois « on optimise le goulot d'étranglement prouvé, pas celui qu'on imagine ».",
+      "options": [
+        { "label": "Optimiser le goulot d'étranglement prouvé par la mesure", "correct": true },
+        { "label": "Optimiser d'abord le composant le plus récent", "correct": false },
+        { "label": "Ajouter de la puissance partout en préventif", "correct": false },
+        { "label": "Réécrire systématiquement toutes les requêtes", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 3,
+      "subtheme": "mesurer-avant-cacher",
+      "type": "MCQ",
+      "prompt": "Une API est lente. Faut-il ajouter un cache Redis ou d'abord analyser avec `pg_stat_statements` et `EXPLAIN` ?",
+      "justification": "On mesure d'abord : on identifie souvent un index manquant ou un N+1, dont la correction est simple et durable. Cacher par-dessus une requête mal fichue masque le problème et complique l'invalidation.",
+      "remediation": "Revois l'exercice de « Modes de défaillance & profiling ».",
+      "options": [
+        { "label": "D'abord mesurer avec pg_stat_statements et EXPLAIN", "correct": true },
+        { "label": "Ajouter Redis tout de suite, sans mesurer", "correct": false },
+        { "label": "Supprimer les index pour accélérer", "correct": false },
+        { "label": "Augmenter le timeout global", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 3,
+      "subtheme": "transaction-oubliee",
+      "type": "MCQ",
+      "prompt": "Une transaction oubliée ouverte pendant 10 minutes rend toute l'API lente. Par quel enchaînement ?",
+      "justification": "La transaction bloque une ligne très demandée via ses verrous ; des dizaines de requêtes s'empilent derrière, saturent le pool de connexions, et toute l'API devient lente, alors qu'une seule transaction est en cause.",
+      "remediation": "Revois l'exemple de la transaction oubliée qui bloque une ligne et sature le pool.",
+      "options": [
+        { "label": "Elle bloque une ligne via ses verrous, les requêtes s'empilent et saturent le pool", "correct": true },
+        { "label": "Elle supprime tous les index de la base", "correct": false },
+        { "label": "Elle vide le cache disque de PostgreSQL", "correct": false },
+        { "label": "Elle force un ANALYZE permanent", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 3,
+      "subtheme": "bloat-mvcc",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le bloat MVCC dans PostgreSQL ?",
+      "justification": "PostgreSQL ne modifie pas une ligne sur place : il crée une nouvelle version et laisse l'ancienne, qu'autovacuum doit recycler. Si ce nettoyage prend du retard, les anciennes versions s'accumulent (le bloat) et tout ralentit.",
+      "remediation": "Revois « Le bloat MVCC ».",
+      "options": [
+        { "label": "L'accumulation d'anciennes versions de lignes quand l'autovacuum est en retard", "correct": true },
+        { "label": "La fragmentation du pool de connexions", "correct": false },
+        { "label": "La duplication volontaire des index", "correct": false },
+        { "label": "Un cache saturé de requêtes lentes", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 3,
+      "subtheme": "select-star",
+      "type": "MCQ",
+      "prompt": "Pourquoi préférer la liste précise des colonnes au `SELECT *` dans l'optimisation ?",
+      "justification": "Le `SELECT *` ramène toutes les colonnes, y compris celles dont on n'a pas besoin (sur-fetch). Lister précisément les colonnes utiles réduit le travail inutile et facilite même les index-only scans.",
+      "remediation": "Revois « éviter le SELECT * » dans l'ordre des optimisations.",
+      "options": [
+        { "label": "`SELECT *` ramène des colonnes inutiles (sur-fetch) qu'on peut éviter", "correct": true },
+        { "label": "`SELECT *` est interdit par PostgreSQL", "correct": false },
+        { "label": "`SELECT *` empêche toute mise en cache", "correct": false },
+        { "label": "La liste précise crée automatiquement un index", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 3,
+      "subtheme": "cause-majoritaire",
+      "type": "TRUE_FALSE",
+      "prompt": "Un index manquant ou un N+1 est la cause de la majorité des lenteurs, bien avant toute réécriture exotique.",
+      "justification": "Vrai : dans la grande majorité des cas, un index manquant ou un N+1 explique la lenteur, et sa correction précède toute optimisation exotique.",
+      "remediation": "Revois « Un index manquant ou un N+1 est la cause de la majorité des lenteurs ».",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 3,
+      "subtheme": "cache-chaud-stable",
+      "type": "TRUE_FALSE",
+      "prompt": "On cache en priorité ce qui est chaud (très demandé) et stable (qui change peu).",
+      "justification": "Vrai : l'étape « cacher » cible ce qui est chaud et stable, pour ne pas le recalculer à chaque fois ; cacher des données volatiles complique l'invalidation.",
+      "remediation": "Revois l'étape « Cacher ce qui est chaud et stable ».",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 3,
+      "subtheme": "ordre-complet",
+      "type": "MULTI",
+      "prompt": "Dans l'ordre des optimisations, quelles étapes viennent avant d'ajouter des serveurs ou de cacher partout ? (plusieurs réponses)",
+      "justification": "On supprime d'abord le travail inutile (N+1, sur-fetch, SELECT *), puis on indexe ce qui est filtré/joint/trié, et on s'appuie sur la mesure du goulot. Monter un cluster Redis distribué n'est pas une étape préalable.",
+      "remediation": "Revois l'ordre des optimisations : travail inutile, puis index, puis cache, puis scalabilité.",
+      "options": [
+        { "label": "Supprimer le travail inutile (N+1, sur-fetch, SELECT *)", "correct": true },
+        { "label": "Indexer ce qui est filtré, joint ou trié", "correct": true },
+        { "label": "Mesurer pour identifier le goulot d'étranglement réel", "correct": true },
+        { "label": "Monter d'emblée un cluster Redis distribué", "correct": false }
+      ]
+    },
+    {
+      "competency": "n-plus-un-et-profiling",
+      "difficulty": 3,
+      "subtheme": "signatures-defaillances",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur les défaillances typiques sont correctes ? (plusieurs réponses)",
+      "justification": "Les requêtes lentes peuvent retenir les connexions du pool, une transaction longue bloque via ses verrous, et les timeouts s'accumulent en cascade quand une dépendance ralentit. Le bloat ne se résorbe pas en multipliant les index.",
+      "remediation": "Revois les signatures des défaillances typiques dans les métriques.",
+      "options": [
+        { "label": "Des requêtes lentes peuvent épuiser le pool de connexions", "correct": true },
+        { "label": "Une transaction longue bloque les autres via ses verrous", "correct": true },
+        { "label": "Des timeouts peuvent tomber en cascade quand une dépendance ralentit", "correct": true },
+        { "label": "On résorbe le bloat MVCC en ajoutant des index", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 1,
+      "subtheme": "btree-usages",
+      "type": "MCQ",
+      "prompt": "Pour quels usages le B-tree est-il excellent ?",
+      "justification": "Le B-tree est excellent pour l'égalité (`=`), les plages (`<`, `>`, `BETWEEN`) et le tri. Il couvre environ 90 % des besoins.",
+      "remediation": "Revois « Le B-tree n'est pas le seul » : égalité, plages et tri.",
+      "options": [
+        { "label": "L'égalité, les plages et le tri", "correct": true },
+        { "label": "La recherche de sous-chaîne `LIKE '%mot%'`", "correct": false },
+        { "label": "Les requêtes géométriques sur une carte", "correct": false },
+        { "label": "L'indexation du contenu JSON multi-valué", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 1,
+      "subtheme": "gin-multivalue",
+      "type": "MCQ",
+      "prompt": "Quel type d'index convient au contenu multi-valué comme `jsonb`, les tableaux ou le plein-texte ?",
+      "justification": "GIN est fait pour le contenu multi-valué : colonnes `jsonb` (opérateur `@>`), tableaux, recherche plein-texte (`tsvector`) et trigrammes (`pg_trgm`).",
+      "remediation": "Revois « GIN » pour le contenu multi-valué.",
+      "options": [
+        { "label": "GIN", "correct": true },
+        { "label": "B-tree", "correct": false },
+        { "label": "Hash", "correct": false },
+        { "label": "BRIN", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 1,
+      "subtheme": "brin-usage",
+      "type": "MCQ",
+      "prompt": "Quel index est minuscule et efficace sur de très grandes tables naturellement ordonnées (par date, par exemple) ?",
+      "justification": "BRIN est fait pour les très grandes tables naturellement ordonnées (journaux rangés par date) : il est minuscule et étonnamment efficace quand les données arrivent déjà dans l'ordre.",
+      "remediation": "Revois « BRIN » pour les grandes tables ordonnées.",
+      "options": [
+        { "label": "BRIN", "correct": true },
+        { "label": "GIN", "correct": false },
+        { "label": "GiST", "correct": false },
+        { "label": "Hash", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 1,
+      "subtheme": "gist-usage",
+      "type": "MCQ",
+      "prompt": "Quel index convient au géométrique/spatial et aux plages qui se chevauchent ?",
+      "justification": "GiST est fait pour le géométrique/spatial (points, zones sur une carte) et les plages qui se chevauchent (par exemple des créneaux de réservation).",
+      "remediation": "Revois « GiST » pour le spatial et les plages qui se chevauchent.",
+      "options": [
+        { "label": "GiST", "correct": true },
+        { "label": "BRIN", "correct": false },
+        { "label": "Hash", "correct": false },
+        { "label": "B-tree", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 1,
+      "subtheme": "hash-usage",
+      "type": "MCQ",
+      "prompt": "Quel index est dédié à l'égalité pure (`=` uniquement, jamais de plage ni de tri) ?",
+      "justification": "L'index Hash est dédié à l'égalité pure (`=`), sans gestion des plages ni du tri.",
+      "remediation": "Revois « Hash » pour l'égalité pure.",
+      "options": [
+        { "label": "Hash", "correct": true },
+        { "label": "BRIN", "correct": false },
+        { "label": "GiST", "correct": false },
+        { "label": "GIN", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 1,
+      "subtheme": "index-partiel-def",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un index partiel ?",
+      "justification": "Un index partiel n'indexe qu'un sous-ensemble des lignes, choisi par une condition `WHERE` (par exemple `WHERE status = 'ACTIVE'`), ce qui le rend plus petit et plus rapide.",
+      "remediation": "Revois « L'index partiel ».",
+      "options": [
+        { "label": "Un index qui ne couvre qu'un sous-ensemble de lignes défini par un `WHERE`", "correct": true },
+        { "label": "Un index qui n'indexe qu'une partie de chaque valeur", "correct": false },
+        { "label": "Un index temporaire supprimé après chaque requête", "correct": false },
+        { "label": "Un index qui ne fonctionne que la moitié du temps", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 1,
+      "subtheme": "btree-90pct",
+      "type": "TRUE_FALSE",
+      "prompt": "Le B-tree couvre à lui seul environ 90 % des besoins d'indexation.",
+      "justification": "Vrai : le B-tree est l'outil pris 9 fois sur 10 ; il couvre l'égalité, les plages et le tri, soit la grande majorité des besoins.",
+      "remediation": "Revois « Il couvre environ 90 % des besoins ».",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 1,
+      "subtheme": "hash-pas-de-tri",
+      "type": "TRUE_FALSE",
+      "prompt": "Un index Hash permet de trier les résultats et de filtrer sur des plages de valeurs.",
+      "justification": "Faux : l'index Hash ne gère que l'égalité pure (`=`), jamais les plages ni le tri.",
+      "remediation": "Revois les limites de l'index Hash.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 1,
+      "subtheme": "familles-index",
+      "type": "MULTI",
+      "prompt": "Parmi ces types, lesquels sont des familles d'index proposées par PostgreSQL ? (plusieurs réponses)",
+      "justification": "GIN, GiST, BRIN et Hash sont des familles d'index PostgreSQL (en plus du B-tree). « TRIE » n'est pas un type d'index PostgreSQL mentionné ici.",
+      "remediation": "Revois les familles d'index : B-tree, GIN, GiST, BRIN, Hash.",
+      "options": [
+        { "label": "GIN", "correct": true },
+        { "label": "GiST", "correct": true },
+        { "label": "BRIN", "correct": true },
+        { "label": "TRIE", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 1,
+      "subtheme": "variantes-index",
+      "type": "MULTI",
+      "prompt": "Quelles variantes d'index permettent de cibler un index plus petit ou plus adapté ? (plusieurs réponses)",
+      "justification": "L'index partiel (sous-ensemble de lignes), l'index d'expression (résultat d'une fonction) et l'index couvrant (`INCLUDE`) sont des variantes qui affinent l'indexation. « Index aléatoire » n'existe pas.",
+      "remediation": "Revois les variantes : index partiel, d'expression, couvrant.",
+      "options": [
+        { "label": "L'index partiel", "correct": true },
+        { "label": "L'index d'expression", "correct": true },
+        { "label": "L'index couvrant (`INCLUDE`)", "correct": true },
+        { "label": "L'index aléatoire", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 2,
+      "subtheme": "like-trgm",
+      "type": "MCQ",
+      "prompt": "Une recherche `LIKE '%docker%'` est lente avec un B-tree. Quel index la rend efficace ?",
+      "justification": "Un `LIKE '%docker%'` (fragment n'importe où) est condamné au parcours complet avec un B-tree, mais devient rapide avec un index GIN + extension `pg_trgm` (trigrammes).",
+      "remediation": "Revois l'exemple GIN + pg_trgm pour les recherches par sous-chaîne.",
+      "options": [
+        { "label": "Un index GIN avec l'extension `pg_trgm` (trigrammes)", "correct": true },
+        { "label": "Un index Hash sur la colonne", "correct": false },
+        { "label": "Un index BRIN sur la colonne", "correct": false },
+        { "label": "Un second index B-tree redondant", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 2,
+      "subtheme": "index-expression",
+      "type": "MCQ",
+      "prompt": "Quel index rend la requête `WHERE lower(email) = …` indexable ?",
+      "justification": "Un index d'expression `CREATE INDEX ON users(lower(email))` indexe le résultat de la fonction et rend la requête `WHERE lower(email) = …` indexable.",
+      "remediation": "Revois « L'index d'expression ».",
+      "options": [
+        { "label": "Un index d'expression sur `lower(email)`", "correct": true },
+        { "label": "Un index Hash sur `email`", "correct": false },
+        { "label": "Un index partiel `WHERE email IS NOT NULL`", "correct": false },
+        { "label": "Un index BRIN sur `email`", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 2,
+      "subtheme": "index-partiel-interet",
+      "type": "MCQ",
+      "prompt": "Quel est l'intérêt principal d'un index partiel `WHERE status = 'EN_ATTENTE'` sur une table de 50 M de lignes dont 2 % en attente ?",
+      "justification": "L'index partiel n'indexe que les 2 % de lignes concernées : il tient dans un mouchoir de poche et répond instantanément, là où un index complet serait 50 fois plus gros pour rien.",
+      "remediation": "Revois l'exemple de l'index partiel sur le statut EN_ATTENTE.",
+      "options": [
+        { "label": "Un index bien plus petit et rapide, limité aux lignes réellement interrogées", "correct": true },
+        { "label": "Un index qui indexe aussi les 98 % restants par sécurité", "correct": false },
+        { "label": "Un index qui supprime les lignes non en attente", "correct": false },
+        { "label": "Un index qui désactive les écritures sur la table", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 2,
+      "subtheme": "include-covering",
+      "type": "MCQ",
+      "prompt": "Que fait la clause `INCLUDE` dans `CREATE INDEX ... (user_id) INCLUDE (roadmap_id, last_activity_at)` ?",
+      "justification": "`INCLUDE` ajoute des colonnes « payload » à l'index sans les indexer. Si la requête ne lit que ces colonnes, PostgreSQL fait un Index Only Scan sans ouvrir la table.",
+      "remediation": "Revois la section CODE « Index couvrant & index-only scan ».",
+      "options": [
+        { "label": "Elle ajoute des colonnes payload à l'index pour permettre un Index Only Scan", "correct": true },
+        { "label": "Elle indexe ces colonnes comme clés de recherche principales", "correct": false },
+        { "label": "Elle exclut ces colonnes de la table", "correct": false },
+        { "label": "Elle crée un index séparé par colonne incluse", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 2,
+      "subtheme": "jsonb-operateur",
+      "type": "MCQ",
+      "prompt": "Quel opérateur, associé à un index GIN sur une colonne `jsonb`, teste qu'un document « contient » une valeur ?",
+      "justification": "L'opérateur `@>` (« contient ») sur une colonne `jsonb` est accéléré par un index GIN.",
+      "remediation": "Revois GIN et l'opérateur `@>` pour jsonb.",
+      "options": [
+        { "label": "`@>`", "correct": true },
+        { "label": "`=` uniquement", "correct": false },
+        { "label": "`BETWEEN`", "correct": false },
+        { "label": "`LIKE`", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 2,
+      "subtheme": "btree-prefixe-like",
+      "type": "MCQ",
+      "prompt": "Un B-tree sur `titre` accélère-t-il `WHERE titre LIKE 'docker%'` ?",
+      "justification": "Oui : un B-tree accélère les recherches par préfixe (`LIKE 'docker%'`), car elles respectent l'ordre lexicographique. En revanche il n'aide pas `LIKE '%docker%'` (joker en tête).",
+      "remediation": "Revois la différence entre préfixe (LIKE 'docker%') et joker en tête (%docker%).",
+      "options": [
+        { "label": "Oui, le B-tree accélère les recherches par préfixe", "correct": true },
+        { "label": "Non, le B-tree n'accélère aucun LIKE", "correct": false },
+        { "label": "Non, il faut toujours un GIN pour un LIKE", "correct": false },
+        { "label": "Oui, mais seulement avec un index Hash", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 2,
+      "subtheme": "index-only-heap",
+      "type": "TRUE_FALSE",
+      "prompt": "Lors d'un Index Only Scan, PostgreSQL peut répondre sans ouvrir la table (le heap).",
+      "justification": "Vrai : si toutes les colonnes demandées sont dans l'index (par exemple grâce à `INCLUDE`), le moteur fait un Index Only Scan et n'ouvre pas le heap.",
+      "remediation": "Revois « Index Only Scan » et l'index couvrant.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 2,
+      "subtheme": "btree-like-joker",
+      "type": "TRUE_FALSE",
+      "prompt": "Un B-tree accélère efficacement une recherche `LIKE '%docker%'` avec un joker en tête.",
+      "justification": "Faux : un joker en tête (`%docker%`) casse l'ordre lexicographique dont dépend le B-tree ; il faut un index GIN + `pg_trgm`.",
+      "remediation": "Revois pourquoi le joker en tête empêche le B-tree d'aider.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 2,
+      "subtheme": "gin-contenus",
+      "type": "MULTI",
+      "prompt": "Quels contenus un index GIN sert-il à indexer efficacement ? (plusieurs réponses)",
+      "justification": "GIN indexe efficacement le `jsonb` (opérateur `@>`), les tableaux, le plein-texte (`tsvector`) et les trigrammes (`pg_trgm`). Il n'est pas le choix pour les plages numériques simples, qui relèvent du B-tree.",
+      "remediation": "Revois les usages de GIN : jsonb, tableaux, plein-texte, trigrammes.",
+      "options": [
+        { "label": "Les colonnes `jsonb`", "correct": true },
+        { "label": "Les tableaux", "correct": true },
+        { "label": "La recherche plein-texte (`tsvector`)", "correct": true },
+        { "label": "Les plages numériques simples (`BETWEEN`)", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 2,
+      "subtheme": "index-expression-usages",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur l'index d'expression sont correctes ? (plusieurs réponses)",
+      "justification": "L'index d'expression indexe le résultat d'une fonction appliquée à la colonne, rend indexable `WHERE lower(email) = …`, et évite de normaliser à l'insertion. Il n'indexe pas « toutes les fonctions possibles » automatiquement.",
+      "remediation": "Revois « L'index d'expression » et son exemple lower(email).",
+      "options": [
+        { "label": "Il indexe le résultat d'une fonction appliquée à la colonne", "correct": true },
+        { "label": "Il rend `WHERE lower(email) = …` indexable", "correct": true },
+        { "label": "Il évite d'avoir à normaliser la valeur à l'insertion", "correct": true },
+        { "label": "Il indexe automatiquement le résultat de toutes les fonctions possibles", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 3,
+      "subtheme": "choix-brin-vs-btree",
+      "type": "MCQ",
+      "prompt": "Une énorme table de journaux insérés strictement par ordre chronologique est filtrée par plages de dates. Quel index minimise l'espace tout en restant efficace ?",
+      "justification": "BRIN est idéal ici : sur une très grande table naturellement ordonnée (par date), il est minuscule et efficace pour les filtres par plage, là où un B-tree serait bien plus volumineux.",
+      "remediation": "Revois « BRIN » pour les grandes tables ordonnées filtrées par plage.",
+      "options": [
+        { "label": "Un index BRIN", "correct": true },
+        { "label": "Un index GIN", "correct": false },
+        { "label": "Un index Hash", "correct": false },
+        { "label": "Un index GiST", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 3,
+      "subtheme": "creneaux-chevauchants",
+      "type": "MCQ",
+      "prompt": "Pour interroger efficacement des créneaux de réservation qui se chevauchent, quel type d'index est adapté ?",
+      "justification": "GiST gère les plages qui se chevauchent (par exemple des créneaux de réservation) ainsi que le spatial, ce que le B-tree ne sait pas faire.",
+      "remediation": "Revois « GiST » pour les plages qui se chevauchent.",
+      "options": [
+        { "label": "GiST", "correct": true },
+        { "label": "Hash", "correct": false },
+        { "label": "BRIN", "correct": false },
+        { "label": "B-tree simple", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 3,
+      "subtheme": "plein-texte",
+      "type": "MCQ",
+      "prompt": "Pour du vrai plein-texte (recherche sur des mots, pas seulement des sous-chaînes), quel index privilégier ?",
+      "justification": "Pour du plein-texte, on utilise un index GIN sur un `tsvector`. Les trigrammes (`pg_trgm`) servent plutôt aux recherches par sous-chaîne `LIKE '%...%'`.",
+      "remediation": "Revois GIN sur tsvector pour le plein-texte.",
+      "options": [
+        { "label": "Un index GIN sur un `tsvector`", "correct": true },
+        { "label": "Un index BRIN sur le texte brut", "correct": false },
+        { "label": "Un index Hash sur chaque mot", "correct": false },
+        { "label": "Un index B-tree sur la colonne texte", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 3,
+      "subtheme": "combiner-partiel-expression",
+      "type": "MCQ",
+      "prompt": "Une table `commandes` est interrogée presque toujours par `WHERE lower(ref) = ? AND status = 'EN_ATTENTE'` (2 % des lignes). Quelle approche est la plus fine ?",
+      "justification": "Combiner un index d'expression (sur `lower(ref)`) et une condition partielle (`WHERE status = 'EN_ATTENTE'`) donne un index à la fois indexable sur la fonction et limité au sous-ensemble utile : petit et ciblé.",
+      "remediation": "Revois la combinaison index d'expression + index partiel.",
+      "options": [
+        { "label": "Un index partiel sur `lower(ref)` restreint par `WHERE status = 'EN_ATTENTE'`", "correct": true },
+        { "label": "Un index BRIN sur `ref`", "correct": false },
+        { "label": "Un index Hash sur `status`", "correct": false },
+        { "label": "Aucun index, pour accélérer les écritures", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 3,
+      "subtheme": "covering-cout",
+      "type": "MCQ",
+      "prompt": "Quel est le compromis d'un index couvrant (avec `INCLUDE`) par rapport à un index simple ?",
+      "justification": "L'index couvrant permet des Index Only Scans (il évite d'ouvrir le heap) mais devient plus gros car il stocke aussi les colonnes payload : gain en lecture ciblée, coût en taille et en maintenance.",
+      "remediation": "Revois le compromis de l'index couvrant : gain Index Only Scan vs taille accrue.",
+      "options": [
+        { "label": "Il permet des Index Only Scans mais occupe plus d'espace", "correct": true },
+        { "label": "Il est toujours plus petit qu'un index simple", "correct": false },
+        { "label": "Il supprime le besoin de statistiques", "correct": false },
+        { "label": "Il accélère toutes les écritures", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 3,
+      "subtheme": "hash-vs-btree-egalite",
+      "type": "MCQ",
+      "prompt": "Pour une colonne interrogée uniquement en égalité et jamais triée ni filtrée par plage, pourquoi le B-tree reste-t-il souvent un choix sûr malgré l'existence du Hash ?",
+      "justification": "Le B-tree gère aussi l'égalité et couvre en plus les plages et le tri si le besoin évolue ; il reste le choix par défaut polyvalent, là où le Hash est strictement limité à l'égalité pure.",
+      "remediation": "Revois la polyvalence du B-tree face au Hash limité à l'égalité.",
+      "options": [
+        { "label": "Le B-tree gère l'égalité et couvre aussi plages et tri si le besoin évolue", "correct": true },
+        { "label": "Le Hash ne gère pas du tout l'égalité", "correct": false },
+        { "label": "Le B-tree est toujours plus petit que le Hash", "correct": false },
+        { "label": "Le Hash corrompt les données en égalité", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 3,
+      "subtheme": "brin-condition",
+      "type": "TRUE_FALSE",
+      "prompt": "L'efficacité d'un index BRIN dépend fortement de la corrélation entre l'ordre physique des lignes et la colonne indexée.",
+      "justification": "Vrai : BRIN est efficace quand les données arrivent déjà dans l'ordre (forte corrélation physique). Sur des données désordonnées, il perd l'essentiel de son intérêt.",
+      "remediation": "Revois pourquoi BRIN suppose des données naturellement ordonnées.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 3,
+      "subtheme": "index-only-colonnes",
+      "type": "TRUE_FALSE",
+      "prompt": "Un Index Only Scan n'est possible que si toutes les colonnes demandées par la requête sont présentes dans l'index.",
+      "justification": "Vrai : dès qu'une colonne demandée n'est pas dans l'index (ni comme clé ni via `INCLUDE`), le moteur doit ouvrir le heap et ce n'est plus un Index Only Scan.",
+      "remediation": "Revois la condition de l'Index Only Scan.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 3,
+      "subtheme": "choix-type-synthese",
+      "type": "MULTI",
+      "prompt": "Associez correctement les besoins aux types d'index. Quelles associations sont justes ? (plusieurs réponses)",
+      "justification": "GIN pour le `jsonb`/plein-texte, GiST pour le spatial et les plages chevauchantes, BRIN pour les grandes tables ordonnées : ces associations sont justes. Hash pour les recherches par sous-chaîne est faux (c'est GIN + pg_trgm).",
+      "remediation": "Revois le tableau mental des types d'index et de leurs usages.",
+      "options": [
+        { "label": "GIN pour le `jsonb` et le plein-texte", "correct": true },
+        { "label": "GiST pour le spatial et les plages qui se chevauchent", "correct": true },
+        { "label": "BRIN pour les très grandes tables naturellement ordonnées", "correct": true },
+        { "label": "Hash pour les recherches par sous-chaîne `LIKE '%...%'`", "correct": false }
+      ]
+    },
+    {
+      "competency": "types-et-variantes-index",
+      "difficulty": 3,
+      "subtheme": "variantes-synthese",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur les variantes d'index sont correctes ? (plusieurs réponses)",
+      "justification": "L'index partiel réduit la taille en ne couvrant qu'un sous-ensemble, l'index d'expression rend indexable un calcul sur la colonne, et l'index couvrant permet des Index Only Scans. Un index partiel n'accélère pas les lignes exclues de sa condition.",
+      "remediation": "Revois les variantes : partiel, d'expression, couvrant.",
+      "options": [
+        { "label": "L'index partiel réduit la taille en ne couvrant qu'un sous-ensemble de lignes", "correct": true },
+        { "label": "L'index d'expression rend indexable un calcul appliqué à la colonne", "correct": true },
+        { "label": "L'index couvrant permet des Index Only Scans", "correct": true },
+        { "label": "Un index partiel accélère aussi les lignes exclues de sa condition `WHERE`", "correct": false }
+      ]
+    }
+  ]
+}

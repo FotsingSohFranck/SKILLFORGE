@@ -1,7 +1,7 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Généralisation par vagues (213/309 faits). 1 banque mastery par nœud (~120 questions, 4 compétences × 3 paliers).
-> `[x]` = banque générée + validée + ingérée. Gabarit : content/mastery/GABARIT-MASTERY.md.
+> ARRÊT décidé par le PO : seuls les parcours ci-dessous sont couverts ; java-17-21, kcna, cka, ckad NON TERMINÉS.
+> 238/309 nœuds avec banque. `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
 - [x] docker/what-are-containers
@@ -238,32 +238,32 @@
 - [x] software-architect/enterprise-software
 
 ## backend (26)
-- [ ] backend/internet
-- [ ] backend/java-language
-- [ ] backend/git
-- [ ] backend/relational-databases
-- [ ] backend/sql-modeling
-- [ ] backend/transactions-acid
-- [ ] backend/indexes-performance
-- [ ] backend/orms
-- [ ] backend/nosql-databases
-- [ ] backend/scaling-databases
-- [ ] backend/rest-apis
-- [ ] backend/api-styles
-- [ ] backend/authentication
-- [ ] backend/web-security
+- [x] backend/internet
+- [x] backend/java-language
+- [x] backend/git
+- [x] backend/relational-databases
+- [x] backend/sql-modeling
+- [x] backend/transactions-acid
+- [x] backend/indexes-performance
+- [x] backend/orms
+- [x] backend/nosql-databases
+- [x] backend/scaling-databases
+- [x] backend/rest-apis
+- [x] backend/api-styles
+- [x] backend/authentication
+- [x] backend/web-security
 - [x] backend/caching
-- [ ] backend/testing
-- [ ] backend/ci-cd
-- [ ] backend/design-principles
-- [ ] backend/architectural-patterns
-- [ ] backend/message-brokers
-- [ ] backend/containerization
-- [ ] backend/web-servers
-- [ ] backend/building-for-scale
-- [ ] backend/observability
-- [ ] backend/real-time
-- [ ] backend/search-engines
+- [x] backend/testing
+- [x] backend/ci-cd
+- [x] backend/design-principles
+- [x] backend/architectural-patterns
+- [x] backend/message-brokers
+- [x] backend/containerization
+- [x] backend/web-servers
+- [x] backend/building-for-scale
+- [x] backend/observability
+- [x] backend/real-time
+- [x] backend/search-engines
 
 ## java-17-21 (26)
 - [ ] java-17-21/installer-jdk

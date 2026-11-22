@@ -1826,8 +1826,19 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
       immédiats, barre de maîtrise, badge Remédiation, écran de résultat), `api/mastery.ts`, route
       `/mastery/:nodeId`, bouton sur `NodePage`. **Démo live validée** (pilote `caching`, GIF capturé).
       Dette : écran de résultat **par compétence** (le step n'expose que la maîtrise globale).
-    - ⬜ **SF-95e — Déploiement** : généraliser aux 311 nœuds par vagues (agents) ; endpoint de disponibilité
-      pour masquer le bouton sur les nœuds sans banque ; durcir validation pivot (≥ M par compétence×palier).
+    - 🚧 **SF-95e — Déploiement (PARTIEL, arrêté par décision PO)** : généralisation des épreuves de maîtrise
+      (1 banque mastery par nœud, ~120 questions, 4 compétences × 3 paliers, mix 6 MCQ/2 TF/2 MULTI) menée
+      par vagues d'agents parallèles. **Décision PO : on finit uniquement le parcours `backend`, le reste
+      est laissé NON TERMINÉ.**
+      - ✅ **Parcours couverts et commités** (validés + ingérés `:8090`) : docker, api-security, aws,
+        backend-performance, prompt-engineering, terraform, dapr, kubernetes, rust, software-design,
+        software-architect. **`backend` : en cours de finalisation** (26/26 nœuds visés, `caching` déjà livré).
+      - ⬜ **Parcours NON TERMINÉS** (aucune banque mastery générée — à reprendre plus tard) :
+        **java-17-21, kcna, cka, ckad**.
+      - ⬜ Dette transverse restante : endpoint de disponibilité pour masquer le bouton « Épreuve de
+        maîtrise » sur les nœuds sans banque ; durcir la validation pivot (≥ masteryPerCompetency questions
+        par compétence×palier, et mix 6/2/2) ; écran de résultat par compétence ; tests Testcontainers R2DBC.
+      - Suivi détaillé : `content/mastery/PROGRESSION-MASTERY.md`.
   - **Notes** : échelle énorme (100×311 ≈ 31k min, 100-150k avec branches) ⇒ pipeline de génération +
     pilote avant tout déroulé. Remplace/complète le Final Challenge court (SF-94) comme évaluation finale.
 

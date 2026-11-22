@@ -1,0 +1,1810 @@
+{
+  "ref": "mastery-scaling-databases",
+  "node": "scaling-databases",
+  "title": "Épreuve de maîtrise — Scaler les bases de données",
+  "objective": "Démontrer une compréhension profonde de la mise à l'échelle des bases de données : réplication en lecture et décalage, sharding et hachage cohérent, arbitrages CAP/PACELC, et partitionnement déclaratif avec haute disponibilité. La maîtrise se gagne compétence par compétence, en difficulté croissante.",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    {
+      "key": "replication-lectures",
+      "label": "Réplication & lectures",
+      "weight": 25
+    },
+    {
+      "key": "sharding-partitionnement",
+      "label": "Sharding & répartition des écritures",
+      "weight": 25
+    },
+    {
+      "key": "cap-pacelc-arbitrages",
+      "label": "CAP, PACELC & arbitrages",
+      "weight": 25
+    },
+    {
+      "key": "partitionnement-declaratif-ha",
+      "label": "Partitionnement déclaratif & haute disponibilité",
+      "weight": 25
+    }
+  ],
+  "questions": [
+    {
+      "competency": "replication-lectures",
+      "difficulty": 1,
+      "subtheme": "rôle du primaire",
+      "type": "MCQ",
+      "prompt": "Dans une architecture avec réplication, quel serveur reçoit les écritures (INSERT, UPDATE, DELETE) ?",
+      "justification": "Le serveur primaire est le seul à recevoir les écritures : il fait autorité. C'est la bonne réponse. « N'importe quel réplica au choix » et « le réplica le moins chargé » sont faux : les réplicas sont en lecture seule et ne reçoivent jamais d'écriture directe. « Un réplica dédié aux écritures » est une contradiction : un réplica, par définition, ne sert que des lectures.",
+      "remediation": "Retiens le partage des rôles : un seul primaire reçoit toutes les écritures ; les réplicas ne servent que des lectures.",
+      "options": [
+        { "label": "Le serveur primaire", "correct": true },
+        { "label": "N'importe quel réplica, au choix de l'application", "correct": false },
+        { "label": "Le réplica le moins chargé à l'instant t", "correct": false },
+        { "label": "Un réplica dédié aux écritures", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 1,
+      "subtheme": "rôle du réplica de lecture",
+      "type": "MCQ",
+      "prompt": "À quoi sert un réplica de lecture (read replica) ?",
+      "justification": "Un réplica de lecture est une copie en lecture seule du primaire ; il sert des requêtes SELECT et décharge ainsi le primaire. C'est la bonne réponse. « Recevoir les écritures à la place du primaire » est faux : seul le primaire écrit. « Stocker les sauvegardes hors ligne » décrit un backup, pas un réplica actif qui répond en continu. « Exécuter les migrations Flyway » n'est pas le rôle d'un réplica : les migrations s'appliquent au schéma via le primaire.",
+      "remediation": "Un réplica de lecture = copie en lecture seule qui sert des SELECT et soulage le primaire.",
+      "options": [
+        { "label": "Servir des lectures (SELECT) en déchargeant le primaire", "correct": true },
+        { "label": "Recevoir les écritures à la place du primaire", "correct": false },
+        { "label": "Stocker les sauvegardes hors ligne de la base", "correct": false },
+        { "label": "Exécuter les migrations de schéma Flyway", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 1,
+      "subtheme": "lectures >> écritures",
+      "type": "MCQ",
+      "prompt": "Quel constat justifie en premier la réplication en lecture ?",
+      "justification": "La plupart des applications lisent bien plus qu'elles n'écrivent (un message posté est ensuite lu des milliers de fois) : les lectures saturent souvent en premier, d'où l'intérêt de les répartir. C'est la bonne réponse. « Les lectures nécessitent plus d'espace disque » est faux et sans rapport. « Une base doit toujours avoir un réplica pour démarrer » est faux : un primaire seul fonctionne. « Les écritures sont impossibles sans réplica » est faux : le primaire écrit sans aucun réplica.",
+      "remediation": "Le point de départ : les lectures dépassent largement les écritures ; les répartir sur des réplicas est le premier levier.",
+      "options": [
+        { "label": "La plupart des applications lisent beaucoup plus qu'elles n'écrivent", "correct": true },
+        { "label": "Les lectures nécessitent plus d'espace disque que les écritures", "correct": false },
+        { "label": "Une base doit toujours avoir au moins un réplica pour démarrer", "correct": false },
+        { "label": "Les écritures sont impossibles sans au moins un réplica", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 1,
+      "subtheme": "premier levier de scaling",
+      "type": "MCQ",
+      "prompt": "Pourquoi la réplication en lecture est-elle souvent le premier levier de mise à l'échelle d'une base ?",
+      "justification": "Elle multiplie la capacité de lecture simplement, sans toucher au code métier : on ajoute des réplicas et on y route les SELECT. C'est la bonne réponse. « Elle supprime le besoin du primaire » est faux : le primaire reste indispensable pour les écritures. « Elle accélère aussi les écritures » est faux : la réplication ne met pas à l'échelle les écritures. « Elle garantit la cohérence forte » est faux : au contraire, elle introduit un décalage de réplication.",
+      "remediation": "La réplication en lecture est simple et efficace : plus de capacité de lecture sans changer le code métier.",
+      "options": [
+        { "label": "Elle multiplie la capacité de lecture simplement, sans toucher au code métier", "correct": true },
+        { "label": "Elle supprime totalement le besoin d'un serveur primaire", "correct": false },
+        { "label": "Elle accélère aussi fortement les écritures", "correct": false },
+        { "label": "Elle garantit une cohérence forte sur toutes les lectures", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 1,
+      "subtheme": "chemin d'écriture unique",
+      "type": "MCQ",
+      "prompt": "Avec 1 primaire et 3 réplicas, où partent les écritures ?",
+      "justification": "Toutes les écritures partent vers l'unique primaire, qui fait autorité ; les réplicas ne servent que des lectures. C'est la bonne réponse. « Réparties sur les 4 serveurs » et « vers les 3 réplicas » sont faux : les réplicas sont en lecture seule. « Vers le réplica le plus proche » est faux : un réplica n'accepte aucune écriture.",
+      "remediation": "Quel que soit le nombre de réplicas, 100 % des écritures passent par l'unique primaire.",
+      "options": [
+        { "label": "Toutes vers l'unique primaire", "correct": true },
+        { "label": "Réparties équitablement sur les 4 serveurs", "correct": false },
+        { "label": "Vers les 3 réplicas, jamais vers le primaire", "correct": false },
+        { "label": "Vers le réplica géographiquement le plus proche", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 1,
+      "subtheme": "ce que fait la réplication",
+      "type": "MCQ",
+      "prompt": "Que fait concrètement la réplication ?",
+      "justification": "Répliquer, c'est copier en continu les données du primaire vers un ou plusieurs autres serveurs, pour en avoir plusieurs exemplaires à jour. C'est la bonne réponse. « Découper les données en morceaux répartis » décrit le sharding, pas la réplication. « Compresser la base » et « chiffrer les données au repos » sont des opérations sans rapport avec la copie entre serveurs.",
+      "remediation": "Réplication = copie continue des mêmes données du primaire vers les réplicas (plusieurs exemplaires à jour).",
+      "options": [
+        { "label": "Copier en continu les données du primaire vers un ou plusieurs autres serveurs", "correct": true },
+        { "label": "Découper les données en morceaux répartis sur plusieurs serveurs", "correct": false },
+        { "label": "Compresser la base pour gagner de l'espace disque", "correct": false },
+        { "label": "Chiffrer les données au repos sur le primaire", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 1,
+      "subtheme": "lectures vs écritures",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : la réplication met à l'échelle les lectures, mais pas les écritures.",
+      "justification": "Vrai. En répartissant les SELECT sur les réplicas on augmente la capacité de lecture, mais toutes les écritures passent toujours par l'unique primaire, qui reste le goulet d'étranglement des écritures. Répondre « Faux » reviendrait à croire, à tort, que les réplicas acceptent des écritures.",
+      "remediation": "La réplication soulage les lectures ; pour mettre à l'échelle les écritures, il faut d'autres techniques (ex. sharding).",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 1,
+      "subtheme": "réplica en lecture seule",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : un réplica de lecture peut accepter directement un INSERT envoyé par l'application.",
+      "justification": "Faux. Un réplica est une copie en lecture seule : il ne sert que des SELECT. Toute écriture (INSERT, UPDATE, DELETE) doit aller au primaire, qui la répliquera ensuite. Croire qu'un réplica accepte un INSERT direct est une confusion de rôle fréquente.",
+      "remediation": "Les réplicas sont en lecture seule : aucune écriture directe, tout INSERT/UPDATE/DELETE passe par le primaire.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 1,
+      "subtheme": "opérations servies par un réplica",
+      "type": "MULTI",
+      "prompt": "Parmi ces opérations, lesquelles peuvent être servies par un réplica de lecture ? (plusieurs réponses)",
+      "justification": "Un réplica sert des lectures : un SELECT de catalogue, une page produit lue massivement et un rapport analytique en lecture seule conviennent tous. Ce sont les trois bonnes réponses. « Un INSERT de commande » et « un UPDATE de profil » sont des écritures : elles doivent aller au primaire, jamais à un réplica.",
+      "remediation": "Tout ce qui lit (SELECT) peut aller sur un réplica ; tout ce qui écrit (INSERT/UPDATE/DELETE) va au primaire.",
+      "options": [
+        { "label": "Un SELECT sur le catalogue de produits", "correct": true },
+        { "label": "Une page produit lue massivement", "correct": true },
+        { "label": "Un rapport analytique en lecture seule", "correct": true },
+        { "label": "Un INSERT de nouvelle commande", "correct": false },
+        { "label": "Un UPDATE du profil utilisateur", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 1,
+      "subtheme": "bénéfices de la réplication en lecture",
+      "type": "MULTI",
+      "prompt": "Quels sont les bénéfices directs de la réplication en lecture ? (plusieurs réponses)",
+      "justification": "La réplication en lecture permet de répartir la charge de lecture, d'augmenter la capacité de lecture globale et de soulager le primaire (qui ne gère plus que les écritures). Ce sont les trois bonnes réponses. « Accélérer les écritures » est faux : elles restent sur l'unique primaire. « Garantir zéro décalage entre serveurs » est faux : le décalage de réplication est inhérent à ce modèle.",
+      "remediation": "Bénéfices de la réplication en lecture : répartir les lectures, plus de capacité de lecture, primaire soulagé. Pas d'effet positif sur les écritures ni sur le décalage.",
+      "options": [
+        { "label": "Répartir la charge de lecture sur plusieurs serveurs", "correct": true },
+        { "label": "Augmenter la capacité de lecture globale", "correct": true },
+        { "label": "Soulager le primaire, qui ne gère plus que les écritures", "correct": true },
+        { "label": "Accélérer les écritures sur le primaire", "correct": false },
+        { "label": "Garantir zéro décalage entre les serveurs", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 2,
+      "subtheme": "décalage de réplication",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le décalage de réplication (replication lag) ?",
+      "justification": "C'est le délai entre le moment où le primaire enregistre une écriture et celui où un réplica l'a reçue (souvent quelques millisecondes). C'est la bonne réponse. « Le temps de compilation d'une requête » est sans rapport. « La latence réseau entre le client et le primaire » décrit autre chose (l'aller-retour applicatif). « Le temps de redémarrage d'un réplica » n'est pas le lag de réplication.",
+      "remediation": "Le décalage de réplication = le petit délai entre l'écriture sur le primaire et sa réception par un réplica.",
+      "options": [
+        { "label": "Le délai entre l'écriture sur le primaire et sa réception par un réplica", "correct": true },
+        { "label": "Le temps de compilation d'une requête SQL", "correct": false },
+        { "label": "La latence réseau entre le client et le primaire", "correct": false },
+        { "label": "Le temps de redémarrage d'un réplica après une panne", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 2,
+      "subtheme": "symptôme du décalage",
+      "type": "MCQ",
+      "prompt": "Un utilisateur poste un message puis ne le voit pas sur la page suivante, servie par un réplica. Quelle est la cause la plus probable ?",
+      "justification": "Le décalage de réplication : le réplica n'a pas encore reçu l'écriture envoyée au primaire, il renvoie donc l'ancien état. C'est la bonne réponse. « Le primaire a perdu l'écriture » est improbable et contredit le fait que l'écriture a bien été acceptée. « Le message a été rejeté par la validation » contredit l'énoncé (il a été posté). « Un bug du cache navigateur » est une hypothèse parasite, non liée à la réplication.",
+      "remediation": "Symptôme classique du décalage : juste après une écriture, un réplica pas encore à jour renvoie l'ancienne valeur.",
+      "options": [
+        { "label": "Le décalage de réplication : le réplica n'a pas encore reçu l'écriture", "correct": true },
+        { "label": "Le primaire a définitivement perdu l'écriture", "correct": false },
+        { "label": "Le message a été rejeté par la validation d'entrée", "correct": false },
+        { "label": "Un bug du cache du navigateur", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 2,
+      "subtheme": "read-your-writes",
+      "type": "MCQ",
+      "prompt": "En quoi consiste le motif read-your-writes (« lis tes propres écritures ») ?",
+      "justification": "Il consiste à router vers le primaire les lectures qui suivent immédiatement une écriture de l'utilisateur, pour qu'il voie bien son propre changement. C'est la bonne réponse. « Écrire d'abord sur un réplica puis sur le primaire » est faux : les réplicas n'écrivent pas. « Interdire toute lecture après une écriture » est absurde. « Dupliquer chaque écriture côté client » ne garantit rien côté serveur.",
+      "remediation": "Read-your-writes : après une écriture, router la lecture immédiate de l'utilisateur vers le primaire pour éviter le décalage.",
+      "options": [
+        { "label": "Router vers le primaire les lectures qui suivent immédiatement une écriture de l'utilisateur", "correct": true },
+        { "label": "Écrire d'abord sur un réplica, puis recopier vers le primaire", "correct": false },
+        { "label": "Interdire toute lecture pendant quelques secondes après une écriture", "correct": false },
+        { "label": "Dupliquer chaque écriture dans le stockage local du client", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 2,
+      "subtheme": "cohérence à terme",
+      "type": "MCQ",
+      "prompt": "Que signifie « cohérence à terme » (eventual consistency) dans ce contexte ?",
+      "justification": "Les réplicas finiront tous par converger vers la bonne valeur, mais pas au même instant : pendant un court délai, certains peuvent servir une valeur en retard. C'est la bonne réponse. « Toutes les lectures renvoient toujours la dernière écriture » décrit la cohérence forte, pas à terme. « Les données finissent par être supprimées » est un contresens. « Le primaire et les réplicas ne se synchronisent jamais » est faux : ils convergent.",
+      "remediation": "Cohérence à terme : les réplicas convergent tous vers la bonne valeur, mais avec un léger décalage dans le temps.",
+      "options": [
+        { "label": "Les réplicas finiront tous par converger vers la bonne valeur, mais pas au même instant", "correct": true },
+        { "label": "Toute lecture renvoie toujours immédiatement la dernière écriture", "correct": false },
+        { "label": "Les données finissent toujours par être supprimées", "correct": false },
+        { "label": "Le primaire et les réplicas ne se synchronisent jamais", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 2,
+      "subtheme": "réplication asynchrone",
+      "type": "MCQ",
+      "prompt": "En réplication asynchrone (le comportement par défaut), quand le primaire confirme-t-il l'écriture au client ?",
+      "justification": "Immédiatement, sans attendre que les réplicas l'aient reçue ; il la leur enverra en différé. C'est la bonne réponse. « Après que tous les réplicas l'ont reçue » décrit la réplication synchrone (voire plus stricte). « Après le prochain backup complet » est faux et sans rapport. « Jamais tant qu'un réplica n'a pas confirmé » décrit le mode synchrone, pas asynchrone.",
+      "remediation": "Asynchrone = le primaire confirme tout de suite, sans attendre les réplicas ; rapide, mais petit risque de perte.",
+      "options": [
+        { "label": "Immédiatement, sans attendre que les réplicas l'aient reçue", "correct": true },
+        { "label": "Seulement après que tous les réplicas l'ont reçue", "correct": false },
+        { "label": "Seulement après le prochain backup complet", "correct": false },
+        { "label": "Jamais tant qu'un réplica n'a pas confirmé", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 2,
+      "subtheme": "lectures tolérant le décalage",
+      "type": "MCQ",
+      "prompt": "Laquelle de ces lectures est un bon candidat pour un réplica, car elle tolère un léger décalage ?",
+      "justification": "Le nombre de vues d'une vidéo tolère parfaitement quelques millisecondes de retard : un chiffre légèrement en retard est sans conséquence. C'est la bonne réponse. « Le solde juste après un virement » exige la valeur à jour (route vers le primaire). « La confirmation immédiate de son propre changement de profil » relève du read-your-writes. « Le stock restant au moment du paiement » exige l'exactitude.",
+      "remediation": "Réserve les réplicas aux lectures qui supportent un léger retard (vues, fil d'actualité) ; route vers le primaire ce qui exige la dernière valeur.",
+      "options": [
+        { "label": "Le nombre de vues d'une vidéo", "correct": true },
+        { "label": "Le solde d'un compte juste après un virement", "correct": false },
+        { "label": "La confirmation immédiate de son propre changement de profil", "correct": false },
+        { "label": "Le stock restant au moment exact d'un paiement", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 2,
+      "subtheme": "lecture après écriture",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : juste après une écriture, lire sur un réplica peut renvoyer l'ancienne valeur.",
+      "justification": "Vrai. À cause du décalage de réplication, le réplica peut ne pas encore avoir reçu la dernière écriture et renvoyer donc la valeur précédente. C'est précisément le symptôme « j'ai changé mon nom et l'ancien s'affiche encore ». Répondre « Faux » ignorerait le décalage inhérent à la réplication.",
+      "remediation": "Le décalage rend possible une lecture périmée sur un réplica juste après une écriture ; d'où le motif read-your-writes.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 2,
+      "subtheme": "décalage toujours nul",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : le décalage de réplication est toujours nul en pratique.",
+      "justification": "Faux. La copie vers les réplicas n'est pas instantanée : il existe toujours un délai (souvent quelques millisecondes, parfois plus si le réplica est chargé ou éloigné). Affirmer qu'il est toujours nul contredit la nature même de la réplication asynchrone.",
+      "remediation": "Le décalage n'est jamais garanti nul : il est petit mais réel, et peut croître sous charge ou distance.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 2,
+      "subtheme": "gérer le décalage",
+      "type": "MULTI",
+      "prompt": "Quelles approches permettent de gérer le décalage de réplication ? (plusieurs réponses)",
+      "justification": "On peut lire sur le primaire juste après une écriture (read-your-writes), tolérer le décalage là où quelques millisecondes n'ont aucune importance, et attendre/rafraîchir le temps que la réplication rattrape. Ce sont les trois bonnes réponses. « Supprimer tous les réplicas » annulerait le bénéfice de scaling. « Désactiver la réplication » rendrait le décalage nul mais supprimerait toute mise à l'échelle des lectures : ce n'est pas une gestion du décalage mais un renoncement.",
+      "remediation": "Gérer le décalage : router vers le primaire les lectures critiques, tolérer le retard ailleurs, ou rafraîchir. Pas en supprimant les réplicas.",
+      "options": [
+        { "label": "Lire sur le primaire juste après une écriture (read-your-writes)", "correct": true },
+        { "label": "Tolérer le décalage là où un léger retard est sans impact", "correct": true },
+        { "label": "Attendre ou rafraîchir le temps que la réplication rattrape", "correct": true },
+        { "label": "Supprimer tous les réplicas", "correct": false },
+        { "label": "Désactiver complètement la réplication", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 2,
+      "subtheme": "caractéristiques de l'asynchrone",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations décrivent correctement la réplication asynchrone ? (plusieurs réponses)",
+      "justification": "La réplication asynchrone confirme sans attendre les réplicas, elle est rapide (faible latence d'écriture) et comporte un risque de perdre les dernières transactions si le primaire tombe juste après confirmation. Ce sont les trois bonnes réponses. « Garantit aucune perte » est faux : c'est justement le risque de l'asynchrone. « Attend l'accusé d'un réplica avant de confirmer » décrit la réplication synchrone.",
+      "remediation": "Asynchrone : confirmation immédiate, rapide, mais risque de perte des dernières écritures non encore répliquées.",
+      "options": [
+        { "label": "Confirme l'écriture sans attendre les réplicas", "correct": true },
+        { "label": "Offre une faible latence d'écriture (rapide)", "correct": true },
+        { "label": "Risque de perdre les dernières transactions si le primaire tombe", "correct": true },
+        { "label": "Garantit qu'aucune transaction ne peut être perdue", "correct": false },
+        { "label": "Attend l'accusé de réception d'un réplica avant de confirmer", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 3,
+      "subtheme": "garantie de la synchrone",
+      "type": "MCQ",
+      "prompt": "En réplication synchrone, que garantit l'attente qu'au moins un réplica ait reçu l'écriture avant de confirmer ?",
+      "justification": "Cela garantit aucune perte de donnée si le primaire tombe juste après la confirmation, puisqu'un réplica a déjà la donnée. C'est la bonne réponse. « Une latence d'écriture plus faible » est l'inverse : la synchrone augmente la latence. « Une cohérence à terme uniquement » minimise la garantie offerte. « L'élimination du décalage de lecture sur tous les réplicas » est faux : attendre un réplica ne synchronise pas instantanément tous les autres.",
+      "remediation": "Synchrone = durabilité renforcée : au moins un réplica a la donnée avant confirmation, donc aucune perte si le primaire tombe.",
+      "options": [
+        { "label": "Aucune perte de donnée si le primaire tombe juste après la confirmation", "correct": true },
+        { "label": "Une latence d'écriture plus faible qu'en asynchrone", "correct": false },
+        { "label": "Une cohérence à terme, et rien de plus", "correct": false },
+        { "label": "L'élimination du décalage de lecture sur tous les réplicas", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 3,
+      "subtheme": "coût de la synchrone",
+      "type": "MCQ",
+      "prompt": "Quel est le prix à payer de la réplication synchrone ?",
+      "justification": "Une latence d'écriture plus élevée : chaque écriture attend l'aller-retour vers le réplica avant d'être confirmée. C'est la bonne réponse. « Une perte de données plus fréquente » est l'inverse (la synchrone protège mieux). « L'impossibilité d'avoir des réplicas de lecture » est faux. « Une consommation disque doublée systématiquement » n'est pas le coût caractéristique de la synchrone.",
+      "remediation": "Le coût de la synchrone est la latence d'écriture : on attend qu'un réplica confirme avant de valider.",
+      "options": [
+        { "label": "Une latence d'écriture plus élevée (attente de l'aller-retour vers le réplica)", "correct": true },
+        { "label": "Une perte de données plus fréquente", "correct": false },
+        { "label": "L'impossibilité d'avoir des réplicas de lecture", "correct": false },
+        { "label": "Une consommation disque systématiquement doublée", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 3,
+      "subtheme": "rôle du WAL",
+      "type": "MCQ",
+      "prompt": "À quoi sert le WAL (Write-Ahead Log) dans la réplication PostgreSQL ?",
+      "justification": "Le WAL est le journal où PostgreSQL note chaque changement avant de l'appliquer ; c'est ce journal qui est envoyé aux réplicas pour qu'ils rejouent les mêmes changements. C'est la bonne réponse. « Stocker les requêtes SELECT lues » est faux : le WAL journalise les modifications, pas les lectures. « Chiffrer les connexions clients » et « compresser les index » n'ont rien à voir avec le rôle du WAL dans la réplication.",
+      "remediation": "Le WAL journalise chaque changement avant application ; il est transmis aux réplicas qui rejouent ces changements.",
+      "options": [
+        { "label": "Journaliser chaque changement avant application ; il est envoyé aux réplicas pour rejouer les mêmes changements", "correct": true },
+        { "label": "Stocker la liste des requêtes SELECT reçues", "correct": false },
+        { "label": "Chiffrer les connexions des clients", "correct": false },
+        { "label": "Compresser les index de la base", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 3,
+      "subtheme": "replication slot",
+      "type": "MCQ",
+      "prompt": "Quel est le rôle d'un replication slot (emplacement de réplication) ?",
+      "justification": "Il garantit que le primaire conserve les WAL tant qu'un réplica ne les a pas consommés, ce qui évite qu'un réplica en retard ne décroche faute d'avoir reçu les journaux à temps. C'est la bonne réponse. « Chiffrer le flux de réplication » est faux. « Limiter le nombre de réplicas autorisés » n'est pas son rôle. « Équilibrer les lectures entre réplicas » est une fonction de routage, pas celle d'un slot.",
+      "remediation": "Un replication slot force le primaire à garder les WAL jusqu'à leur consommation par le réplica, évitant qu'il décroche.",
+      "options": [
+        { "label": "Garantir que le primaire conserve les WAL tant qu'un réplica ne les a pas consommés", "correct": true },
+        { "label": "Chiffrer le flux de réplication entre serveurs", "correct": false },
+        { "label": "Limiter le nombre de réplicas autorisés", "correct": false },
+        { "label": "Équilibrer les lectures entre les réplicas", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 3,
+      "subtheme": "réplica qui décroche",
+      "type": "MCQ",
+      "prompt": "Qu'arrive-t-il à un réplica en retard si le primaire recycle ses WAL avant qu'il ne les ait consommés, en l'absence de replication slot ?",
+      "justification": "Le réplica décroche : il lui manque des journaux nécessaires pour continuer à rejouer les changements, et il ne peut plus rattraper son retard sans resynchronisation complète. C'est la bonne réponse. « Il devient automatiquement le nouveau primaire » est faux et dangereux. « Il accélère les écritures » est absurde. « Il n'a aucun impact » ignore le problème : c'est justement ce que le slot prévient.",
+      "remediation": "Sans slot, un primaire peut recycler des WAL non encore consommés : le réplica en retard décroche. Le slot évite exactement cela.",
+      "options": [
+        { "label": "Il décroche, faute d'avoir reçu à temps les journaux nécessaires", "correct": true },
+        { "label": "Il devient automatiquement le nouveau primaire", "correct": false },
+        { "label": "Il se met à accélérer les écritures du primaire", "correct": false },
+        { "label": "Rien, un réplica rattrape toujours quoi qu'il arrive", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 3,
+      "subtheme": "quand choisir l'asynchrone",
+      "type": "MCQ",
+      "prompt": "Dans quel cas la réplication asynchrone est-elle un choix raisonnable ?",
+      "justification": "Quand un tout petit risque de perte est acceptable au profit de la vitesse : on privilégie la faible latence d'écriture. C'est la bonne réponse. « Pour un paiement où zéro perte est tolérée » est faux : il faut alors la synchrone. « Quand on veut garantir zéro perte absolue » est contradictoire avec l'asynchrone. « Quand on n'a aucun réplica » est hors sujet (sans réplica, il n'y a pas de réplication du tout).",
+      "remediation": "On choisit l'asynchrone quand un léger risque de perte est acceptable et que la vitesse prime ; la synchrone pour le critique.",
+      "options": [
+        { "label": "Quand un tout petit risque de perte est acceptable au profit de la vitesse", "correct": true },
+        { "label": "Pour un paiement où aucune perte n'est tolérée", "correct": false },
+        { "label": "Quand on veut garantir une absence totale de perte", "correct": false },
+        { "label": "Quand on n'a configuré aucun réplica", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 3,
+      "subtheme": "synchrone vs durabilité",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : la réplication synchrone offre une meilleure protection contre la perte de données que l'asynchrone, au prix d'une latence d'écriture accrue.",
+      "justification": "Vrai. En attendant qu'un réplica ait reçu l'écriture avant de confirmer, la synchrone garantit qu'aucune transaction confirmée n'est perdue si le primaire tombe ; mais chaque écriture paie l'aller-retour vers le réplica. Répondre « Faux » méconnaîtrait le compromis durabilité/latence entre les deux modes.",
+      "remediation": "Synchrone = plus sûre (zéro perte), plus lente ; asynchrone = plus rapide, petit risque de perte. C'est un arbitrage.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 3,
+      "subtheme": "asynchrone et perte",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : en réplication asynchrone, aucune transaction ne peut être perdue même si le primaire tombe juste après avoir confirmé.",
+      "justification": "Faux. En asynchrone, le primaire confirme avant que les réplicas aient reçu l'écriture ; s'il tombe juste après, les toutes dernières transactions pas encore répliquées sont perdues. C'est précisément le risque que la réplication synchrone élimine.",
+      "remediation": "L'asynchrone peut perdre les dernières transactions confirmées mais non encore répliquées si le primaire tombe.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 3,
+      "subtheme": "caractéristiques asynchrone",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur la réplication asynchrone sont correctes ? (plusieurs réponses)",
+      "justification": "L'asynchrone confirme sans attendre les réplicas, elle est rapide, et elle comporte un risque de perte des dernières transactions si le primaire tombe. Ce sont les trois bonnes réponses. « Garantit aucune perte » est faux (c'est la synchrone). « Attend l'accusé d'un réplica avant de confirmer » décrit la synchrone, pas l'asynchrone.",
+      "remediation": "Asynchrone : confirmation immédiate, rapide, petit risque de perte. La garantie zéro perte vient de la synchrone.",
+      "options": [
+        { "label": "Confirme l'écriture sans attendre les réplicas", "correct": true },
+        { "label": "Est rapide (faible latence d'écriture)", "correct": true },
+        { "label": "Comporte un risque de perte des dernières transactions", "correct": true },
+        { "label": "Garantit qu'aucune transaction n'est jamais perdue", "correct": false },
+        { "label": "Attend l'accusé de réception d'un réplica avant de confirmer", "correct": false }
+      ]
+    },
+    {
+      "competency": "replication-lectures",
+      "difficulty": 3,
+      "subtheme": "WAL et slot",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur le WAL et le replication slot sont correctes ? (plusieurs réponses)",
+      "justification": "Le WAL journalise chaque changement avant application, il est envoyé aux réplicas pour qu'ils rejouent ces changements, et le slot force le primaire à conserver les WAL tant qu'un réplica en retard ne les a pas consommés. Ce sont les trois bonnes réponses. « Le slot chiffre le flux de réplication » est faux. « Le WAL remplace le besoin de réplicas » est absurde : le WAL alimente justement les réplicas.",
+      "remediation": "WAL = journal des changements envoyé aux réplicas ; slot = garde-fou qui conserve les WAL jusqu'à leur consommation.",
+      "options": [
+        { "label": "Le WAL journalise chaque changement avant son application", "correct": true },
+        { "label": "Le WAL est envoyé aux réplicas pour rejouer les changements", "correct": true },
+        { "label": "Le slot conserve les WAL pour un réplica en retard", "correct": true },
+        { "label": "Le slot chiffre le flux de réplication", "correct": false },
+        { "label": "Le WAL remplace totalement le besoin de réplicas", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 1,
+      "subtheme": "définition du sharding",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le sharding (partitionnement horizontal) ?",
+      "justification": "Sharder, c'est découper les données en morceaux et répartir ces morceaux sur plusieurs serveurs, chacun responsable d'un sous-ensemble. C'est la bonne réponse. « Copier intégralement la base sur plusieurs serveurs » décrit la réplication. « Compresser les données » et « chiffrer les colonnes sensibles » sont sans rapport avec la répartition entre serveurs.",
+      "remediation": "Sharding = découper les données en morceaux (shards) répartis sur plusieurs serveurs, chacun gérant sa part.",
+      "options": [
+        { "label": "Découper les données en morceaux répartis sur plusieurs serveurs", "correct": true },
+        { "label": "Copier intégralement la base sur plusieurs serveurs", "correct": false },
+        { "label": "Compresser les données pour gagner de la place", "correct": false },
+        { "label": "Chiffrer les colonnes sensibles de la base", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 1,
+      "subtheme": "ce que le sharding met à l'échelle",
+      "type": "MCQ",
+      "prompt": "Que met principalement à l'échelle le sharding, que la réplication ne sait pas faire ?",
+      "justification": "Le sharding met à l'échelle les écritures : chaque shard encaisse sa part des écritures en parallèle, là où la réplication garde un unique primaire pour toutes les écritures. C'est la bonne réponse. « Uniquement les lectures » décrit la réplication. « La taille des sauvegardes » et « la vitesse du réseau » ne sont pas l'objet du sharding.",
+      "remediation": "La réplication met à l'échelle les lectures ; le sharding met à l'échelle les écritures en les répartissant sur plusieurs primaires.",
+      "options": [
+        { "label": "Les écritures, réparties sur plusieurs serveurs", "correct": true },
+        { "label": "Uniquement les lectures", "correct": false },
+        { "label": "La taille des sauvegardes", "correct": false },
+        { "label": "La vitesse du réseau interne", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 1,
+      "subtheme": "clé de sharding",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que la clé de sharding (shard key) ?",
+      "justification": "C'est la colonne (par exemple user_id) dont la valeur détermine sur quel shard la donnée est rangée. C'est la bonne réponse. « La clé primaire de chaque table » n'est pas forcément la clé de sharding. « Un mot de passe d'accès au shard » est sans rapport. « Le nom du serveur hébergeant le shard » confond l'emplacement avec le critère de répartition.",
+      "remediation": "La clé de sharding est la colonne dont la valeur décide du shard de destination (ex. hash(user_id)).",
+      "options": [
+        { "label": "La colonne dont la valeur détermine le shard de destination", "correct": true },
+        { "label": "La clé primaire de chaque table, systématiquement", "correct": false },
+        { "label": "Un mot de passe d'accès au shard", "correct": false },
+        { "label": "Le nom du serveur qui héberge le shard", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 1,
+      "subtheme": "notion de shard",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un shard ?",
+      "justification": "Un shard est un morceau (éclat, fragment) des données : une base à part entière, sur sa propre machine, qui encaisse sa part des écritures. C'est la bonne réponse. « Une copie en lecture seule du primaire » décrit un réplica. « Un index secondaire » et « un cache en mémoire » sont des concepts distincts.",
+      "remediation": "Un shard = un fragment des données, base complète sur sa propre machine, responsable d'un sous-ensemble.",
+      "options": [
+        { "label": "Un morceau des données, base complète sur sa propre machine", "correct": true },
+        { "label": "Une copie en lecture seule du primaire", "correct": false },
+        { "label": "Un index secondaire sur une table", "correct": false },
+        { "label": "Un cache en mémoire devant la base", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 1,
+      "subtheme": "quand sharder",
+      "type": "MCQ",
+      "prompt": "À quel moment recourt-on au sharding ?",
+      "justification": "En dernier recours, après avoir épuisé la réplication, le cache et l'optimisation des requêtes, car il ajoute beaucoup de complexité. C'est la bonne réponse. « Dès la création de la base » et « avant même d'ajouter un index » sont des sur-ingénieries typiques. « Quand les lectures saturent » est faux : la réplication répond aux lectures, pas le sharding.",
+      "remediation": "Le sharding est un dernier recours, une fois réplication, cache et optimisation épuisés : il coûte cher en complexité.",
+      "options": [
+        { "label": "En dernier recours, après réplication, cache et optimisation", "correct": true },
+        { "label": "Dès la création de la base, par principe", "correct": false },
+        { "label": "Avant même d'ajouter le moindre index", "correct": false },
+        { "label": "Dès que les lectures commencent à saturer", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 1,
+      "subtheme": "écritures en parallèle",
+      "type": "MCQ",
+      "prompt": "Dans une messagerie à 4 shards choisis par hash(user_id), où sont écrits les messages de deux utilisateurs différents ?",
+      "justification": "Potentiellement sur deux shards différents, et leurs écritures se font alors en parallèle, sur deux machines distinctes : c'est le gain du sharding. C'est la bonne réponse. « Toujours sur le même shard » est faux. « Tous sur un shard maître unique » décrit une architecture non shardée. « Sur tous les shards à la fois » est un contresens (chaque donnée vit sur un seul shard).",
+      "remediation": "Le sharding place les données de différents utilisateurs sur différents shards, permettant des écritures parallèles.",
+      "options": [
+        { "label": "Potentiellement sur deux shards différents, en parallèle", "correct": true },
+        { "label": "Toujours sur le même shard", "correct": false },
+        { "label": "Tous sur un unique shard maître", "correct": false },
+        { "label": "Sur tous les shards à la fois, en copie", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 1,
+      "subtheme": "sharding et écritures",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : le sharding répartit les écritures sur plusieurs serveurs.",
+      "justification": "Vrai. Chaque shard est une base à part entière qui encaisse sa part des écritures ; c'est précisément ce qui permet de dépasser la limite d'écriture d'une seule machine. Répondre « Faux » confondrait le sharding avec la réplication, qui garde un primaire unique pour les écritures.",
+      "remediation": "Le sharding répartit les écritures entre plusieurs shards (primaires), au contraire de la réplication.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 1,
+      "subtheme": "ordre de scaling",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : on recourt au sharding en premier, avant même la réplication et le cache.",
+      "justification": "Faux. Le sharding est un dernier recours : on l'adopte seulement après avoir épuisé l'optimisation, le cache, la réplication et le partitionnement fonctionnel, car il ajoute beaucoup de complexité. Le choisir d'emblée est une sur-ingénierie classique.",
+      "remediation": "Le sharding vient en dernier, pas en premier ; on monte l'échelle barreau par barreau.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 1,
+      "subtheme": "propriétés du sharding",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations décrivent correctement le sharding ? (plusieurs réponses)",
+      "justification": "Le sharding répartit les écritures, chaque shard encaisse sa part de la charge, et il repousse très loin la limite d'écriture d'une seule machine. Ce sont les trois bonnes réponses. « Supprime toute complexité » est faux : il en ajoute beaucoup (jointures, transactions, scatter-gather). « Met à l'échelle uniquement les lectures » décrit la réplication, pas le sharding.",
+      "remediation": "Sharding : répartit les écritures, chaque shard gère sa part, repousse la limite d'écriture — mais au prix de la complexité.",
+      "options": [
+        { "label": "Répartit les écritures sur plusieurs serveurs", "correct": true },
+        { "label": "Chaque shard encaisse sa part de la charge", "correct": true },
+        { "label": "Repousse très loin la limite d'écriture", "correct": true },
+        { "label": "Supprime toute complexité applicative", "correct": false },
+        { "label": "Met à l'échelle uniquement les lectures", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 1,
+      "subtheme": "vocabulaire du sharding",
+      "type": "MULTI",
+      "prompt": "Parmi ces termes, lesquels désignent le sharding ou un concept directement lié ? (plusieurs réponses)",
+      "justification": "« Partitionnement horizontal » est un synonyme de sharding, « shard key / clé de partition » est le critère de répartition, et « shard » est le morceau de données lui-même. Ce sont les trois bonnes réponses. « Réplica de lecture » relève de la réplication. « WAL » est le journal des écritures de la réplication PostgreSQL : rien à voir avec le sharding.",
+      "remediation": "Vocabulaire du sharding : partitionnement horizontal, shard key / clé de partition, shard. Réplica et WAL relèvent de la réplication.",
+      "options": [
+        { "label": "Partitionnement horizontal", "correct": true },
+        { "label": "Shard key (clé de partition)", "correct": true },
+        { "label": "Shard", "correct": true },
+        { "label": "Réplica de lecture", "correct": false },
+        { "label": "WAL (Write-Ahead Log)", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 2,
+      "subtheme": "jointure cross-shard",
+      "type": "MCQ",
+      "prompt": "Pourquoi une jointure entre deux tables devient-elle difficile après sharding ?",
+      "justification": "Parce que les données à joindre peuvent se trouver sur des machines différentes (ex. commandes sur le shard A, clients sur le shard B) : la base ne peut plus faire la jointure toute seule. C'est la bonne réponse. « Les jointures sont interdites en SQL » est faux. « Le réseau chiffre les jointures » est absurde. « Les index disparaissent après sharding » est faux : chaque shard garde ses index.",
+      "remediation": "Sharder disperse les tables sur plusieurs machines : une jointure entre données de shards différents n'est plus faite par la base seule.",
+      "options": [
+        { "label": "Les données à joindre peuvent être sur des machines différentes", "correct": true },
+        { "label": "Les jointures sont interdites en SQL après sharding", "correct": false },
+        { "label": "Le réseau chiffre automatiquement les jointures", "correct": false },
+        { "label": "Tous les index disparaissent après sharding", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 2,
+      "subtheme": "scatter-gather",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le motif scatter-gather ?",
+      "justification": "C'est le motif où, faute de connaître le shard cible, la base doit interroger tous les shards puis rassembler les résultats : il survient quand la requête ne porte pas la clé de sharding. C'est la bonne réponse. « Copier chaque requête sur tous les réplicas » est sans rapport. « Fusionner plusieurs bases en une seule » décrit une consolidation. « Partitionner une table par date » est du partitionnement, pas du scatter-gather.",
+      "remediation": "Scatter-gather : disperser la requête sur tous les shards puis rassembler, quand elle ne porte pas la clé de sharding.",
+      "options": [
+        { "label": "Interroger tous les shards puis rassembler les résultats", "correct": true },
+        { "label": "Copier chaque requête sur tous les réplicas", "correct": false },
+        { "label": "Fusionner plusieurs bases en une seule", "correct": false },
+        { "label": "Partitionner une table par date", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 2,
+      "subtheme": "lenteur du scatter-gather",
+      "type": "MCQ",
+      "prompt": "Pourquoi un scatter-gather est-il lent ?",
+      "justification": "Parce que la réponse arrive au rythme du shard le plus lent : il faut attendre que tous aient répondu avant d'agréger. C'est la bonne réponse. « Parce qu'il chiffre les résultats » est faux. « Parce qu'il n'utilise jamais d'index » est faux (chaque shard peut utiliser ses index). « Parce qu'il ne touche qu'un seul shard » est l'inverse même du scatter-gather.",
+      "remediation": "Le scatter-gather est aussi lent que le shard le plus lent : on attend le dernier à répondre.",
+      "options": [
+        { "label": "La réponse arrive au rythme du shard le plus lent", "correct": true },
+        { "label": "Il chiffre systématiquement tous les résultats", "correct": false },
+        { "label": "Il n'utilise jamais aucun index", "correct": false },
+        { "label": "Il ne touche qu'un seul shard à la fois", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 2,
+      "subtheme": "hotspot",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un hotspot (point chaud) dans un système shardé ?",
+      "justification": "Un shard qui reçoit beaucoup plus de charge que les autres, pendant que ceux-ci restent presque oisifs ; le sharding n'apporte alors aucun gain. C'est la bonne réponse. « Un shard en panne » est autre chose. « Un réplica qui a décroché » relève de la réplication. « Un index trop volumineux » n'est pas un hotspot.",
+      "remediation": "Hotspot = un shard surchargé pendant que les autres dorment ; signe d'une mauvaise clé de sharding.",
+      "options": [
+        { "label": "Un shard qui reçoit beaucoup plus de charge que les autres", "correct": true },
+        { "label": "Un shard tombé en panne", "correct": false },
+        { "label": "Un réplica qui a décroché faute de WAL", "correct": false },
+        { "label": "Un index devenu trop volumineux", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 2,
+      "subtheme": "mauvaise clé de sharding",
+      "type": "MCQ",
+      "prompt": "On shard par `pays` mais 80 % du trafic vient d'un seul pays. Quel problème apparaît ?",
+      "justification": "Un hotspot : le shard de ce pays reçoit 80 % de la charge pendant que les autres restent oisifs, donc le sharding n'aide pas. C'est la bonne réponse. « Un décalage de réplication » relève de la réplication. « Une partition réseau » est un problème réseau distinct. « Un scatter-gather systématique » n'est pas causé par un trafic déséquilibré, mais par des requêtes sans la clé.",
+      "remediation": "Une clé déséquilibrée (comme le pays) crée un hotspot : un shard surchargé, les autres oisifs.",
+      "options": [
+        { "label": "Un hotspot : un shard surchargé, les autres oisifs", "correct": true },
+        { "label": "Un décalage de réplication plus élevé", "correct": false },
+        { "label": "Une partition réseau permanente", "correct": false },
+        { "label": "Un scatter-gather sur chaque écriture", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 2,
+      "subtheme": "bonne clé de sharding",
+      "type": "MCQ",
+      "prompt": "Quelle qualité fait une bonne clé de sharding ?",
+      "justification": "Elle distribue la charge uniformément (haute cardinalité, répartition équilibrée), par exemple un hachage de l'identifiant utilisateur. C'est la bonne réponse. « Faible cardinalité » concentre la charge (hotspot). « Changer souvent de valeur pour une même ligne » déplacerait sans cesse les données. « Être toujours la clé primaire » n'est pas une garantie d'équilibre.",
+      "remediation": "Une bonne clé de sharding a une haute cardinalité et répartit la charge uniformément (ex. hash(user_id)).",
+      "options": [
+        { "label": "Distribuer la charge uniformément (haute cardinalité)", "correct": true },
+        { "label": "Avoir une faible cardinalité", "correct": false },
+        { "label": "Changer souvent de valeur pour une même ligne", "correct": false },
+        { "label": "Être toujours identique à la clé primaire", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 2,
+      "subtheme": "requête sans clé",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : une requête qui ne porte pas la clé de sharding peut déclencher un scatter-gather.",
+      "justification": "Vrai. Sans la clé de sharding, la base ignore sur quel shard chercher : elle doit interroger tous les shards puis rassembler (scatter-gather). Répondre « Faux » méconnaîtrait le lien direct entre absence de clé de sharding et scatter-gather.",
+      "remediation": "Pas de clé de sharding dans la requête = la base interroge tous les shards (scatter-gather), lent.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 2,
+      "subtheme": "clé déséquilibrée",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : sharder par un attribut déséquilibré comme le pays garantit une répartition uniforme de la charge.",
+      "justification": "Faux. Un attribut déséquilibré concentre la charge sur un ou deux shards (hotspot) et en laisse d'autres presque oisifs : c'est l'inverse d'une répartition uniforme. Une bonne clé doit avoir une haute cardinalité et équilibrer la charge.",
+      "remediation": "Un attribut déséquilibré (pays) crée un hotspot ; pour équilibrer, préférer une clé à haute cardinalité (ex. hash(user_id)).",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 2,
+      "subtheme": "coûts du sharding",
+      "type": "MULTI",
+      "prompt": "Quels sont les coûts (inconvénients) du sharding ? (plusieurs réponses)",
+      "justification": "Le sharding rend difficiles les jointures entre shards et les transactions entre shards, et rend coûteuses les requêtes sans la clé de sharding (scatter-gather). Ce sont les trois bonnes réponses. « Réduit la complexité du code applicatif » est faux : il l'augmente. « Supprime le besoin de tout index » est faux : chaque shard garde ses index.",
+      "remediation": "Coûts du sharding : jointures et transactions cross-shard difficiles, scatter-gather (et risque de hotspot). Il ajoute de la complexité, il n'en retire pas.",
+      "options": [
+        { "label": "Jointures entre shards difficiles", "correct": true },
+        { "label": "Transactions entre shards difficiles", "correct": true },
+        { "label": "Requêtes sans la clé coûteuses (scatter-gather)", "correct": true },
+        { "label": "Réduction de la complexité du code applicatif", "correct": false },
+        { "label": "Suppression du besoin de tout index", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 2,
+      "subtheme": "qualités d'une clé",
+      "type": "MULTI",
+      "prompt": "Quelles qualités recherche-t-on dans une clé de sharding ? (plusieurs réponses)",
+      "justification": "Une bonne clé de sharding a une haute cardinalité, répartit la charge de façon équilibrée et s'aligne sur les requêtes dominantes (pour qu'elles ne touchent qu'un seul shard). Ce sont les trois bonnes réponses. « Faible cardinalité » et « concentrer le trafic sur un seul shard » sont exactement les défauts à éviter.",
+      "remediation": "Bonne clé de sharding : haute cardinalité, charge équilibrée, alignée sur les requêtes dominantes.",
+      "options": [
+        { "label": "Haute cardinalité", "correct": true },
+        { "label": "Répartition équilibrée de la charge", "correct": true },
+        { "label": "Alignement sur les requêtes dominantes", "correct": true },
+        { "label": "Faible cardinalité", "correct": false },
+        { "label": "Concentration du trafic sur un seul shard", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 3,
+      "subtheme": "re-sharding avec modulo",
+      "type": "MCQ",
+      "prompt": "Pourquoi passer de 4 à 5 shards est-il douloureux avec `shard = hash(clé) % N` ?",
+      "justification": "Parce que changer N modifie le résultat de hash(clé) % N pour presque toutes les clés : la quasi-totalité des données doit déménager vers un autre shard (migration massive). C'est la bonne réponse. « Le hachage devient impossible » est faux. « Les index se recalculent seuls » est hors sujet. « Le modulo ne fonctionne qu'avec N pair » est une invention.",
+      "remediation": "Avec le modulo, changer N réaffecte presque toutes les clés : migration massive, c'est le cauchemar du re-sharding.",
+      "options": [
+        { "label": "Changer N modifie hash(clé) % N pour presque toutes les clés : migration massive", "correct": true },
+        { "label": "Le hachage devient mathématiquement impossible", "correct": false },
+        { "label": "Les index se recalculent tout seuls sans coût", "correct": false },
+        { "label": "Le modulo ne fonctionne qu'avec un N pair", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 3,
+      "subtheme": "hachage cohérent",
+      "type": "MCQ",
+      "prompt": "Quelle est l'idée du hachage cohérent (consistent hashing) ?",
+      "justification": "On place shards et clés sur un anneau imaginaire, et chaque clé appartient au shard le plus proche en tournant sur l'anneau. C'est la bonne réponse. « Doubler le nombre de shards à chaque ajout » est faux. « Chiffrer les clés avant hachage » est sans rapport. « Trier toutes les clés par ordre alphabétique » ne décrit pas le hachage cohérent.",
+      "remediation": "Hachage cohérent : shards et clés sur un anneau ; chaque clé va au shard le plus proche en tournant.",
+      "options": [
+        { "label": "Placer shards et clés sur un anneau ; chaque clé va au shard le plus proche", "correct": true },
+        { "label": "Doubler le nombre de shards à chaque ajout", "correct": false },
+        { "label": "Chiffrer les clés avant de les hacher", "correct": false },
+        { "label": "Trier toutes les clés par ordre alphabétique", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 3,
+      "subtheme": "ajout de nœud",
+      "type": "MCQ",
+      "prompt": "Avec le hachage cohérent, que se passe-t-il quand on ajoute un nœud (shard) ?",
+      "justification": "Il s'insère à un endroit de l'anneau et ne récupère que les clés voisines de sa position ; on ne déplace qu'environ 1/N des données, le reste ne bouge pas. C'est la bonne réponse. « Toutes les clés sont redistribuées » décrit le modulo, pas le hachage cohérent. « Aucune clé ne bouge jamais » est trop fort. « Tous les nœuds sont supprimés puis recréés » est absurde.",
+      "remediation": "Ajouter un nœud en hachage cohérent ne déplace qu'environ 1/N des clés (les voisines), pas la quasi-totalité.",
+      "options": [
+        { "label": "Il ne récupère que les clés voisines : environ 1/N des données se déplacent", "correct": true },
+        { "label": "Toutes les clés sont redistribuées", "correct": false },
+        { "label": "Aucune clé ne bouge jamais, quel que soit l'ajout", "correct": false },
+        { "label": "Tous les nœuds sont supprimés puis recréés", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 3,
+      "subtheme": "usages du hachage cohérent",
+      "type": "MCQ",
+      "prompt": "Dans quels systèmes le hachage cohérent est-il au cœur de la conception ?",
+      "justification": "Cassandra, DynamoDB et les caches distribués reposent sur le hachage cohérent pour partitionner et grandir sans migration massive. C'est la bonne réponse. « PostgreSQL mono-instance » n'en a pas besoin. « Un serveur de fichiers local » et « un compilateur Java » sont sans rapport.",
+      "remediation": "Le hachage cohérent est au cœur de Cassandra, DynamoDB et des caches distribués.",
+      "options": [
+        { "label": "Cassandra, DynamoDB et les caches distribués", "correct": true },
+        { "label": "Une instance PostgreSQL unique", "correct": false },
+        { "label": "Un serveur de fichiers local", "correct": false },
+        { "label": "Un compilateur Java", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 3,
+      "subtheme": "two-phase commit",
+      "type": "MCQ",
+      "prompt": "Comment fonctionne le two-phase commit (2PC) pour une transaction entre plusieurs shards ?",
+      "justification": "Un coordinateur demande d'abord à tous les shards « êtes-vous prêts à valider ? » (phase 1), puis, si tous disent oui, leur ordonne de valider (phase 2). C'est la bonne réponse. Les autres options déforment ce protocole : « valider puis demander » inverse les phases ; « chaque shard valide indépendamment sans coordination » décrit l'absence de 2PC ; « un seul shard décide pour tous » n'est pas le 2PC.",
+      "remediation": "2PC : phase 1 « prêts ? », phase 2 « validez » si tous sont d'accord. Cohérent mais bloquant et fragile.",
+      "options": [
+        { "label": "Phase 1 : « prêts à valider ? » ; phase 2 : « validez » si tous disent oui", "correct": true },
+        { "label": "Chaque shard valide puis demande l'avis des autres", "correct": false },
+        { "label": "Chaque shard valide indépendamment, sans coordination", "correct": false },
+        { "label": "Un seul shard décide et impose sa validation aux autres", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 3,
+      "subtheme": "saga",
+      "type": "MCQ",
+      "prompt": "Comment une saga remplace-t-elle une transaction distribuée ?",
+      "justification": "Par une suite d'étapes locales, chacune atomique sur son propre shard ; si une étape échoue, on exécute des compensations qui annulent les étapes déjà faites. Résultat : cohérence à terme. C'est la bonne réponse. « Verrouiller tous les shards jusqu'à la fin » décrit plutôt le 2PC. « Ignorer les échecs » est faux. « Exiger une atomicité instantanée distribuée » est exactement ce que la saga évite.",
+      "remediation": "Saga : étapes locales atomiques + compensations en cas d'échec ; pas d'atomicité instantanée, mais cohérence à terme.",
+      "options": [
+        { "label": "Une suite d'étapes locales, avec des compensations en cas d'échec", "correct": true },
+        { "label": "En verrouillant tous les shards jusqu'à la fin de l'opération", "correct": false },
+        { "label": "En ignorant purement et simplement les échecs d'étape", "correct": false },
+        { "label": "En exigeant une atomicité instantanée sur tous les shards", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 3,
+      "subtheme": "modulo et re-sharding",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : avec `hash(clé) % N`, changer N oblige à déplacer la quasi-totalité des données.",
+      "justification": "Vrai. Le modulo lie le numéro de shard à N ; dès que N change, le résultat change pour presque toutes les clés, ce qui impose une migration massive. C'est précisément le problème que le hachage cohérent résout. Répondre « Faux » méconnaîtrait cette sensibilité du modulo à N.",
+      "remediation": "Modulo + changement de N = presque toutes les clés déménagent. Le hachage cohérent évite ce coût.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 3,
+      "subtheme": "2PC bloquant",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : le two-phase commit (2PC) est non bloquant et sans risque à grande échelle.",
+      "justification": "Faux. Le 2PC est bloquant (chaque participant attend, verrous tenus) et fragile : si le coordinateur tombe au milieu, les participants restent coincés. Il est donc rarement souhaitable à grande échelle, où l'on préfère souvent une saga.",
+      "remediation": "Le 2PC est cohérent mais bloquant et fragile ; à grande échelle, la saga est souvent préférée.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 3,
+      "subtheme": "limiter le scatter-gather",
+      "type": "MULTI",
+      "prompt": "Quelles approches limitent le scatter-gather par la conception ? (plusieurs réponses)",
+      "justification": "On limite le scatter-gather en choisissant la clé de sharding d'après les requêtes dominantes, en maintenant des index secondaires ou des vues dénormalisées, et en déportant les recherches complexes vers un moteur adapté comme Elasticsearch. Ce sont les trois bonnes réponses. « Augmenter le nombre de shards à l'infini » aggrave le scatter-gather. « Supprimer la clé de sharding » le généralise.",
+      "remediation": "Limiter le scatter-gather : clé alignée sur les requêtes dominantes, index secondaires / vues dénormalisées, moteur de recherche dédié.",
+      "options": [
+        { "label": "Choisir la clé de sharding d'après les requêtes dominantes", "correct": true },
+        { "label": "Maintenir des index secondaires ou des vues dénormalisées", "correct": true },
+        { "label": "Déporter les recherches complexes vers Elasticsearch", "correct": true },
+        { "label": "Augmenter le nombre de shards à l'infini", "correct": false },
+        { "label": "Supprimer la clé de sharding", "correct": false }
+      ]
+    },
+    {
+      "competency": "sharding-partitionnement",
+      "difficulty": 3,
+      "subtheme": "éviter l'atomicité distribuée",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur la saga sont correctes ? (plusieurs réponses)",
+      "justification": "Une saga enchaîne des étapes locales atomiques, utilise des compensations pour annuler ce qui a déjà été fait, et atteint une cohérence à terme. Ce sont les trois bonnes réponses. « La saga garantit une atomicité instantanée distribuée » est faux : c'est justement ce qu'elle abandonne. « La saga verrouille tous les shards jusqu'à la fin » décrit plutôt le 2PC, pas la saga.",
+      "remediation": "Saga : étapes locales, compensations, cohérence à terme. Mieux encore : colocaliser sur un shard ce qui change ensemble pour éviter la transaction distribuée.",
+      "options": [
+        { "label": "La saga enchaîne des étapes locales atomiques", "correct": true },
+        { "label": "La saga utilise des compensations pour annuler", "correct": true },
+        { "label": "La saga atteint une cohérence à terme", "correct": true },
+        { "label": "La saga garantit une atomicité instantanée distribuée", "correct": false },
+        { "label": "La saga verrouille tous les shards jusqu'à la fin de l'opération", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 1,
+      "subtheme": "le C de CAP",
+      "type": "MCQ",
+      "prompt": "Que désigne le « C » (cohérence) du théorème CAP ?",
+      "justification": "La cohérence : tout le monde voit la même donnée au même instant ; une lecture renvoie toujours l'écriture la plus récente, où qu'elle ait eu lieu. C'est la bonne réponse. « Le chiffrement des données » (confidentialité) n'est pas le C de CAP. « La capacité de stockage » et « le nombre de connexions » sont sans rapport.",
+      "remediation": "Dans CAP, C = cohérence : tous voient la même donnée, la lecture renvoie l'écriture la plus récente.",
+      "options": [
+        { "label": "Tout le monde voit la même donnée ; une lecture renvoie l'écriture la plus récente", "correct": true },
+        { "label": "Le chiffrement des données au repos", "correct": false },
+        { "label": "La capacité de stockage totale du cluster", "correct": false },
+        { "label": "Le nombre maximal de connexions simultanées", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 1,
+      "subtheme": "le A de CAP",
+      "type": "MCQ",
+      "prompt": "Que désigne le « A » (disponibilité) du théorème CAP ?",
+      "justification": "La disponibilité : le système répond toujours à une requête (sans erreur), même si un serveur est injoignable. C'est la bonne réponse. « Le temps de sauvegarde » est sans rapport. « Le niveau de chiffrement » confond avec la sécurité. « La taille maximale d'une requête » n'a rien à voir avec la disponibilité.",
+      "remediation": "Dans CAP, A = disponibilité : le système répond toujours, même si un serveur est injoignable.",
+      "options": [
+        { "label": "Le système répond toujours à une requête, même si un serveur est injoignable", "correct": true },
+        { "label": "Le temps que prend une sauvegarde complète", "correct": false },
+        { "label": "Le niveau de chiffrement des échanges", "correct": false },
+        { "label": "La taille maximale d'une requête SQL", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 1,
+      "subtheme": "le P de CAP",
+      "type": "MCQ",
+      "prompt": "Que désigne le « P » (tolérance au partitionnement) du théorème CAP ?",
+      "justification": "Le système continue de fonctionner même si le réseau coupe la communication entre deux groupes de serveurs (une partition réseau). C'est la bonne réponse. « La découpe des données en shards » confond avec le partitionnement de données. « La parité des disques » et « le nombre de partitions de table » sont sans rapport avec le P de CAP.",
+      "remediation": "Dans CAP, P = tolérance au partitionnement : fonctionner malgré une coupure réseau entre groupes de serveurs.",
+      "options": [
+        { "label": "Fonctionner malgré une coupure réseau entre deux groupes de serveurs", "correct": true },
+        { "label": "La découpe des données en shards", "correct": false },
+        { "label": "La parité des disques (RAID)", "correct": false },
+        { "label": "Le nombre de partitions d'une table", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 1,
+      "subtheme": "partition réseau",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'une partition réseau ?",
+      "justification": "C'est une coupure où les serveurs sont toujours vivants, mais ne peuvent plus se parler (communiquer par le réseau). C'est la bonne réponse. « La destruction physique d'un serveur » est une panne différente. « Le découpage d'une table en partitions » confond avec le partitionnement. « La perte de tous les disques » n'est pas une partition réseau.",
+      "remediation": "Partition réseau = les serveurs sont vivants mais la communication réseau entre eux est coupée.",
+      "options": [
+        { "label": "Une coupure où les serveurs sont vivants mais ne peuvent plus se parler", "correct": true },
+        { "label": "La destruction physique d'un serveur", "correct": false },
+        { "label": "Le découpage d'une table en sous-tables", "correct": false },
+        { "label": "La perte simultanée de tous les disques", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 1,
+      "subtheme": "énoncé de CAP",
+      "type": "MCQ",
+      "prompt": "Que dit, en substance, le théorème CAP ?",
+      "justification": "En cas de partition réseau (P), on doit choisir entre cohérence (C) et disponibilité (A) : on ne peut pas garantir les deux pendant la coupure. C'est la bonne réponse. « On peut toujours avoir C, A et P ensemble » est exactement ce que CAP interdit pendant une partition. « Il faut sacrifier P » est faux : sur un vrai réseau, P est imposé. « C et A sont identiques » est un contresens.",
+      "remediation": "CAP : pendant une partition, il faut choisir entre C et A. Le P est imposé par le réseau réel.",
+      "options": [
+        { "label": "En cas de partition réseau, choisir entre cohérence et disponibilité", "correct": true },
+        { "label": "On peut toujours garantir C, A et P ensemble", "correct": false },
+        { "label": "Il faut toujours sacrifier la tolérance au partitionnement", "correct": false },
+        { "label": "Cohérence et disponibilité sont deux noms pour la même chose", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 1,
+      "subtheme": "système distribué",
+      "type": "MCQ",
+      "prompt": "À partir de quand a-t-on affaire à un système distribué soumis au théorème CAP ?",
+      "justification": "Dès qu'une donnée vit sur plusieurs machines (réplicas, shards...) qui coopèrent en s'échangeant des messages par le réseau. C'est la bonne réponse. « Dès qu'une table a un index » est faux. « Dès qu'il y a plus de 1000 lignes » est arbitraire et faux. « Seulement avec du NoSQL » est faux : CAP concerne tout système réparti, y compris relationnel.",
+      "remediation": "Système distribué = une donnée sur plusieurs machines reliées par le réseau ; c'est là que CAP s'applique.",
+      "options": [
+        { "label": "Dès qu'une donnée vit sur plusieurs machines reliées par le réseau", "correct": true },
+        { "label": "Dès qu'une table possède un index", "correct": false },
+        { "label": "Dès qu'une table dépasse 1000 lignes", "correct": false },
+        { "label": "Uniquement avec une base NoSQL", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 1,
+      "subtheme": "choix C ou A",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : le théorème CAP impose un choix entre cohérence et disponibilité pendant une partition réseau.",
+      "justification": "Vrai. Si deux serveurs ne peuvent plus se synchroniser, soit ils refusent de répondre pour ne pas risquer une donnée périmée (on garde C, on sacrifie A), soit ils répondent quand même (on garde A, on sacrifie C). Répondre « Faux » contredirait l'énoncé central de CAP.",
+      "remediation": "Pendant une partition, CAP force à choisir : cohérence (refuser/attendre) ou disponibilité (répondre quand même).",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 1,
+      "subtheme": "P optionnel",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : sur un vrai réseau, on peut éviter totalement les partitions, donc le P est optionnel.",
+      "justification": "Faux. Sur un vrai réseau, des coupures arriveront : le P n'est pas optionnel, il est imposé. Le vrai choix de conception est C ou A pendant une partition, pas de supprimer P. Croire pouvoir éviter toute partition est une illusion.",
+      "remediation": "Le P est imposé : les partitions réseau arrivent. Le choix réel est C ou A pendant la coupure.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 1,
+      "subtheme": "les trois lettres",
+      "type": "MULTI",
+      "prompt": "Quelles sont les trois propriétés du théorème CAP ? (plusieurs réponses)",
+      "justification": "CAP désigne la Cohérence, la Disponibilité et la Tolérance au partitionnement. Ce sont les trois bonnes réponses. « Latence » appartient à PACELC (le L), pas à CAP. « Durabilité » est le D d'ACID, pas une propriété de CAP.",
+      "remediation": "CAP = Cohérence, Disponibilité, tolérance au Partitionnement. Latence et durabilité n'en font pas partie.",
+      "options": [
+        { "label": "Cohérence", "correct": true },
+        { "label": "Disponibilité", "correct": true },
+        { "label": "Tolérance au partitionnement", "correct": true },
+        { "label": "Latence", "correct": false },
+        { "label": "Durabilité", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 1,
+      "subtheme": "sens de P",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations décrivent correctement la tolérance au partitionnement (P) ? (plusieurs réponses)",
+      "justification": "Lors d'une partition, le réseau coupe la communication entre deux groupes de serveurs, les serveurs restent vivants, et un système tolérant au partitionnement continue de fonctionner malgré la coupure. Ce sont les trois bonnes réponses. « Un serveur est détruit physiquement » décrit une panne matérielle, pas une partition. « Toutes les données sont perdues » est faux : les serveurs et leurs données restent présents.",
+      "remediation": "Partition : communication coupée, serveurs vivants, le système tolérant continue malgré tout. Pas de destruction ni de perte de données.",
+      "options": [
+        { "label": "Le réseau coupe la communication entre deux groupes de serveurs", "correct": true },
+        { "label": "Les serveurs restent vivants pendant la coupure", "correct": true },
+        { "label": "Un système tolérant continue de fonctionner malgré la coupure", "correct": true },
+        { "label": "Un serveur est détruit physiquement", "correct": false },
+        { "label": "Toutes les données sont définitivement perdues", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 2,
+      "subtheme": "système CP",
+      "type": "MCQ",
+      "prompt": "Comment se comporte un système CP (cohérence + tolérance au partitionnement) pendant une partition ?",
+      "justification": "Il préfère refuser une réponse plutôt que de renvoyer une donnée peut-être périmée : il privilégie l'exactitude. C'est la bonne réponse. « Il répond toujours, quitte à servir une valeur en retard » décrit un système AP. « Il supprime les données douteuses » est absurde. « Il bascule automatiquement en lecture seule globale » n'est pas la définition de CP.",
+      "remediation": "CP : pendant une partition, mieux vaut refuser/attendre qu'une réponse fausse. Exactitude avant disponibilité.",
+      "options": [
+        { "label": "Il préfère refuser une réponse plutôt que servir une donnée peut-être périmée", "correct": true },
+        { "label": "Il répond toujours, quitte à servir une valeur en retard", "correct": false },
+        { "label": "Il supprime les données jugées douteuses", "correct": false },
+        { "label": "Il passe automatiquement toute la base en lecture seule", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 2,
+      "subtheme": "système AP",
+      "type": "MCQ",
+      "prompt": "Comment se comporte un système AP (disponibilité + tolérance au partitionnement) pendant une partition ?",
+      "justification": "Il répond toujours, quitte à servir une valeur légèrement en retard, puis se réconcilie quand le réseau revient. C'est la bonne réponse. « Il refuse de répondre pour garantir l'exactitude » décrit un système CP. « Il arrête tous les serveurs » est absurde. « Il interdit toute écriture définitivement » n'est pas le comportement AP.",
+      "remediation": "AP : pendant une partition, répondre toujours (valeur peut-être en retard) puis réconcilier au retour du réseau.",
+      "options": [
+        { "label": "Il répond toujours, quitte à servir une valeur en retard, puis se réconcilie", "correct": true },
+        { "label": "Il refuse de répondre pour garantir l'exactitude", "correct": false },
+        { "label": "Il arrête tous les serveurs jusqu'au retour du réseau", "correct": false },
+        { "label": "Il interdit toute écriture de façon définitive", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 2,
+      "subtheme": "donnée CP",
+      "type": "MCQ",
+      "prompt": "Pour quel type de donnée privilégie-t-on un comportement CP ?",
+      "justification": "Pour un solde bancaire, un stock de produits, un paiement : mieux vaut une erreur « réessaie » qu'un chiffre faux. C'est la bonne réponse. Un « compteur de j'aime », un « fil d'actualité » et un « panier » tolèrent un léger retard : ce sont des cas AP, pas CP.",
+      "remediation": "CP pour les données critiques : solde, stock, paiement. Un léger retard y est inacceptable.",
+      "options": [
+        { "label": "Un solde bancaire, un stock, un paiement", "correct": true },
+        { "label": "Un compteur de j'aime", "correct": false },
+        { "label": "Un fil d'actualité", "correct": false },
+        { "label": "Un panier d'achat en cours", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 2,
+      "subtheme": "donnée AP",
+      "type": "MCQ",
+      "prompt": "Pour quel type de donnée un comportement AP est-il approprié ?",
+      "justification": "Pour un panier, un fil d'actualité, un compteur de j'aime : mieux vaut afficher quelque chose, même un peu vieux, que rien. C'est la bonne réponse. Un « paiement », un « solde bancaire » et un « stock au moment de l'achat » exigent l'exactitude : ce sont des cas CP.",
+      "remediation": "AP pour les données tolérant un retard : panier, fil d'actualité, compteur de j'aime.",
+      "options": [
+        { "label": "Un panier, un fil d'actualité, un compteur de j'aime", "correct": true },
+        { "label": "Un paiement en cours", "correct": false },
+        { "label": "Un solde bancaire", "correct": false },
+        { "label": "Un stock au moment exact de l'achat", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 2,
+      "subtheme": "granularité du choix",
+      "type": "MCQ",
+      "prompt": "À quelle granularité choisit-on CP ou AP ?",
+      "justification": "Par donnée, pas globalement : une même application peut être CP sur les paiements et AP sur les préférences d'affichage. C'est la bonne réponse. « Globalement pour toute l'application » est l'erreur que le cours corrige explicitement. « Par serveur » et « par langage de programmation » n'ont aucun sens dans ce cadre.",
+      "remediation": "Le choix CAP se fait par donnée selon sa criticité, pas une fois pour toute l'application.",
+      "options": [
+        { "label": "Par donnée, selon sa criticité", "correct": true },
+        { "label": "Globalement, pour toute l'application d'un coup", "correct": false },
+        { "label": "Par serveur physique", "correct": false },
+        { "label": "Par langage de programmation utilisé", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 2,
+      "subtheme": "paiement pendant partition",
+      "type": "MCQ",
+      "prompt": "Pendant une partition réseau, que doit privilégier un service de paiement ?",
+      "justification": "La cohérence (CP) : mieux vaut refuser ou attendre que débiter deux fois ou afficher un faux solde. C'est la bonne réponse. « La disponibilité à tout prix » risquerait une double opération ou un montant faux. « La latence minimale » n'est pas le critère pertinent ici. « Supprimer la transaction » n'est pas un arbitrage CAP.",
+      "remediation": "Pour un paiement, pendant une partition, privilégier la cohérence (CP) : refuser ou attendre plutôt que risquer une erreur.",
+      "options": [
+        { "label": "La cohérence (CP) : refuser ou attendre plutôt que risquer une erreur", "correct": true },
+        { "label": "La disponibilité à tout prix", "correct": false },
+        { "label": "La latence minimale avant tout", "correct": false },
+        { "label": "La suppression immédiate de la transaction", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 2,
+      "subtheme": "CP et AP coexistent",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : une même application peut être CP sur les paiements et AP sur les préférences d'affichage.",
+      "justification": "Vrai. On choisit par donnée, pas globalement : le paiement exige l'exactitude (CP), tandis qu'un léger retard sur les préférences d'affichage est sans conséquence (AP). Répondre « Faux » contredirait le principe « cette donnée-ci, plutôt C ou plutôt A ? ».",
+      "remediation": "Le choix CP/AP se fait donnée par donnée : une appli peut être CP ici et AP ailleurs.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 2,
+      "subtheme": "comportement AP",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : un système AP refuse de répondre pendant une partition pour éviter toute incohérence.",
+      "justification": "Faux. Un système AP répond toujours, quitte à servir une valeur légèrement en retard, puis se réconcilie. C'est un système CP qui, lui, refuse de répondre pour préserver la cohérence. L'affirmation inverse les deux familles.",
+      "remediation": "AP répond toujours (valeur peut-être en retard) ; c'est CP qui refuse pour rester exact.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 2,
+      "subtheme": "exemples AP",
+      "type": "MULTI",
+      "prompt": "Parmi ces données, lesquelles conviennent à un comportement AP ? (plusieurs réponses)",
+      "justification": "Le panier, le fil d'actualité et le compteur de j'aime tolèrent un léger retard : afficher quelque chose, même un peu vieux, vaut mieux que rien. Ce sont les trois bonnes réponses. Le « solde bancaire » et le « paiement » exigent l'exactitude : ce sont des cas CP, pas AP.",
+      "remediation": "AP : panier, fil d'actualité, compteur de j'aime. Solde et paiement relèvent de CP.",
+      "options": [
+        { "label": "Un panier d'achat", "correct": true },
+        { "label": "Un fil d'actualité", "correct": true },
+        { "label": "Un compteur de j'aime", "correct": true },
+        { "label": "Un solde bancaire", "correct": false },
+        { "label": "Un paiement", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 2,
+      "subtheme": "caractéristiques CP",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations décrivent un système CP ? (plusieurs réponses)",
+      "justification": "Un système CP privilégie l'exactitude, peut refuser ou attendre pendant une partition, et convient au stock ou au paiement. Ce sont les trois bonnes réponses. « Répond toujours même avec une valeur en retard » et « tolère des valeurs périmées » décrivent un système AP, pas CP.",
+      "remediation": "CP : privilégie l'exactitude, peut refuser/attendre, convient au critique (stock, paiement).",
+      "options": [
+        { "label": "Privilégie l'exactitude", "correct": true },
+        { "label": "Peut refuser ou attendre pendant une partition", "correct": true },
+        { "label": "Convient au stock ou au paiement", "correct": true },
+        { "label": "Répond toujours, même avec une valeur en retard", "correct": false },
+        { "label": "Tolère de servir des valeurs périmées", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 3,
+      "subtheme": "ordre de scaling",
+      "type": "MCQ",
+      "prompt": "Face à une base qui sature, quelle est la première solution à envisager ?",
+      "justification": "Optimiser d'abord : ajouter les index manquants, réécrire les requêtes lentes, corriger les N+1 ; souvent l'optimisation seule suffit. C'est la bonne réponse. « Sharder immédiatement » est la sur-ingénierie classique à éviter. « Ajouter dix réplicas » saute des étapes. « Changer de langage » est hors sujet.",
+      "remediation": "Premier barreau de l'échelle : optimiser (index, requêtes, N+1) avant tout serveur supplémentaire.",
+      "options": [
+        { "label": "Optimiser : index manquants, requêtes lentes, N+1", "correct": true },
+        { "label": "Sharder immédiatement pour l'échelle", "correct": false },
+        { "label": "Ajouter d'emblée dix réplicas", "correct": false },
+        { "label": "Changer de langage de programmation", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 3,
+      "subtheme": "problème N+1",
+      "type": "MCQ",
+      "prompt": "En quoi consiste le problème N+1 ?",
+      "justification": "Au lieu d'une seule requête, le code en lance une par ligne : 1 pour la liste, plus N pour les détails, ce qui écroule les performances. C'est la bonne réponse. « Ajouter une colonne de trop » est sans rapport. « Avoir N+1 réplicas » n'a aucun sens. « Un index sur N+1 colonnes » est une invention.",
+      "remediation": "N+1 : 1 requête pour la liste + N requêtes pour les détails, au lieu d'une seule. À corriger par un chargement groupé.",
+      "options": [
+        { "label": "Lancer 1 requête pour la liste, puis N requêtes pour les détails", "correct": true },
+        { "label": "Ajouter une colonne superflue à chaque table", "correct": false },
+        { "label": "Avoir toujours N+1 réplicas", "correct": false },
+        { "label": "Créer un index sur N+1 colonnes", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 3,
+      "subtheme": "séquence de scaling",
+      "type": "MCQ",
+      "prompt": "Quel est le bon ordre des solutions de mise à l'échelle, de la plus simple à la plus lourde ?",
+      "justification": "Optimiser, mettre en cache, ajouter des réplicas en lecture, partitionnement fonctionnel, puis sharder en dernier. C'est la bonne réponse. Les autres ordres placent le sharding trop tôt ou inversent des étapes, ce qui ajoute de la complexité inutilement : on monte l'échelle barreau par barreau.",
+      "remediation": "Ordre : optimiser → cache → réplicas de lecture → partitionnement fonctionnel → sharding (en dernier).",
+      "options": [
+        { "label": "Optimiser, cache, réplicas de lecture, partitionnement fonctionnel, sharding", "correct": true },
+        { "label": "Sharding, réplicas, cache, optimisation", "correct": false },
+        { "label": "Cache, sharding, optimisation, réplicas", "correct": false },
+        { "label": "Réplicas, sharding, cache, optimisation", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 3,
+      "subtheme": "sur-ingénierie",
+      "type": "MCQ",
+      "prompt": "Quelle est l'erreur classique de sur-ingénierie en matière de scaling ?",
+      "justification": "Sauter directement au sharding « pour l'échelle » alors qu'un index ou un cache aurait suffi. C'est la bonne réponse. « Ajouter un index manquant » est au contraire la bonne première étape. « Mettre en cache les données chaudes » est une étape saine. « Mesurer avant d'agir » est une bonne pratique, pas une erreur.",
+      "remediation": "Sur-ingénierie typique : sharder d'emblée alors qu'un index ou un cache aurait suffi.",
+      "options": [
+        { "label": "Sauter directement au sharding alors qu'un index ou un cache suffirait", "correct": true },
+        { "label": "Ajouter un index manquant", "correct": false },
+        { "label": "Mettre en cache les données les plus demandées", "correct": false },
+        { "label": "Mesurer les performances avant d'agir", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 3,
+      "subtheme": "formule PACELC",
+      "type": "MCQ",
+      "prompt": "Comment se lit la formule PACELC ?",
+      "justification": "En cas de Partition, arbitrer entre A (disponibilité) et C (cohérence) ; Else (sinon, en fonctionnement normal), arbitrer entre L (latence) et C (cohérence). C'est la bonne réponse. Les autres options déforment la formule en inversant les lettres ou en inventant des arbitrages (comme « A vs L » en fonctionnement normal), ce qui ne correspond pas à PACELC.",
+      "remediation": "PACELC : en Partition, A vs C (comme CAP) ; Else (sinon), Latence vs Cohérence.",
+      "options": [
+        { "label": "En Partition : A vs C ; Else (sinon) : Latence vs Cohérence", "correct": true },
+        { "label": "En Partition : Latence vs Cohérence ; Else : A vs C", "correct": false },
+        { "label": "En Partition : Latence vs Disponibilité ; Else : C vs P", "correct": false },
+        { "label": "Toujours : Disponibilité vs Latence, quelle que soit la situation", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 3,
+      "subtheme": "apport de PACELC",
+      "type": "MCQ",
+      "prompt": "Quel apport de PACELC va au-delà du théorème CAP ?",
+      "justification": "Même sans aucune panne réseau, garantir une cohérence forte coûte de la latence, car il faut coordonner les réplicas avant chaque réponse. C'est la bonne réponse. « CAP couvre déjà le fonctionnement normal » est faux : CAP ne parle que des partitions. « PACELC supprime le besoin de choisir » est faux. « PACELC ne concerne que les pannes » contredit précisément son apport (le volet ELC).",
+      "remediation": "PACELC ajoute le cas normal : hors panne, cohérence forte = coordination = latence. Le compromis est permanent.",
+      "options": [
+        { "label": "Même sans panne, la cohérence forte coûte de la latence (coordination)", "correct": true },
+        { "label": "CAP couvrait déjà le fonctionnement normal sans panne", "correct": false },
+        { "label": "PACELC supprime tout besoin de choisir", "correct": false },
+        { "label": "PACELC ne concerne que les cas de panne", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 3,
+      "subtheme": "PACELC hors panne",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : PACELC ajoute que, même sans partition, il faut arbitrer entre latence et cohérence.",
+      "justification": "Vrai. Le volet ELC (Else, Latence vs Cohérence) rappelle qu'en fonctionnement normal, garantir une cohérence forte impose de coordonner les réplicas, donc de la latence ; répondre vite oblige souvent à relâcher la cohérence. Répondre « Faux » ignorerait l'apport essentiel de PACELC.",
+      "remediation": "PACELC : hors panne aussi, on arbitre entre latence et cohérence (le volet ELC).",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 3,
+      "subtheme": "limite de CAP",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : le théorème CAP décrit aussi le compromis en fonctionnement normal, sans aucune panne.",
+      "justification": "Faux. CAP ne parle que du cas de panne (la partition réseau). C'est justement sa limite, que PACELC vient compléter en décrivant l'arbitrage latence/cohérence en fonctionnement normal. L'affirmation attribue à CAP ce qui relève de PACELC.",
+      "remediation": "CAP ne couvre que la partition. Le fonctionnement normal (latence vs cohérence) est l'apport de PACELC.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 3,
+      "subtheme": "étapes avant le sharding",
+      "type": "MULTI",
+      "prompt": "Quelles étapes vient-on appliquer AVANT de sharder, dans le bon ordre de scaling ? (plusieurs réponses)",
+      "justification": "Avant de sharder, on ajoute les index manquants, on met en cache les données chaudes et on ajoute des réplicas en lecture (le partitionnement fonctionnel venant juste avant le sharding). Ce sont les trois bonnes réponses. « Sharder immédiatement » est précisément ce qu'on veut éviter en premier. « Supprimer la base de données » est absurde : on ne détruit rien.",
+      "remediation": "Avant le sharding : index, cache, réplicas de lecture, puis partitionnement fonctionnel. Le sharding vient en dernier.",
+      "options": [
+        { "label": "Ajouter les index manquants", "correct": true },
+        { "label": "Mettre en cache les données chaudes", "correct": true },
+        { "label": "Ajouter des réplicas en lecture", "correct": true },
+        { "label": "Sharder immédiatement, en premier", "correct": false },
+        { "label": "Supprimer la base de données", "correct": false }
+      ]
+    },
+    {
+      "competency": "cap-pacelc-arbitrages",
+      "difficulty": 3,
+      "subtheme": "classifications PACELC",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur PACELC sont correctes ? (plusieurs réponses)",
+      "justification": "DynamoDB est PA/EL (en partition il privilégie la disponibilité, sinon la latence), une base fortement cohérente est PC/EC (cohérence dans les deux cas, au prix de la latence), et le compromis cohérence/rapidité est permanent, pas réservé aux pannes. Ce sont les trois bonnes réponses. « PACELC ne concerne que les pannes » et « la cohérence forte est toujours gratuite » sont faux.",
+      "remediation": "DynamoDB = PA/EL ; une base fortement cohérente = PC/EC ; le compromis cohérence/latence est permanent.",
+      "options": [
+        { "label": "DynamoDB est PA/EL", "correct": true },
+        { "label": "Une base fortement cohérente est PC/EC", "correct": true },
+        { "label": "Le compromis cohérence/latence est permanent", "correct": true },
+        { "label": "PACELC ne concerne que les cas de panne", "correct": false },
+        { "label": "La cohérence forte est toujours gratuite en latence", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 1,
+      "subtheme": "partitionner une table",
+      "type": "MCQ",
+      "prompt": "Que signifie partitionner une table en PostgreSQL ?",
+      "justification": "La découper en sous-tables plus petites (les partitions), tout en continuant à l'utiliser comme une seule table vue de l'extérieur. C'est la bonne réponse. « La copier sur plusieurs serveurs » décrit la réplication. « La compresser » et « la chiffrer » sont des opérations sans rapport avec le découpage logique en partitions.",
+      "remediation": "Partitionner une table = la découper en sous-tables (partitions), utilisées comme une seule table de l'extérieur.",
+      "options": [
+        { "label": "La découper en sous-tables, tout en l'utilisant comme une seule table", "correct": true },
+        { "label": "La copier sur plusieurs serveurs", "correct": false },
+        { "label": "La compresser pour gagner de la place", "correct": false },
+        { "label": "La chiffrer intégralement", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 1,
+      "subtheme": "déclaratif",
+      "type": "MCQ",
+      "prompt": "Pourquoi parle-t-on de partitionnement « déclaratif » ?",
+      "justification": "Parce que tu déclares la règle de découpage, et le moteur s'occupe du routage de chaque ligne vers la bonne partition. C'est la bonne réponse. « Parce que l'application choisit la partition à la main » est l'inverse. « Parce qu'il faut tout recompiler » est faux. « Parce qu'il déclare les index » est hors sujet.",
+      "remediation": "Déclaratif : tu déclares la règle de découpage ; PostgreSQL route automatiquement les lignes.",
+      "options": [
+        { "label": "Tu déclares la règle de découpage, le moteur route les lignes", "correct": true },
+        { "label": "L'application choisit la partition manuellement à chaque requête", "correct": false },
+        { "label": "Il faut recompiler la base à chaque insertion", "correct": false },
+        { "label": "Il déclare automatiquement tous les index", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 1,
+      "subtheme": "vs sharding",
+      "type": "MCQ",
+      "prompt": "En quoi le partitionnement déclaratif diffère-t-il du sharding multi-serveurs ?",
+      "justification": "Il fonctionne sur une seule machine : c'est une solution plus douce que le sharding, sans la complexité multi-serveurs. C'est la bonne réponse. « Il répartit les données sur plusieurs serveurs » décrit le sharding. « Il supprime le besoin d'index » est faux. « Il remplace la réplication » est sans rapport.",
+      "remediation": "Le partitionnement déclaratif reste sur une seule machine ; c'est plus simple que le sharding multi-serveurs.",
+      "options": [
+        { "label": "Il fonctionne sur une seule machine, sans la complexité du sharding", "correct": true },
+        { "label": "Il répartit les données sur plusieurs serveurs", "correct": false },
+        { "label": "Il supprime le besoin de tout index", "correct": false },
+        { "label": "Il remplace la réplication en lecture", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 1,
+      "subtheme": "notion de partition",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'une partition, dans le partitionnement déclaratif ?",
+      "justification": "C'est l'une des sous-tables dans lesquelles la table parente est découpée (ex. une partition par mois). C'est la bonne réponse. « Un serveur distant » confond avec un shard. « Un index spécial » et « une copie de sauvegarde » ne décrivent pas une partition.",
+      "remediation": "Une partition = une sous-table de la table parente (ex. events_2026_07 pour juillet 2026).",
+      "options": [
+        { "label": "L'une des sous-tables dans lesquelles la table parente est découpée", "correct": true },
+        { "label": "Un serveur distant qui héberge une copie", "correct": false },
+        { "label": "Un index spécial sur la clé primaire", "correct": false },
+        { "label": "Une copie de sauvegarde de la table", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 1,
+      "subtheme": "vue externe",
+      "type": "MCQ",
+      "prompt": "Comment l'application interagit-elle avec une table partitionnée, vue de l'extérieur ?",
+      "justification": "Elle écrit `SELECT ... FROM events` comme d'habitude ; PostgreSQL sait, en coulisses, dans quelle partition ranger ou chercher chaque ligne. C'est la bonne réponse. « Elle doit nommer la partition à chaque requête » est faux (c'est le rôle du moteur). « Elle doit se connecter à un serveur différent par partition » confond avec le sharding. « Elle ne peut faire que des INSERT » est absurde.",
+      "remediation": "De l'extérieur, une table partitionnée s'utilise comme une seule table ; le moteur gère le routage.",
+      "options": [
+        { "label": "Comme une seule table : le moteur route vers la bonne partition", "correct": true },
+        { "label": "En nommant explicitement la partition à chaque requête", "correct": false },
+        { "label": "En se connectant à un serveur différent par partition", "correct": false },
+        { "label": "En ne faisant que des INSERT, jamais de SELECT", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 1,
+      "subtheme": "une seule machine",
+      "type": "MCQ",
+      "prompt": "Sur combien de machines s'exécute le partitionnement déclaratif PostgreSQL ?",
+      "justification": "Sur une seule machine : c'est justement ce qui en fait une solution plus douce que le sharding. C'est la bonne réponse. « Toujours plusieurs serveurs », « au moins quatre » et « un serveur par partition » décrivent le sharding, pas le partitionnement déclaratif.",
+      "remediation": "Le partitionnement déclaratif tient sur une seule machine ; le sharding, lui, répartit sur plusieurs serveurs.",
+      "options": [
+        { "label": "Une seule machine", "correct": true },
+        { "label": "Toujours plusieurs serveurs", "correct": false },
+        { "label": "Au moins quatre serveurs", "correct": false },
+        { "label": "Un serveur dédié par partition", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 1,
+      "subtheme": "une machine vs sharding",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : le partitionnement déclaratif PostgreSQL fonctionne sur une seule machine, contrairement au sharding.",
+      "justification": "Vrai. Le partitionnement déclaratif découpe une table en sous-tables sur une même instance, sans la complexité multi-serveurs du sharding. Répondre « Faux » confondrait partitionnement (une machine) et sharding (plusieurs serveurs).",
+      "remediation": "Partitionnement déclaratif = une machine ; sharding = plusieurs serveurs. Deux niveaux différents.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 1,
+      "subtheme": "routage automatique",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : avec le partitionnement déclaratif, l'application doit choisir manuellement la partition cible à chaque requête.",
+      "justification": "Faux. Le partitionnement est déclaratif : tu déclares la règle de découpage et le moteur route automatiquement chaque ligne vers la bonne partition. L'application utilise la table comme une seule table, sans gérer les partitions.",
+      "remediation": "Non : le moteur route automatiquement. L'application voit une seule table.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 1,
+      "subtheme": "méthodes de découpage",
+      "type": "MULTI",
+      "prompt": "Quelles sont les trois façons de découper une table en partitions ? (plusieurs réponses)",
+      "justification": "PostgreSQL propose le partitionnement par plage (RANGE), par liste (LIST) et par hachage (HASH). Ce sont les trois bonnes réponses. « Par réplica » et « par WAL » n'existent pas comme méthodes de partitionnement : ils relèvent de la réplication.",
+      "remediation": "Trois méthodes : RANGE (plage), LIST (liste de valeurs), HASH (hachage). Réplica et WAL n'en sont pas.",
+      "options": [
+        { "label": "Par plage (RANGE)", "correct": true },
+        { "label": "Par liste (LIST)", "correct": true },
+        { "label": "Par hachage (HASH)", "correct": true },
+        { "label": "Par réplica", "correct": false },
+        { "label": "Par WAL", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 1,
+      "subtheme": "bénéfices du partitionnement",
+      "type": "MULTI",
+      "prompt": "Quels bénéfices majeurs apporte le partitionnement déclaratif ? (plusieurs réponses)",
+      "justification": "Il apporte le partition pruning (le moteur ignore les partitions hors sujet), la purge instantanée par DETACH puis DROP d'une partition entière, et conserve une table unique vue de l'extérieur. Ce sont les trois bonnes réponses. « Supprime le besoin de clé primaire » est faux. « Garantit la cohérence forte distribuée » est hors sujet (on est sur une seule machine).",
+      "remediation": "Bénéfices : partition pruning, purge instantanée (DETACH/DROP), table unique vue de l'extérieur.",
+      "options": [
+        { "label": "Le partition pruning", "correct": true },
+        { "label": "La purge instantanée par DETACH puis DROP", "correct": true },
+        { "label": "Une table unique vue de l'extérieur", "correct": true },
+        { "label": "La suppression du besoin de clé primaire", "correct": false },
+        { "label": "La garantie d'une cohérence forte distribuée", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 2,
+      "subtheme": "partitionnement RANGE",
+      "type": "MCQ",
+      "prompt": "Comment fonctionne le partitionnement par plage (RANGE) ?",
+      "justification": "Chaque partition couvre un intervalle de valeurs, typiquement une période (une partition par mois sur une colonne date). C'est la bonne réponse. « Chaque partition = une valeur précise » décrit LIST. « Répartition uniforme par fonction de hachage » décrit HASH. « Une partition par serveur » confond avec le sharding.",
+      "remediation": "RANGE : chaque partition couvre un intervalle (ex. un mois) de la colonne de découpage.",
+      "options": [
+        { "label": "Chaque partition couvre un intervalle de valeurs (ex. un mois)", "correct": true },
+        { "label": "Chaque partition correspond à une valeur précise", "correct": false },
+        { "label": "Les lignes sont réparties uniformément par hachage", "correct": false },
+        { "label": "Une partition est créée par serveur", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 2,
+      "subtheme": "partitionnement LIST",
+      "type": "MCQ",
+      "prompt": "Comment fonctionne le partitionnement par liste (LIST) ?",
+      "justification": "Chaque partition correspond à une liste de valeurs précises (ex. une partition par région : 'EU', 'US'...). C'est la bonne réponse. « Un intervalle de valeurs » décrit RANGE. « Une répartition par hachage » décrit HASH. « Une partition par mois automatiquement » relève plutôt d'un usage RANGE sur une date.",
+      "remediation": "LIST : chaque partition correspond à une liste de valeurs discrètes (ex. régions).",
+      "options": [
+        { "label": "Chaque partition correspond à une liste de valeurs précises (ex. régions)", "correct": true },
+        { "label": "Chaque partition couvre un intervalle de valeurs", "correct": false },
+        { "label": "Les lignes sont réparties uniformément par hachage", "correct": false },
+        { "label": "Une partition par mois est créée automatiquement", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 2,
+      "subtheme": "partitionnement HASH",
+      "type": "MCQ",
+      "prompt": "Dans quel cas le partitionnement par hachage (HASH) est-il utile ?",
+      "justification": "Il répartit les lignes uniformément via une fonction de hachage, utile pour équilibrer quand il n'y a pas de critère métier évident. C'est la bonne réponse. « Pour purger par période » relève de RANGE sur une date. « Pour isoler des régions nommées » relève de LIST. « Pour répliquer la table » est hors sujet.",
+      "remediation": "HASH : répartition uniforme par hachage, pour équilibrer sans critère métier évident.",
+      "options": [
+        { "label": "Pour répartir uniformément quand il n'y a pas de critère métier évident", "correct": true },
+        { "label": "Pour purger facilement par période", "correct": false },
+        { "label": "Pour isoler des régions nommées", "correct": false },
+        { "label": "Pour répliquer la table sur un autre serveur", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 2,
+      "subtheme": "partition pruning",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que le partition pruning (élagage de partitions) ?",
+      "justification": "Si la requête filtre sur la colonne de découpage, le moteur ignore les partitions hors sujet et ne lit que la bonne : moins de données scannées, requête plus rapide. C'est la bonne réponse. « Supprimer automatiquement les vieilles partitions » décrit une purge, pas le pruning. « Fusionner les partitions » et « chiffrer les partitions » sont sans rapport.",
+      "remediation": "Partition pruning : quand on filtre sur la colonne de découpage, le moteur ne lit que les partitions pertinentes.",
+      "options": [
+        { "label": "Le moteur ignore les partitions hors sujet quand on filtre sur la colonne de découpage", "correct": true },
+        { "label": "Le moteur supprime automatiquement les vieilles partitions", "correct": false },
+        { "label": "Le moteur fusionne toutes les partitions en une seule", "correct": false },
+        { "label": "Le moteur chiffre chaque partition séparément", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 2,
+      "subtheme": "purge instantanée",
+      "type": "MCQ",
+      "prompt": "Comment purge-t-on de vieilles données dans une table partitionnée par mois ?",
+      "justification": "En détachant puis en supprimant une partition entière (DETACH puis DROP), une opération de métadonnée quasi immédiate, au lieu d'un DELETE ligne à ligne. C'est la bonne réponse. « Un DELETE massif sur la table parente » est précisément le motif lent et bloquant qu'on veut éviter. « Un TRUNCATE de toute la table » effacerait tout. « Un VACUUM FULL » ne purge pas des lignes par critère métier.",
+      "remediation": "Purge d'un mois : DETACH puis DROP de la partition (métadonnée, quasi instantané), pas un DELETE ligne à ligne.",
+      "options": [
+        { "label": "DETACH puis DROP de la partition entière", "correct": true },
+        { "label": "Un DELETE massif sur la table parente", "correct": false },
+        { "label": "Un TRUNCATE de toute la table", "correct": false },
+        { "label": "Un VACUUM FULL de la base", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 2,
+      "subtheme": "DELETE massif",
+      "type": "MCQ",
+      "prompt": "Pourquoi un DELETE massif de vieilles lignes est-il problématique sur une grande table ?",
+      "justification": "Parce qu'il est lent et bloquant : il supprime les lignes une à une, pose des verrous et génère du travail de nettoyage. C'est la bonne réponse. « Il est instantané » est faux. « Il ne touche pas les index » est faux (il doit les mettre à jour). « Il crée automatiquement des partitions » est une invention.",
+      "remediation": "Un DELETE massif est lent et bloquant (ligne à ligne, verrous) ; la purge par DROP de partition l'évite.",
+      "options": [
+        { "label": "Il est lent et bloquant, ligne à ligne", "correct": true },
+        { "label": "Il est instantané et sans coût", "correct": false },
+        { "label": "Il ne touche jamais les index", "correct": false },
+        { "label": "Il crée automatiquement de nouvelles partitions", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 2,
+      "subtheme": "pruning sur filtre",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : le partition pruning permet d'ignorer les partitions hors sujet quand on filtre sur la colonne de découpage.",
+      "justification": "Vrai. Si la requête filtre sur la colonne de partitionnement (ex. `WHERE occurred_at >= '2026-07-01'`), le moteur ne lit que les partitions pertinentes, réduisant les données scannées. Répondre « Faux » méconnaîtrait ce bénéfice central du partitionnement.",
+      "remediation": "Le pruning saute les partitions inutiles quand la requête filtre sur la colonne de découpage. Requête plus rapide.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 2,
+      "subtheme": "DROP vs DELETE",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : purger un mois via DETACH puis DROP d'une partition est aussi lent qu'un DELETE ligne à ligne.",
+      "justification": "Faux. DETACH puis DROP est une opération de métadonnée quasi immédiate : on retire la partition entière d'un coup, sans parcourir les lignes. C'est justement l'avantage décisif sur le DELETE massif, lent et bloquant.",
+      "remediation": "DETACH + DROP = quasi instantané (métadonnée) ; bien plus rapide qu'un DELETE ligne à ligne.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 2,
+      "subtheme": "pattern table temporelle",
+      "type": "MULTI",
+      "prompt": "Pour une table `events` temporelle à forte croissance qu'on veut purger par ancienneté, quelles pratiques recommander ? (plusieurs réponses)",
+      "justification": "Le pattern standard : partitionner par plage (RANGE) sur la date, purger par DETACH puis DROP d'une partition, et profiter du partition pruning sur les requêtes filtrées par date. Ce sont les trois bonnes réponses. « Faire un DELETE massif mensuel » est lent et bloquant. « Sharder sur plusieurs serveurs d'emblée » ajoute une complexité inutile ici.",
+      "remediation": "Table temporelle : RANGE sur la date, purge par DETACH + DROP, pruning sur les filtres de date. Sans DELETE massif ni sharding prématuré.",
+      "options": [
+        { "label": "Partitionner par plage (RANGE) sur la date", "correct": true },
+        { "label": "Purger par DETACH puis DROP de partition", "correct": true },
+        { "label": "Profiter du partition pruning sur les filtres de date", "correct": true },
+        { "label": "Faire un DELETE massif chaque mois", "correct": false },
+        { "label": "Sharder sur plusieurs serveurs d'emblée", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 2,
+      "subtheme": "méthode selon l'usage",
+      "type": "MULTI",
+      "prompt": "Quelles associations méthode de partitionnement ↔ usage sont correctes ? (plusieurs réponses)",
+      "justification": "RANGE convient à un intervalle temporel (par mois), LIST à des valeurs discrètes comme des régions, et HASH à un équilibrage uniforme sans critère métier évident. Ce sont les trois bonnes réponses. « HASH pour purger par période » est faux (c'est RANGE). « LIST pour des plages de dates continues » est faux (c'est RANGE).",
+      "remediation": "RANGE ↔ intervalle temporel ; LIST ↔ valeurs discrètes ; HASH ↔ équilibrage uniforme.",
+      "options": [
+        { "label": "RANGE ↔ intervalle temporel (par mois)", "correct": true },
+        { "label": "LIST ↔ valeurs discrètes (régions)", "correct": true },
+        { "label": "HASH ↔ équilibrage uniforme sans critère métier", "correct": true },
+        { "label": "HASH ↔ purge facile par période", "correct": false },
+        { "label": "LIST ↔ plages de dates continues", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 3,
+      "subtheme": "failover",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce que la bascule automatique (failover) d'une base ?",
+      "justification": "Détecter la panne du primaire et promouvoir un réplica au rang de nouveau primaire sans intervention humaine. C'est la bonne réponse. « Sauvegarder la base chaque nuit » est un backup. « Répartir les lectures entre réplicas » est du routage de lecture. « Chiffrer la réplication » est sans rapport.",
+      "remediation": "Failover : détecter la panne du primaire et promouvoir un réplica automatiquement, sans humain.",
+      "options": [
+        { "label": "Détecter la panne du primaire et promouvoir un réplica, sans intervention humaine", "correct": true },
+        { "label": "Sauvegarder la base chaque nuit", "correct": false },
+        { "label": "Répartir les lectures entre les réplicas", "correct": false },
+        { "label": "Chiffrer le flux de réplication", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 3,
+      "subtheme": "haute disponibilité",
+      "type": "MCQ",
+      "prompt": "Que désigne la haute disponibilité (HA) d'un système ?",
+      "justification": "La capacité d'un système à rester debout malgré la panne d'un composant. C'est la bonne réponse. « La vitesse maximale des requêtes » est de la performance, pas de la HA. « Le volume de données stockable » est de la capacité. « Le niveau de chiffrement » est de la sécurité.",
+      "remediation": "HA = rester opérationnel malgré la panne d'un composant. Pour une base, cela repose sur le failover.",
+      "options": [
+        { "label": "La capacité à rester debout malgré la panne d'un composant", "correct": true },
+        { "label": "La vitesse maximale des requêtes", "correct": false },
+        { "label": "Le volume de données stockable", "correct": false },
+        { "label": "Le niveau de chiffrement des échanges", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 3,
+      "subtheme": "réplicas vs service",
+      "type": "MCQ",
+      "prompt": "Pourquoi des réplicas seuls ne suffisent-ils pas à garantir la disponibilité du service ?",
+      "justification": "Parce qu'ils protègent les données, mais sans bascule automatique personne ne promeut un réplica : le service reste à l'arrêt en attendant une intervention humaine. C'est la bonne réponse. « Les réplicas corrompent les données » est faux. « Les réplicas ralentissent les lectures » est faux. « Les réplicas empêchent les écritures » est faux.",
+      "remediation": "Les réplicas protègent les données, pas le service : sans failover, rien ne promeut un réplica quand le primaire tombe.",
+      "options": [
+        { "label": "Sans failover, personne ne promeut un réplica : le service reste à l'arrêt", "correct": true },
+        { "label": "Les réplicas corrompent les données en cas de panne", "correct": false },
+        { "label": "Les réplicas ralentissent systématiquement les lectures", "correct": false },
+        { "label": "Les réplicas empêchent toute écriture", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 3,
+      "subtheme": "orchestrateur",
+      "type": "MCQ",
+      "prompt": "Quel est le rôle d'un orchestrateur comme Patroni (avec etcd ou Consul) ?",
+      "justification": "Il surveille le primaire en permanence et, en cas de panne, organise l'élection, promeut un réplica et met à jour le point d'entrée. C'est la bonne réponse. « Il compresse les sauvegardes » est faux. « Il remplace la base de données » est absurde. « Il chiffre les requêtes des clients » est sans rapport avec son rôle d'orchestration HA.",
+      "remediation": "Patroni (+ etcd/Consul) surveille le primaire et pilote la bascule : détection, élection, promotion, mise à jour du point d'entrée.",
+      "options": [
+        { "label": "Surveiller le primaire et piloter la bascule (élection, promotion, point d'entrée)", "correct": true },
+        { "label": "Compresser les sauvegardes de la base", "correct": false },
+        { "label": "Remplacer la base de données elle-même", "correct": false },
+        { "label": "Chiffrer les requêtes des clients", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 3,
+      "subtheme": "étape d'élection",
+      "type": "MCQ",
+      "prompt": "Lors d'un failover, en quoi consiste l'étape d'élection ?",
+      "justification": "Les réplicas se mettent d'accord sur lequel est le plus à jour, pour le promouvoir en nouveau primaire. C'est la bonne réponse. « Choisir le réplica le plus ancien » est faux : on veut le plus à jour. « Supprimer tous les réplicas sauf un » est absurde. « Demander à un humain de voter » contredit l'automatisation du failover.",
+      "remediation": "Élection : les réplicas s'accordent sur le plus à jour, qui devient le nouveau primaire.",
+      "options": [
+        { "label": "Les réplicas s'accordent sur lequel est le plus à jour", "correct": true },
+        { "label": "On choisit le réplica le plus ancien", "correct": false },
+        { "label": "On supprime tous les réplicas sauf un au hasard", "correct": false },
+        { "label": "On demande à un humain de voter manuellement", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 3,
+      "subtheme": "mise à jour du point d'entrée",
+      "type": "MCQ",
+      "prompt": "Pourquoi le failover doit-il mettre à jour le point d'entrée après avoir promu un réplica ?",
+      "justification": "Pour que les applications écrivent désormais au bon endroit, c'est-à-dire vers le nouveau primaire. C'est la bonne réponse. « Pour chiffrer les écritures » est sans rapport. « Pour supprimer l'ancien primaire des sauvegardes » n'est pas l'objet. « Pour recompiler l'application » est faux.",
+      "remediation": "Après promotion, on met à jour le point d'entrée pour que les écritures aillent vers le nouveau primaire.",
+      "options": [
+        { "label": "Pour que les applications écrivent vers le nouveau primaire", "correct": true },
+        { "label": "Pour chiffrer les écritures suivantes", "correct": false },
+        { "label": "Pour effacer l'ancien primaire des sauvegardes", "correct": false },
+        { "label": "Pour recompiler l'application cliente", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 3,
+      "subtheme": "HA = failover",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : la vraie haute disponibilité d'une base repose sur la bascule automatique, pas seulement sur la copie des données.",
+      "justification": "Vrai. Avoir des réplicas protège les données, mais la HA exige de détecter la panne et de promouvoir un réplica automatiquement (failover). Des réplicas sans failover, c'est une roue de secours que personne ne sait monter. Répondre « Faux » confondrait protection des données et disponibilité du service.",
+      "remediation": "HA = failover automatique, pas seulement réplication. Les réplicas protègent les données ; le failover protège le service.",
+      "options": [
+        { "label": "Vrai", "correct": true },
+        { "label": "Faux", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 3,
+      "subtheme": "réplicas suffisants",
+      "type": "TRUE_FALSE",
+      "prompt": "Vrai ou faux : avoir des réplicas suffit à garantir que le service reste disponible si le primaire tombe.",
+      "justification": "Faux. Sans bascule automatique, personne ne promeut un réplica : le service reste à l'arrêt en attendant une intervention humaine. Les réplicas protègent les données, mais la disponibilité du service exige un failover automatique.",
+      "remediation": "Non : sans failover, des réplicas ne relancent pas le service. Il faut une bascule automatique.",
+      "options": [
+        { "label": "Vrai", "correct": false },
+        { "label": "Faux", "correct": true }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 3,
+      "subtheme": "étapes du failover",
+      "type": "MULTI",
+      "prompt": "Quelles sont les étapes d'une bascule automatique (failover) orchestrée ? (plusieurs réponses)",
+      "justification": "L'orchestrateur détecte la panne, organise une élection pour trouver le réplica le plus à jour, puis promeut ce réplica en nouveau primaire (avant de mettre à jour le point d'entrée). Ce sont les trois bonnes réponses. « Effacer définitivement toutes les données du primaire » n'est pas une étape du failover : on ne détruit pas les données. « Demander à un humain de choisir manuellement » contredit l'automatisation du failover.",
+      "remediation": "Failover : détecter, élire le plus à jour, promouvoir, puis mettre à jour le point d'entrée. Le tout sans intervention humaine.",
+      "options": [
+        { "label": "Détecter la panne du primaire", "correct": true },
+        { "label": "Élire le réplica le plus à jour", "correct": true },
+        { "label": "Promouvoir ce réplica en nouveau primaire", "correct": true },
+        { "label": "Effacer définitivement toutes les données du primaire", "correct": false },
+        { "label": "Demander à un humain de choisir manuellement le nouveau primaire", "correct": false }
+      ]
+    },
+    {
+      "competency": "partitionnement-declaratif-ha",
+      "difficulty": 3,
+      "subtheme": "composants de la HA",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur la haute disponibilité d'une base sont correctes ? (plusieurs réponses)",
+      "justification": "La HA repose sur un orchestrateur comme Patroni, associé à un magasin de configuration comme etcd ou Consul, pour réaliser un failover sans intervention humaine. Ce sont les trois bonnes réponses. « Un humain réveillé à 3 h est la solution HA recommandée » est précisément ce que la HA vise à éviter. « Un simple réplica équivaut à une HA complète » est faux : sans failover, le service reste à l'arrêt.",
+      "remediation": "HA : orchestrateur (Patroni) + magasin de config (etcd/Consul) + failover automatique. Un réplica seul ne suffit pas.",
+      "options": [
+        { "label": "Elle s'appuie sur un orchestrateur comme Patroni", "correct": true },
+        { "label": "Elle utilise un magasin de configuration comme etcd ou Consul", "correct": true },
+        { "label": "Elle réalise un failover sans intervention humaine", "correct": true },
+        { "label": "Un humain réveillé à 3 h est la solution HA recommandée", "correct": false },
+        { "label": "Un simple réplica équivaut à une HA complète", "correct": false }
+      ]
+    }
+  ]
+}
