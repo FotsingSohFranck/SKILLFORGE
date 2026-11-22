@@ -21,7 +21,7 @@ import {
   IconStar,
   IconStarOutline,
 } from '../components/icons'
-import { LessonNotes } from '../components/LessonNotes'
+import { NoteEditor } from '../components/NoteEditor'
 import { LessonSections } from '../components/LessonSections'
 import { celebrate } from '../celebrate'
 import { deEmDash } from '../format'
@@ -397,7 +397,13 @@ export function LessonPage() {
                   </Button>
                 </nav>
 
-                <LessonNotes lessonId={id} />
+                <NoteEditor
+                  targetType="LESSON"
+                  targetId={id}
+                  nodeId={node.id}
+                  roadmapId={node.roadmapId}
+                  title="Mes notes"
+                />
               </div>
 
               {/* --- Sommaire "sur cette page" --- */}

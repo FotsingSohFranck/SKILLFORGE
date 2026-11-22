@@ -257,6 +257,22 @@ export const IconPaths = ({ filled, ...p }: IconProps) =>
         </>
       ) })
 
+/** Carnet de notes (document avec lignes). */
+export const IconNote = ({ filled, ...p }: IconProps) =>
+  filled
+    ? solid({ ...p, children: (
+        <path d="M6 2h8l4 4v16H6V2Zm2.5 7h7v1.6h-7V9Zm0 3.5h7v1.6h-7v-1.6Zm0 3.5h5v1.6h-5V16Z" />
+      ) })
+    : base({ ...p, children: (
+        <>
+          <path d="M7 3h7l4 4v14H7V3Z" />
+          <path d="M14 3v4h4" />
+          <path d="M9.5 11h5" />
+          <path d="M9.5 14.5h5" />
+          <path d="M9.5 18h3" />
+        </>
+      ) })
+
 /** Œil (afficher le mot de passe). */
 export const IconEye = (p: IconProps) =>
   base({ ...p, children: (

@@ -1917,8 +1917,16 @@ le tout déterministe, versionné et rejouable.
         Use cases Upsert/Delete/List/Get + `NoteStore` R2DBC (upsert `ON CONFLICT`, delete `RETURNING`).
         API `/api/v1/notes` : `GET` (liste), `GET /by-target`, `PUT` (upsert), `DELETE`. Authentifié
         (principal = userId). Tests : IT Testcontainers `notes_par_lecon_et_par_noeud_…` (23/23 OK).
-    - ⬜ **SF-96b — Prise de notes au fil de l'eau (front)** : `LessonNotes` passe au serveur
-        (api/notes typé, autosave debounce → PUT, vidage → DELETE) ; note aussi au niveau **nœud**
-        sur la page Nœud. Reprise douce des notes localStorage déjà saisies (migration one-shot).
-    - ⬜ **SF-96c — Index latéral « Mes notes »** : entrée dans `AppLayout` → panneau/page listant
-        toutes les notes **groupées parcours → nœud**, lien direct vers la leçon/nœud, édition/suppression.
+    - ✅ **SF-96b — Prise de notes au fil de l'eau (front)** — **TERMINÉ (2026-11-22)**
+        `api/notes.ts` typé ; composant serveur `NoteEditor` (autosave debounce → PUT, vidage → DELETE,
+        statut Enregistré/erreur) remplaçant `LessonNotes` (supprimé). Utilisé sur la page Leçon
+        (LESSON) et la page Nœud (NODE). Reprise douce one-shot des notes localStorage historiques
+        (`lesson-note-*`) à la première ouverture. Vérifié navigateur (note nœud + note leçon → Enregistré).
+    - ✅ **SF-96c — Index latéral « Mes notes »** — **TERMINÉ (2026-11-22)**
+        Entrée « Mes notes » (icône `IconNote`) dans `AppLayout` + route `/notes` (`NotesPage`).
+        Liste toutes les notes **groupées parcours → nœud** (titres résolus via `listRoadmaps`/`getNode`/
+        `listNodeLessons`), liens directs vers leçon/nœud, Modifier + Supprimer. Vérifié navigateur
+        (regroupement correct, suppression de bout en bout).
+    - 🧰 Dette : nginx sert `index.html` avec cache → après un rebuild frontend, les URL déjà visitées
+        dans l'onglet peuvent servir l'ancien bundle (observé en vérif : « Mes notes » absent tant que
+        le bundle n'était pas rafraîchi). Ajouter `Cache-Control: no-store` sur `index.html` côté nginx.

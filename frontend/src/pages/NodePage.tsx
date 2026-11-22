@@ -10,6 +10,7 @@ import { AsyncSection } from '../components/AsyncSection'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
+import { NoteEditor } from '../components/NoteEditor'
 import { PracticalPanel } from '../components/PracticalPanel'
 import { TrackCover } from '../components/TrackCover'
 import { IconBolt, IconCheckCircle, IconCircle, IconStar, IconStarOutline } from '../components/icons'
@@ -240,6 +241,14 @@ export function NodePage() {
                   </Button>
                 </div>
               </Card>
+
+              <NoteEditor
+                targetType="NODE"
+                targetId={node.id}
+                nodeId={node.id}
+                roadmapId={node.roadmapId}
+                title="Mes notes sur ce nœud"
+              />
             </>
           )
         }}

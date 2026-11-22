@@ -4,7 +4,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/authStore'
 import { CommandPalette } from '../components/CommandPalette'
 import { Confetti } from '../components/Confetti'
-import { IconBook, IconHome, IconPaths, IconSearch, IconShield, IconUser } from '../components/icons'
+import { IconBook, IconHome, IconNote, IconPaths, IconSearch, IconShield, IconUser } from '../components/icons'
 import { OnboardingTour } from '../components/OnboardingTour'
 import { ToastViewport } from '../components/toast/ToastViewport'
 import { Header } from './Header'
@@ -26,6 +26,7 @@ const NAV_MAIN: NavItem[] = [
 ]
 const NAV_LEARN: NavItem[] = [
   { to: '/mes-parcours', label: 'Mes parcours', icon: (a) => <IconPaths size={18} filled={a} /> },
+  { to: '/notes', label: 'Mes notes', icon: (a) => <IconNote size={18} filled={a} /> },
 ]
 const NAV_ACCOUNT: NavItem[] = [
   { to: '/profile', label: 'Profil', icon: (a) => <IconUser size={18} filled={a} /> },
