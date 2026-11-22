@@ -7,8 +7,10 @@ import {
   answerMastery,
   startMastery,
 } from '../api/mastery'
-import { ApiError } from '../api/types'
+import { listNodeLessons } from '../api/catalogue'
+import { ApiError, type Lesson } from '../api/types'
 import { Button } from '../components/Button'
+import { LessonsDrawer } from '../components/LessonsDrawer'
 import styles from './MasteryPage.module.css'
 
 type Phase = 'loading' | 'error' | 'briefing' | 'playing' | 'result'
@@ -25,6 +27,8 @@ export function MasteryPage() {
   const [feedback, setFeedback] = useState<MasteryAnswer | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [lessons, setLessons] = useState<Lesson[] | null>(null)
+  const [showLessons, setShowLessons] = useState(false)
   const started = useRef(false)
 
   useEffect(() => {
@@ -73,6 +77,16 @@ export function MasteryPage() {
     setSelected([])
     setFeedback(null)
     if (!ns.question) setPhase('result')
+  }
+
+  // Consultation des cours du nœud sans quitter l'épreuve (chargement paresseux).
+  function openLessons() {
+    setShowLessons(true)
+    if (lessons === null) {
+      listNodeLessons(nodeId)
+        .then(setLessons)
+        .catch(() => setLessons([]))
+    }
   }
 
   if (phase === 'loading') {
@@ -186,6 +200,9 @@ export function MasteryPage() {
             {step.wrongTotal} erreurs
           </span>
         </div>
+        <button type="button" className={styles.lessonsBtn} onClick={openLessons}>
+          Consulter les cours
+        </button>
       </header>
 
       <main className={styles.stage}>
@@ -249,6 +266,8 @@ export function MasteryPage() {
           )}
         </div>
       </main>
+
+      {showLessons && <LessonsDrawer lessons={lessons} onClose={() => setShowLessons(false)} />}
     </div>
   )
 }
