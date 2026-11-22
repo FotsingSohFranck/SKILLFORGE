@@ -3,6 +3,7 @@ package dev.skillforge.apprentissage.adapter.in.web.mapper;
 import dev.skillforge.apprentissage.adapter.in.web.dto.BookmarkDto;
 import dev.skillforge.apprentissage.adapter.in.web.dto.EnrollmentDto;
 import dev.skillforge.apprentissage.adapter.in.web.dto.NodeProgressDto;
+import dev.skillforge.apprentissage.adapter.in.web.dto.NoteDto;
 import dev.skillforge.apprentissage.adapter.in.web.dto.ResumeDto;
 import dev.skillforge.apprentissage.adapter.in.web.dto.RoadmapProgressDto;
 import dev.skillforge.apprentissage.adapter.in.web.dto.StreakDto;
@@ -11,6 +12,7 @@ import dev.skillforge.apprentissage.domain.model.Enrollment;
 import dev.skillforge.apprentissage.domain.model.LessonId;
 import dev.skillforge.apprentissage.domain.model.NodeId;
 import dev.skillforge.apprentissage.domain.model.NodeProgress;
+import dev.skillforge.apprentissage.domain.model.Note;
 import dev.skillforge.apprentissage.domain.model.ResumePointer;
 import dev.skillforge.apprentissage.domain.model.RoadmapId;
 import dev.skillforge.apprentissage.domain.model.RoadmapProgress;
@@ -53,6 +55,10 @@ public final class LearningWebMapper {
 
     public static BookmarkDto toDto(Bookmark b) {
         return new BookmarkDto(b.targetType().name(), b.targetId());
+    }
+
+    public static NoteDto toDto(Note n) {
+        return new NoteDto(n.targetType().name(), n.targetId(), n.roadmapId(), n.nodeId(), n.body(), n.updatedAt());
     }
 
     public static StreakDto toDto(Streak s) {

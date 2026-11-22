@@ -1902,3 +1902,23 @@ le tout déterministe, versionné et rejouable.
       testé (Tier A, boot du contexte). Le vrai round-trip WS + PTY (`DockerJavaTerminalRuntime`,
       `DockerCliLabRuntime`) n'est **pas** testé automatiquement — c'est la vérif navigateur manuelle
       qui a attrapé les 3 bugs d'intégration. Prévoir un **Tier B** (dépend de la dette docker-java).
+## Lot 7 — Carnet de notes personnel
+
+- 🚧 **SF-96 — Épic : prise de notes au fil de la progression + index latéral par parcours/nœud**
+  - Remplace le bloc-notes localStorage par leçon (`LessonNotes`) par un carnet **serveur** :
+    l'apprenant note au fur et à mesure (leçon ET nœud) et retrouve **toutes** ses notes dans un
+    index de la barre latérale, **classées par parcours puis par nœud**.
+  - Décisions PO (2026-11-22) : **stockage serveur** (le serveur fait foi) ; notes aux **deux niveaux**
+    (leçon + nœud) ; l'index classe toujours parcours → nœud.
+    - ✅ **SF-96a — Backend notes** — **TERMINÉ (2026-11-22)**
+        Contexte `apprentissage`, calqué sur `Bookmark`. Modèle `Note` (cible NODE|LESSON +
+        `roadmapId`/`nodeId` dénormalisés pour le classement) + enum `NoteTarget`. Migration Flyway
+        **V21** (`notes`, unique (user, target_type, target_id), check cible, trigger updated_at).
+        Use cases Upsert/Delete/List/Get + `NoteStore` R2DBC (upsert `ON CONFLICT`, delete `RETURNING`).
+        API `/api/v1/notes` : `GET` (liste), `GET /by-target`, `PUT` (upsert), `DELETE`. Authentifié
+        (principal = userId). Tests : IT Testcontainers `notes_par_lecon_et_par_noeud_…` (23/23 OK).
+    - ⬜ **SF-96b — Prise de notes au fil de l'eau (front)** : `LessonNotes` passe au serveur
+        (api/notes typé, autosave debounce → PUT, vidage → DELETE) ; note aussi au niveau **nœud**
+        sur la page Nœud. Reprise douce des notes localStorage déjà saisies (migration one-shot).
+    - ⬜ **SF-96c — Index latéral « Mes notes »** : entrée dans `AppLayout` → panneau/page listant
+        toutes les notes **groupées parcours → nœud**, lien direct vers la leçon/nœud, édition/suppression.

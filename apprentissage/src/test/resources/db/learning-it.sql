@@ -77,6 +77,20 @@ CREATE TABLE streaks (
     updated_at         timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE notes (
+    id          uuid PRIMARY KEY DEFAULT uuidv7(),
+    user_id     uuid NOT NULL,
+    target_type varchar(20) NOT NULL,
+    target_id   uuid NOT NULL,
+    roadmap_id  uuid NOT NULL,
+    node_id     uuid NOT NULL,
+    body        text NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (user_id, target_type, target_id),
+    CONSTRAINT chk_notes_target CHECK (target_type IN ('NODE', 'LESSON'))
+);
+
 -- Jeu de données : 1 parcours (…a1), nœud "caching" (…b1, 2 leçons), nœud "sql" (…b2, 1 leçon).
 INSERT INTO nodes(id, roadmap_id, slug) VALUES
     ('019a0000-0000-7000-8000-0000000000b1'::uuid, '019a0000-0000-7000-8000-0000000000a1'::uuid, 'caching'),

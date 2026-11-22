@@ -5,8 +5,12 @@ import dev.skillforge.apprentissage.application.EnrollLearnerService;
 import dev.skillforge.apprentissage.application.GetNodeLessonProgressService;
 import dev.skillforge.apprentissage.application.GetRoadmapProgressService;
 import dev.skillforge.apprentissage.application.GetStreakService;
+import dev.skillforge.apprentissage.application.DeleteNoteService;
+import dev.skillforge.apprentissage.application.GetNoteService;
 import dev.skillforge.apprentissage.application.ListBookmarksService;
 import dev.skillforge.apprentissage.application.ListEnrollmentsService;
+import dev.skillforge.apprentissage.application.ListNotesService;
+import dev.skillforge.apprentissage.application.UpsertNoteService;
 import dev.skillforge.apprentissage.application.MarkLessonViewedService;
 import dev.skillforge.apprentissage.application.MarkNodeChallengePassedService;
 import dev.skillforge.apprentissage.application.MarkNodePracticalPassedService;
@@ -19,8 +23,12 @@ import dev.skillforge.apprentissage.domain.port.in.EnrollLearnerUseCase;
 import dev.skillforge.apprentissage.domain.port.in.GetNodeLessonProgressUseCase;
 import dev.skillforge.apprentissage.domain.port.in.GetRoadmapProgressUseCase;
 import dev.skillforge.apprentissage.domain.port.in.GetStreakUseCase;
+import dev.skillforge.apprentissage.domain.port.in.DeleteNoteUseCase;
+import dev.skillforge.apprentissage.domain.port.in.GetNoteUseCase;
 import dev.skillforge.apprentissage.domain.port.in.ListBookmarksUseCase;
 import dev.skillforge.apprentissage.domain.port.in.ListEnrollmentsUseCase;
+import dev.skillforge.apprentissage.domain.port.in.ListNotesUseCase;
+import dev.skillforge.apprentissage.domain.port.in.UpsertNoteUseCase;
 import dev.skillforge.apprentissage.domain.port.in.MarkLessonViewedUseCase;
 import dev.skillforge.apprentissage.domain.port.in.MarkNodeChallengePassedUseCase;
 import dev.skillforge.apprentissage.domain.port.in.MarkNodePracticalPassedUseCase;
@@ -28,6 +36,7 @@ import dev.skillforge.apprentissage.domain.port.in.ResumeLastUseCase;
 import dev.skillforge.apprentissage.domain.port.in.ToggleBookmarkUseCase;
 import dev.skillforge.apprentissage.domain.port.out.BookmarkStore;
 import dev.skillforge.apprentissage.domain.port.out.EnrollmentStore;
+import dev.skillforge.apprentissage.domain.port.out.NoteStore;
 import dev.skillforge.apprentissage.domain.port.out.LearningCatalogPort;
 import dev.skillforge.apprentissage.domain.port.out.LearningEventPublisher;
 import dev.skillforge.apprentissage.domain.port.out.LessonProgressStore;
@@ -125,5 +134,25 @@ public class LearningConfig {
     @Bean
     GetStreakUseCase getStreakUseCase(StreakStore streaks) {
         return new GetStreakService(streaks);
+    }
+
+    @Bean
+    UpsertNoteUseCase upsertNoteUseCase(NoteStore notes) {
+        return new UpsertNoteService(notes);
+    }
+
+    @Bean
+    DeleteNoteUseCase deleteNoteUseCase(NoteStore notes) {
+        return new DeleteNoteService(notes);
+    }
+
+    @Bean
+    ListNotesUseCase listNotesUseCase(NoteStore notes) {
+        return new ListNotesService(notes);
+    }
+
+    @Bean
+    GetNoteUseCase getNoteUseCase(NoteStore notes) {
+        return new GetNoteService(notes);
     }
 }

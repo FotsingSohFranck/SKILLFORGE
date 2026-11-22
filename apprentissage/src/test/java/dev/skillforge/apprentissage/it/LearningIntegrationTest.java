@@ -6,6 +6,8 @@ import dev.skillforge.apprentissage.domain.model.LearnerId;
 import dev.skillforge.apprentissage.domain.model.LessonId;
 import dev.skillforge.apprentissage.domain.model.NodeId;
 import dev.skillforge.apprentissage.domain.model.NodeProgress;
+import dev.skillforge.apprentissage.domain.model.Note;
+import dev.skillforge.apprentissage.domain.model.NoteTarget;
 import dev.skillforge.apprentissage.domain.model.ProgressStatus;
 import dev.skillforge.apprentissage.domain.model.ResumePointer;
 import dev.skillforge.apprentissage.domain.model.RoadmapId;
@@ -16,11 +18,15 @@ import dev.skillforge.apprentissage.domain.port.in.EnrollLearnerUseCase;
 import dev.skillforge.apprentissage.domain.port.in.GetNodeLessonProgressUseCase;
 import dev.skillforge.apprentissage.domain.port.in.GetRoadmapProgressUseCase;
 import dev.skillforge.apprentissage.domain.port.in.GetStreakUseCase;
+import dev.skillforge.apprentissage.domain.port.in.DeleteNoteUseCase;
+import dev.skillforge.apprentissage.domain.port.in.GetNoteUseCase;
 import dev.skillforge.apprentissage.domain.port.in.ListBookmarksUseCase;
 import dev.skillforge.apprentissage.domain.port.in.ListEnrollmentsUseCase;
+import dev.skillforge.apprentissage.domain.port.in.ListNotesUseCase;
 import dev.skillforge.apprentissage.domain.port.in.MarkLessonViewedUseCase;
 import dev.skillforge.apprentissage.domain.port.in.ResumeLastUseCase;
 import dev.skillforge.apprentissage.domain.port.in.ToggleBookmarkUseCase;
+import dev.skillforge.apprentissage.domain.port.in.UpsertNoteUseCase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -78,6 +84,10 @@ class LearningIntegrationTest {
     @Autowired ResumeLastUseCase resumeLast;
     @Autowired ToggleBookmarkUseCase toggleBookmark;
     @Autowired ListBookmarksUseCase listBookmarks;
+    @Autowired UpsertNoteUseCase upsertNote;
+    @Autowired ListNotesUseCase listNotes;
+    @Autowired GetNoteUseCase getNote;
+    @Autowired DeleteNoteUseCase deleteNote;
     @Autowired ListEnrollmentsUseCase listEnrollments;
     @Autowired GetStreakUseCase getStreak;
     @Autowired CapturingLearningEventListener eventListener;
@@ -183,6 +193,40 @@ class LearningIntegrationTest {
         long nodeCompleted = eventListener.events().stream()
                 .filter(e -> e instanceof NodeCompletedEvent).count();
         assertEquals(1, nodeCompleted, "un événement NodeCompleted attendu quand le nœud passe à 100 %");
+    }
+
+    @Test
+    void notes_par_lecon_et_par_noeud_persistees_listees_et_supprimees() {
+        LearnerId learner = new LearnerId(UUID.randomUUID());
+
+        // Note de nœud (node_id = target_id) + note de leçon sous ce même nœud.
+        upsertNote.upsert(learner, NoteTarget.NODE, CACHING.value(), ROADMAP.value(), CACHING.value(),
+                "Synthese du noeud caching").block();
+        upsertNote.upsert(learner, NoteTarget.LESSON, L1.value(), ROADMAP.value(), CACHING.value(),
+                "Point cle de la lecon 1").block();
+
+        List<Note> all = listNotes.list(learner).collectList().block();
+        assertNotNull(all);
+        assertEquals(2, all.size());
+        // Classables par parcours -> nœud : les deux portent le même roadmap/node.
+        assertTrue(all.stream().allMatch(n -> n.roadmapId().equals(ROADMAP.value())
+                && n.nodeId().equals(CACHING.value())));
+
+        // Upsert = mise à jour en place (pas de doublon).
+        Note updated = upsertNote.upsert(learner, NoteTarget.LESSON, L1.value(), ROADMAP.value(), CACHING.value(),
+                "Lecon 1 revue").block();
+        assertNotNull(updated);
+        assertEquals("Lecon 1 revue", updated.body());
+        assertEquals(2, listNotes.list(learner).collectList().block().size());
+
+        Note one = getNote.get(learner, NoteTarget.LESSON, L1.value()).block();
+        assertNotNull(one);
+        assertEquals("Lecon 1 revue", one.body());
+
+        // Suppression idempotente.
+        assertEquals(Boolean.TRUE, deleteNote.delete(learner, NoteTarget.LESSON, L1.value()).block());
+        assertEquals(Boolean.FALSE, deleteNote.delete(learner, NoteTarget.LESSON, L1.value()).block());
+        assertEquals(1, listNotes.list(learner).collectList().block().size());
     }
 
     private static NodeProgress nodeOf(RoadmapProgress progress, NodeId node) {
