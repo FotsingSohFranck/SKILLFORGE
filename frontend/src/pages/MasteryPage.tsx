@@ -183,91 +183,98 @@ export function MasteryPage() {
     )
   }
 
-  // phase 'playing'
+  // phase 'playing' — même arène immersive que le Final Challenge (stage + ambiance + scène en verre).
   if (!question || !step) return null
+  const pct = Math.round(step.masteryProgress * 100)
   return (
-    <div className={styles.shell}>
-      <header className={styles.hud}>
-        <button className={styles.quit} onClick={() => navigate(`/nodes/${nodeId}`)}>
-          ✕ Quitter
-        </button>
-        <div className={styles.progressWrap}>
-          <div className={styles.progressBar}>
-            <span style={{ width: `${Math.round(step.masteryProgress * 100)}%` }} />
-          </div>
-          <span className={styles.progressLabel}>
-            Maîtrise {Math.round(step.masteryProgress * 100)}% · {step.correctTotal} justes ·{' '}
-            {step.wrongTotal} erreurs
-          </span>
-        </div>
-        <button type="button" className={styles.lessonsBtn} onClick={openLessons}>
-          Consulter les cours
-        </button>
-      </header>
+    <div className={styles.stage} data-tone="neutral">
+      <div className={styles.ambient} aria-hidden="true" />
+      <div className={styles.frame}>
+        <div className={styles.play}>
+          <header className={styles.topbar}>
+            <button type="button" className={styles.quit} onClick={() => navigate(`/nodes/${nodeId}`)}>
+              ← Quitter
+            </button>
+            <div className={styles.progress}>
+              <div className={styles.progressTrack}>
+                <span className={styles.progressFill} style={{ width: `${pct}%` }} />
+              </div>
+              <span className={styles.progressLabel}>
+                Maîtrise {pct}% · {step.correctTotal} justes · {step.wrongTotal} erreurs
+              </span>
+            </div>
+            <div className={styles.topRight}>
+              <button type="button" className={styles.lessonsBtn} onClick={openLessons}>
+                Consulter les cours
+              </button>
+            </div>
+          </header>
 
-      <main className={styles.stage}>
-        <div className={styles.qmeta}>
-          <span className={`${styles.badge} ${styles[`d${question.difficulty}`]}`}>
-            {DIFFICULTY_LABEL[question.difficulty] ?? `Niveau ${question.difficulty}`}
-          </span>
-          {question.remediation && <span className={styles.remedBadge}>Remédiation</span>}
-          {isMulti && <span className={styles.multiHint}>Plusieurs réponses</span>}
-        </div>
+          <section className={styles.scene} aria-live="polite">
+            <div className={styles.qmeta}>
+              <span className={`${styles.badge} ${styles[`d${question.difficulty}`]}`}>
+                {DIFFICULTY_LABEL[question.difficulty] ?? `Niveau ${question.difficulty}`}
+              </span>
+              {question.remediation && <span className={styles.remedBadge}>Remédiation</span>}
+              {isMulti && <span className={styles.multiHint}>Plusieurs réponses</span>}
+            </div>
 
-        <h2 className={styles.prompt}>{question.prompt}</h2>
-        {question.code && <pre className={styles.code}>{question.code}</pre>}
+            <h2 className={styles.sceneTitle}>{question.prompt}</h2>
+            {question.code && <pre className={styles.code}>{question.code}</pre>}
 
-        <ul className={styles.options}>
-          {question.options.map((label, i) => {
-            const chosen = selected.includes(i)
-            const reveal = feedback != null
-            const cls = [
-              styles.option,
-              chosen ? styles.chosen : '',
-              reveal && chosen ? (feedback!.correct ? styles.right : styles.wrong) : '',
-            ]
-              .filter(Boolean)
-              .join(' ')
-            return (
-              <li key={i}>
-                <button className={cls} onClick={() => toggle(i)} disabled={reveal}>
-                  <span className={styles.marker}>{isMulti ? (chosen ? '☑' : '☐') : '○'}</span>
-                  <span>{label}</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+            <ul className={styles.choices}>
+              {question.options.map((label, i) => {
+                const chosen = selected.includes(i)
+                const reveal = feedback != null
+                const cls = [
+                  styles.choice,
+                  chosen ? styles.choiceActive : '',
+                  reveal && chosen ? (feedback!.correct ? styles.right : styles.wrong) : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+                return (
+                  <li key={i}>
+                    <button className={cls} onClick={() => toggle(i)} disabled={reveal}>
+                      <span className={styles.marker}>{isMulti ? (chosen ? '☑' : '☐') : '○'}</span>
+                      <span>{label}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
 
-        {feedback && (
-          <div className={`${styles.feedback} ${feedback.correct ? styles.fbOk : styles.fbKo}`}>
-            <p className={styles.fbVerdict}>
-              {feedback.correct ? '✓ Bonne réponse' : '✗ Réponse incorrecte'}
-              {!feedback.graded && <span className={styles.fbRenfort}> · renfort (non noté)</span>}
-            </p>
-            {feedback.justification && <p className={styles.fbText}>{feedback.justification}</p>}
-            {feedback.remediation && (
-              <p className={styles.fbRemed}>
-                <strong>À retenir :</strong> {feedback.remediation}
-              </p>
+            {feedback && (
+              <div className={`${styles.feedback} ${feedback.correct ? styles.fbOk : styles.fbKo}`}>
+                <p className={styles.fbVerdict}>
+                  {feedback.correct ? '✓ Bonne réponse' : '✗ Réponse incorrecte'}
+                  {!feedback.graded && <span className={styles.fbRenfort}> · renfort (non noté)</span>}
+                </p>
+                {feedback.justification && <p className={styles.fbText}>{feedback.justification}</p>}
+                {feedback.remediation && (
+                  <p className={styles.fbRemed}>
+                    <strong>À retenir :</strong> {feedback.remediation}
+                  </p>
+                )}
+              </div>
             )}
-          </div>
-        )}
 
-        <div className={styles.actions}>
-          {feedback ? (
-            <Button onClick={next}>
-              {feedback.next.question ? 'Continuer' : 'Voir le résultat'}
-            </Button>
-          ) : (
-            <Button onClick={validate} disabled={selected.length === 0 || submitting}>
-              {submitting ? 'Validation…' : 'Valider'}
-            </Button>
-          )}
+            <div className={styles.actions}>
+              {feedback ? (
+                <Button onClick={next}>
+                  {feedback.next.question ? 'Continuer' : 'Voir le résultat'}
+                </Button>
+              ) : (
+                <Button onClick={validate} disabled={selected.length === 0 || submitting}>
+                  {submitting ? 'Validation…' : 'Valider'}
+                </Button>
+              )}
+            </div>
+          </section>
         </div>
-      </main>
 
-      {showLessons && <LessonsDrawer lessons={lessons} onClose={() => setShowLessons(false)} />}
+        {showLessons && <LessonsDrawer lessons={lessons} onClose={() => setShowLessons(false)} />}
+      </div>
     </div>
   )
 }
