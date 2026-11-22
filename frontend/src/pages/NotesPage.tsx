@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { getNode, listNodeLessons, listRoadmaps } from '../api/catalogue'
-import { deleteNote, listNotes, type Note } from '../api/notes'
+import { deleteNote, listNotes, upsertNote, type Note } from '../api/notes'
 import { useToasts } from '../components/toast/toastStore'
 import styles from './NotesPage.module.css'
 
@@ -21,6 +21,8 @@ interface RoadmapGroup {
   nodes: NodeGroup[]
 }
 
+type SaveState = 'idle' | 'saving' | 'saved' | 'error'
+
 function excerpt(body: string): string {
   const flat = body.replace(/\s+/g, ' ').trim()
   return flat.length > 220 ? `${flat.slice(0, 220)}…` : flat
@@ -28,6 +30,120 @@ function excerpt(body: string): string {
 
 function unique(values: string[]): string[] {
   return Array.from(new Set(values))
+}
+
+/** Carte d'une note : lecture (extrait) + édition sur place (textarea + autosave serveur). */
+function NoteCard({
+  note,
+  label,
+  onDelete,
+  onGone,
+  onBody,
+}: {
+  note: Note
+  /** Chip « Note du nœud » ou lien vers la leçon. */
+  label: ReactNode
+  /** Suppression explicite (bouton) : supprime côté serveur puis retire. */
+  onDelete: () => void
+  /** La note a été vidée (donc déjà supprimée côté serveur) : retirer de la liste. */
+  onGone: () => void
+  /** Corps mis à jour (rafraîchit l'extrait). */
+  onBody: (body: string) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(note.body)
+  const [state, setState] = useState<SaveState>('idle')
+  const timer = useRef<number | null>(null)
+  const areaRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (editing) areaRef.current?.focus()
+  }, [editing])
+
+  useEffect(() => {
+    return () => {
+      if (timer.current) window.clearTimeout(timer.current)
+    }
+  }, [])
+
+  function persist(next: string) {
+    if (!next.trim()) {
+      setState('saving')
+      deleteNote(note.targetType, note.targetId)
+        .then(() => onGone())
+        .catch(() => setState('error'))
+      return
+    }
+    setState('saving')
+    upsertNote({
+      targetType: note.targetType,
+      targetId: note.targetId,
+      roadmapId: note.roadmapId,
+      nodeId: note.nodeId,
+      body: next,
+    })
+      .then(() => {
+        setState('saved')
+        onBody(next)
+      })
+      .catch(() => setState('error'))
+  }
+
+  function onChange(next: string) {
+    setDraft(next)
+    setState('idle')
+    if (timer.current) window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => persist(next), 600)
+  }
+
+  const statusLabel =
+    state === 'saving'
+      ? 'Enregistrement…'
+      : state === 'saved'
+        ? 'Enregistré'
+        : state === 'error'
+          ? "Échec de l'enregistrement"
+          : ''
+
+  return (
+    <div className={styles.note}>
+      <div className={styles.noteHead}>
+        {label}
+        <div className={styles.noteActions}>
+          <button
+            type="button"
+            className={styles.action}
+            onClick={() => {
+              setDraft(note.body)
+              setState('idle')
+              setEditing((e) => !e)
+            }}
+          >
+            {editing ? 'Fermer' : 'Modifier'}
+          </button>
+          <button type="button" className={styles.actionDanger} onClick={onDelete}>
+            Supprimer
+          </button>
+        </div>
+      </div>
+      {editing ? (
+        <>
+          <textarea
+            ref={areaRef}
+            className={styles.editArea}
+            value={draft}
+            rows={5}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <div className={styles.status} data-state={state}>
+            {statusLabel}
+          </div>
+        </>
+      ) : (
+        <p className={styles.excerpt}>{excerpt(note.body)}</p>
+      )}
+    </div>
+  )
 }
 
 /** Index « Mes notes » : toutes les notes de l'apprenant, classées par parcours → nœud. */
@@ -123,12 +239,24 @@ export function NotesPage() {
       .sort((a, b) => a.roadmapTitle.localeCompare(b.roadmapTitle))
   }, [notes, roadmapTitles, nodeTitles, lessonTitles])
 
+  function dropFromState(note: Note) {
+    setNotes((prev) =>
+      prev.filter((n) => !(n.targetType === note.targetType && n.targetId === note.targetId)),
+    )
+  }
+
+  function setBody(note: Note, body: string) {
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.targetType === note.targetType && n.targetId === note.targetId ? { ...n, body } : n,
+      ),
+    )
+  }
+
   async function remove(note: Note) {
     try {
       await deleteNote(note.targetType, note.targetId)
-      setNotes((prev) =>
-        prev.filter((n) => !(n.targetType === note.targetType && n.targetId === note.targetId)),
-      )
+      dropFromState(note)
       toasts.push('success', 'Note supprimée.')
     } catch {
       toasts.push('danger', 'Suppression impossible.')
@@ -140,8 +268,8 @@ export function NotesPage() {
       <header className={styles.head}>
         <h1 className={styles.title}>Mes notes</h1>
         <p className={styles.subtitle}>
-          Toutes tes notes, classées par parcours puis par nœud. Clique pour revenir à la leçon ou au
-          nœud et les modifier.
+          Toutes tes notes, classées par parcours puis par nœud. « Modifier » ouvre la note ici même ;
+          le titre renvoie à la leçon ou au nœud.
         </p>
       </header>
 
@@ -164,47 +292,28 @@ export function NotesPage() {
               </Link>
 
               {node.nodeNote && (
-                <div className={styles.note}>
-                  <div className={styles.noteHead}>
-                    <span className={styles.chip}>Note du nœud</span>
-                    <div className={styles.noteActions}>
-                      <Link to={`/nodes/${node.nodeId}`} className={styles.action}>
-                        Modifier
-                      </Link>
-                      <button
-                        type="button"
-                        className={styles.actionDanger}
-                        onClick={() => remove(node.nodeNote!)}
-                      >
-                        Supprimer
-                      </button>
-                    </div>
-                  </div>
-                  <p className={styles.excerpt}>{excerpt(node.nodeNote.body)}</p>
-                </div>
+                <NoteCard
+                  note={node.nodeNote}
+                  label={<span className={styles.chip}>Note du nœud</span>}
+                  onDelete={() => remove(node.nodeNote!)}
+                  onGone={() => dropFromState(node.nodeNote!)}
+                  onBody={(body) => setBody(node.nodeNote!, body)}
+                />
               )}
 
               {node.lessonNotes.map(({ note, lessonTitle }) => (
-                <div key={note.targetId} className={styles.note}>
-                  <div className={styles.noteHead}>
+                <NoteCard
+                  key={note.targetId}
+                  note={note}
+                  label={
                     <Link to={`/lessons/${note.targetId}`} className={styles.chipLink}>
                       {lessonTitle}
                     </Link>
-                    <div className={styles.noteActions}>
-                      <Link to={`/lessons/${note.targetId}`} className={styles.action}>
-                        Modifier
-                      </Link>
-                      <button
-                        type="button"
-                        className={styles.actionDanger}
-                        onClick={() => remove(note)}
-                      >
-                        Supprimer
-                      </button>
-                    </div>
-                  </div>
-                  <p className={styles.excerpt}>{excerpt(note.body)}</p>
-                </div>
+                  }
+                  onDelete={() => remove(note)}
+                  onGone={() => dropFromState(note)}
+                  onBody={(body) => setBody(note, body)}
+                />
               ))}
             </article>
           ))}
