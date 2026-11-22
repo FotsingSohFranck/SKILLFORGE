@@ -162,6 +162,24 @@ export function validateMasteryGraph(d) {
   if (questions.length < (d.passTarget ?? 0)) {
     errs.push(`banque trop petite : ${questions.length} questions pour un passTarget de ${d.passTarget}`)
   }
+  // Typo : le tiret cadratin « — » (tic d'IA) est interdit dans tout texte visible.
+  const EM = '—'
+  const flagged = []
+  const scan = (val, where) => { if (typeof val === 'string' && val.includes(EM)) flagged.push(where) }
+  scan(d.title, 'title')
+  scan(d.objective, 'objective')
+  comps.forEach((c, i) => scan(c.label, `competencies[${i}].label`))
+  questions.forEach((q, i) => {
+    scan(q.prompt, `question #${i}.prompt`)
+    scan(q.justification, `question #${i}.justification`)
+    scan(q.remediation, `question #${i}.remediation`)
+    scan(q.subtheme, `question #${i}.subtheme`)
+    ;(q.options ?? []).forEach((o, j) => scan(o.label, `question #${i}.options[${j}].label`))
+  })
+  if (flagged.length) {
+    const sample = flagged.slice(0, 5).join(', ')
+    errs.push(`tiret cadratin « — » interdit (${flagged.length} occurrence(s)) : ${sample}${flagged.length > 5 ? '…' : ''}`)
+  }
   return errs
 }
 
