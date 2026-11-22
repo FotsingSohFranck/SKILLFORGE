@@ -34,7 +34,7 @@ public class StartMasteryService implements StartMasteryUseCase {
 
     private MasterySession session(UUID attemptId, MasteryTest test) {
         MasteryStep step = MasteryRuns.step(new MasteryRun(test), test);
-        return new MasterySession(attemptId, test.title(), test.objective(), test.passTarget(),
-                test.competencies(), step);
+        return new MasterySession(attemptId, test.title(), test.objective(), test.introConcept(),
+                test.passTarget(), test.competencies(), step);
     }
 }

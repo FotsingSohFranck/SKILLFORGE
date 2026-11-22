@@ -16,8 +16,8 @@ public final class MasteryWebMapper {
         var comps = s.competencies().stream()
                 .map(c -> new MasteryDtos.CompetencyDto(c.key(), c.label(), c.weight()))
                 .toList();
-        return new MasteryDtos.SessionDto(s.attemptId(), s.title(), s.objective(), s.passTarget(),
-                comps, toDto(s.step()));
+        return new MasteryDtos.SessionDto(s.attemptId(), s.title(), s.objective(), s.introConcept(),
+                s.passTarget(), comps, toDto(s.step()));
     }
 
     public static MasteryDtos.AnswerDto toDto(AnswerOutcome o) {

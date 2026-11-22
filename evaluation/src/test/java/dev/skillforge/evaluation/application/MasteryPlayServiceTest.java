@@ -53,7 +53,7 @@ class MasteryPlayServiceTest {
                 }
             }
         }
-        return new MasteryTest(testId, nodeId, "Épreuve caching", "obj", 8, M, 2, 100, comps, qs);
+        return new MasteryTest(testId, nodeId, "Épreuve caching", "obj", null, 8, M, 2, 100, comps, qs);
     }
 
     @Test

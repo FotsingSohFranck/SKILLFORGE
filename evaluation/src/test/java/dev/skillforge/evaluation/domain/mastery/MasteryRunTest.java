@@ -34,7 +34,7 @@ class MasteryRunTest {
                 }
             }
         }
-        return new MasteryTest(UUID.randomUUID(), UUID.randomUUID(), "Épreuve", "obj", 108, M, 2, maxWrong, comps, qs);
+        return new MasteryTest(UUID.randomUUID(), UUID.randomUUID(), "Épreuve", "obj", null, 108, M, 2, maxWrong, comps, qs);
     }
 
     @Test

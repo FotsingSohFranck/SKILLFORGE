@@ -13,6 +13,7 @@ public final class MasteryDtos {
             UUID attemptId,
             String title,
             String objective,
+            String introConcept,
             int passTarget,
             List<CompetencyDto> competencies,
             StepDto step) {

@@ -11,9 +11,10 @@ import { listNodeLessons } from '../api/catalogue'
 import { ApiError, type Lesson } from '../api/types'
 import { Button } from '../components/Button'
 import { LessonsDrawer } from '../components/LessonsDrawer'
+import { ChallengeIntro } from '../challenge/intro/ChallengeIntro'
 import styles from './MasteryPage.module.css'
 
-type Phase = 'loading' | 'error' | 'briefing' | 'playing' | 'result'
+type Phase = 'loading' | 'error' | 'intro' | 'briefing' | 'playing' | 'result'
 
 const DIFFICULTY_LABEL: Record<number, string> = { 1: 'Fondamentaux', 2: 'Intermédiaire', 3: 'Expert' }
 
@@ -38,7 +39,8 @@ export function MasteryPage() {
       .then((s) => {
         setSession(s)
         setStep(s.step)
-        setPhase(s.step.question ? 'briefing' : 'result')
+        // Nouvelle tentative : on joue d'abord la cinématique d'entrée (SF-93) avant le briefing.
+        setPhase(s.step.question ? 'intro' : 'result')
       })
       .catch((e) => {
         setError(e instanceof ApiError ? e.message : 'Épreuve indisponible pour ce nœud.')
@@ -107,6 +109,17 @@ export function MasteryPage() {
           </Button>
         </div>
       </div>
+    )
+  }
+
+  if (phase === 'intro' && session) {
+    return (
+      <ChallengeIntro
+        concept={session.introConcept}
+        title={session.title}
+        mode="FORMATIF"
+        onEnter={() => setPhase('briefing')}
+      />
     )
   }
 

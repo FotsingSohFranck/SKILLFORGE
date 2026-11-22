@@ -17,6 +17,7 @@ public record MasteryTest(
         UUID nodeId,
         String title,
         String objective,
+        String introConcept,
         int passTarget,
         int masteryPerCompetency,
         int remediationBurst,

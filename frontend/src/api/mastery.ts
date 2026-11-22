@@ -37,6 +37,8 @@ export interface MasterySession {
   attemptId: string
   title: string
   objective: string | null
+  /** Slug de la cinématique d'intro (SF-93), repris du Final Challenge ; null ⇒ intro générique. */
+  introConcept: string | null
   passTarget: number
   competencies: MasteryCompetency[]
   step: MasteryStep

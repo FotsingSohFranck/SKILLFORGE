@@ -12,6 +12,7 @@ public record MasteryImport(
         String ref,
         String title,
         String objective,
+        String introConcept,
         Integer passTarget,
         Integer masteryPerCompetency,
         Integer remediationBurst,

@@ -47,8 +47,8 @@ public class IngestMasteryService implements IngestMasteryUseCase {
         int burst = p.remediationBurst() == null ? 2 : p.remediationBurst();
         int maxWrong = p.maxWrong() == null ? passTarget * 3 : p.maxWrong();
         // id null : la clé est générée par la base (uuidv7). nodeId porté par le pivot.
-        return new MasteryTest(null, p.nodeId(), p.title(), p.objective(), passTarget, perComp,
-                burst, maxWrong, comps, questions);
+        return new MasteryTest(null, p.nodeId(), p.title(), p.objective(), p.introConcept(), passTarget,
+                perComp, burst, maxWrong, comps, questions);
     }
 
     private MasteryQuestion toQuestion(MasteryImport.QuestionImport q) {

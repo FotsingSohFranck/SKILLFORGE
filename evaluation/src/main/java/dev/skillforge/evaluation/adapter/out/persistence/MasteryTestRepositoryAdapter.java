@@ -38,8 +38,9 @@ public class MasteryTestRepositoryAdapter implements MasteryTestRepository {
                     UUID id = row.get("id", UUID.class);
                     MasteryTest parsed = MasteryJson.read(row.get("payload", String.class), MasteryTest.class);
                     return new MasteryTest(id, parsed.nodeId(), parsed.title(), parsed.objective(),
-                            parsed.passTarget(), parsed.masteryPerCompetency(), parsed.remediationBurst(),
-                            parsed.maxWrong(), parsed.competencies(), parsed.questions());
+                            parsed.introConcept(), parsed.passTarget(), parsed.masteryPerCompetency(),
+                            parsed.remediationBurst(), parsed.maxWrong(), parsed.competencies(),
+                            parsed.questions());
                 })
                 .one();
     }

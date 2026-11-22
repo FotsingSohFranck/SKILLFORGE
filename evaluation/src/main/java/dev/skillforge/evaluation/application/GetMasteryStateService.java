@@ -34,7 +34,7 @@ public class GetMasteryStateService implements GetMasteryStateUseCase {
                             MasteryRun run = MasteryRuns.replay(test, rec.events());
                             MasteryStep step = MasteryRuns.step(run, test);
                             return new MasterySession(rec.id(), test.title(), test.objective(),
-                                    test.passTarget(), test.competencies(), step);
+                                    test.introConcept(), test.passTarget(), test.competencies(), step);
                         }));
     }
 }

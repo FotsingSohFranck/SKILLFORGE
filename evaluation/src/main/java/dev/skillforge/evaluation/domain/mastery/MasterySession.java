@@ -8,6 +8,7 @@ public record MasterySession(
         UUID attemptId,
         String title,
         String objective,
+        String introConcept,
         int passTarget,
         List<MasteryCompetency> competencies,
         MasteryStep step) {
