@@ -268,6 +268,8 @@ export function MasteryPage() {
             </section>
 
             {feedback && (
+              <div className={styles.fbWrap}>
+              <div className={styles.fbGlow} aria-hidden="true" />
               <aside
                 className={`${styles.fbPanel} ${feedback.correct ? styles.fbOk : styles.fbKo}`}
                 aria-live="polite"
@@ -288,6 +290,7 @@ export function MasteryPage() {
                   </Button>
                 </div>
               </aside>
+              </div>
             )}
           </div>
         </div>
