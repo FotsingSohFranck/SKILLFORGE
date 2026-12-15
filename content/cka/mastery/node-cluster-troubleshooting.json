@@ -1,0 +1,3178 @@
+{
+  "ref": "mastery-node-cluster-troubleshooting",
+  "node": "node-cluster-troubleshooting",
+  "title": "Épreuve de maîtrise - Dépanner nœuds & plan de contrôle",
+  "objective": "Valider la maîtrise du dépannage des nœuds et du plan de contrôle Kubernetes : nœud NotReady et conditions, diagnostic du kubelet sur la machine, pods statiques du control plane et diagnostic sans API server avec crictl.",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    {
+      "key": "noeud-notready",
+      "label": "Nœud NotReady : conditions et causes",
+      "weight": 25
+    },
+    {
+      "key": "kubelet-diagnostic",
+      "label": "Kubelet et diagnostic sur la machine",
+      "weight": 25
+    },
+    {
+      "key": "plan-controle-statique",
+      "label": "Plan de contrôle et pods statiques",
+      "weight": 25
+    },
+    {
+      "key": "diagnostic-sans-api",
+      "label": "Diagnostic sans API server (crictl)",
+      "weight": 25
+    }
+  ],
+  "questions": [
+    {
+      "competency": "noeud-notready",
+      "difficulty": 1,
+      "subtheme": "declencheur",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qui fait basculer un nœud à l'état NotReady ?",
+      "justification": "Un nœud passe NotReady quand le control plane ne reçoit plus de signal de santé cohérent de sa part. Le redémarrage d'un pod, la taille d'une image ou l'exposition d'un service n'affectent pas l'état du nœud.",
+      "remediation": "NotReady = le control plane n'a plus de signal de santé fiable du nœud.",
+      "options": [
+        {
+          "label": "Le control plane ne reçoit plus de signal de santé cohérent de la part du nœud",
+          "correct": true
+        },
+        {
+          "label": "Un pod hébergé sur le nœud vient de redémarrer",
+          "correct": false
+        },
+        {
+          "label": "Une image déployée est trop volumineuse",
+          "correct": false
+        },
+        {
+          "label": "Un Service de type NodePort a été créé",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 1,
+      "subtheme": "responsable-signal",
+      "type": "MCQ",
+      "prompt": "Quel composant s'enregistre auprès de l'API server et publie périodiquement les conditions du nœud ?",
+      "justification": "Le kubelet est responsable du signal de santé : il s'enregistre, publie les conditions et met à jour son Lease. kube-proxy gère le réseau des Services, le scheduler place les pods, etcd stocke l'état.",
+      "remediation": "Le kubelet publie les conditions et le heartbeat du nœud.",
+      "options": [
+        {
+          "label": "Le kubelet",
+          "correct": true
+        },
+        {
+          "label": "kube-proxy",
+          "correct": false
+        },
+        {
+          "label": "kube-scheduler",
+          "correct": false
+        },
+        {
+          "label": "etcd",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 1,
+      "subtheme": "namespace-lease",
+      "type": "MCQ",
+      "prompt": "Dans quel namespace le kubelet met-il à jour son objet Lease (heartbeat) ?",
+      "justification": "Le heartbeat léger du kubelet s'appuie sur un objet Lease dans le namespace kube-node-lease. kube-system héberge les composants système, default et kube-public ne servent pas au heartbeat.",
+      "remediation": "Le heartbeat du nœud vit dans kube-node-lease.",
+      "options": [
+        {
+          "label": "kube-node-lease",
+          "correct": true
+        },
+        {
+          "label": "kube-system",
+          "correct": false
+        },
+        {
+          "label": "default",
+          "correct": false
+        },
+        {
+          "label": "kube-public",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 1,
+      "subtheme": "vue-ensemble",
+      "type": "MCQ",
+      "prompt": "Quelle commande donne la vue d'ensemble de l'état des nœuds du cluster ?",
+      "justification": "kubectl get nodes est le point de départ du diagnostic : il montre quel nœud est NotReady et depuis combien de temps. Les autres commandes ciblent des pods ou des logs, pas l'état global des nœuds.",
+      "remediation": "On part toujours de kubectl get nodes.",
+      "options": [
+        {
+          "label": "kubectl get nodes",
+          "correct": true
+        },
+        {
+          "label": "kubectl get pods",
+          "correct": false
+        },
+        {
+          "label": "kubectl describe pod",
+          "correct": false
+        },
+        {
+          "label": "kubectl logs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 1,
+      "subtheme": "condition-disque",
+      "type": "MCQ",
+      "prompt": "Parmi les conditions d'un nœud, laquelle signale un manque d'espace disque ?",
+      "justification": "DiskPressure=True indique que le disque de la machine est saturé. MemoryPressure concerne la mémoire, PIDPressure le nombre de processus, Ready la santé globale.",
+      "remediation": "DiskPressure = disque saturé.",
+      "options": [
+        {
+          "label": "DiskPressure",
+          "correct": true
+        },
+        {
+          "label": "MemoryPressure",
+          "correct": false
+        },
+        {
+          "label": "PIDPressure",
+          "correct": false
+        },
+        {
+          "label": "Ready",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 1,
+      "subtheme": "sens-ready",
+      "type": "MCQ",
+      "prompt": "Que traduit la condition Ready d'un nœud quand elle vaut True ?",
+      "justification": "Ready=True signifie que le kubelet est sain et que le nœud peut accueillir des pods. Ce n'est ni un indicateur de charge CPU, ni un compteur de pods, ni l'état d'un Service.",
+      "remediation": "Ready=True : nœud sain, apte à héberger des pods.",
+      "options": [
+        {
+          "label": "Le nœud est sain et apte à accueillir des pods",
+          "correct": true
+        },
+        {
+          "label": "Le CPU du nœud est inférieur à 50 %",
+          "correct": false
+        },
+        {
+          "label": "Le nœud héberge au moins un pod",
+          "correct": false
+        },
+        {
+          "label": "Tous les Services du nœud répondent",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 1,
+      "subtheme": "notready-eteint",
+      "type": "TRUE_FALSE",
+      "prompt": "Un nœud NotReady signifie forcément que la machine physique est éteinte.",
+      "justification": "Faux : un nœud peut être allumé et joignable en SSH tout en étant NotReady, par exemple si le kubelet est arrêté ou si le CNI est cassé.",
+      "remediation": "NotReady n'implique pas machine éteinte : souvent le kubelet ou le CNI.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 1,
+      "subtheme": "kubelet-publie",
+      "type": "TRUE_FALSE",
+      "prompt": "Le kubelet publie périodiquement les conditions du nœud auprès de l'API server.",
+      "justification": "Vrai : le kubelet met à jour les conditions (Ready, MemoryPressure...) et renouvelle son Lease ; c'est ce flux périodique qui maintient le nœud Ready.",
+      "remediation": "Le kubelet pousse régulièrement conditions et heartbeat.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 1,
+      "subtheme": "liste-conditions",
+      "type": "MULTI",
+      "prompt": "Quelles conditions de nœud sont réellement surveillées par Kubernetes ?",
+      "justification": "Ready, MemoryPressure, DiskPressure et PIDPressure sont des conditions standard du nœud. ImagePressure et ContainerReady n'existent pas au niveau nœud.",
+      "remediation": "Conditions nœud : Ready, MemoryPressure, DiskPressure, PIDPressure.",
+      "options": [
+        {
+          "label": "Ready",
+          "correct": true
+        },
+        {
+          "label": "MemoryPressure",
+          "correct": true
+        },
+        {
+          "label": "DiskPressure",
+          "correct": true
+        },
+        {
+          "label": "ImagePressure",
+          "correct": false
+        },
+        {
+          "label": "ContainerReady",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 1,
+      "subtheme": "orientation-diag",
+      "type": "MULTI",
+      "prompt": "Quels éléments orientent le diagnostic d'un nœud NotReady ?",
+      "justification": "Le message de la condition Ready, kubectl describe node et les événements du nœud donnent la cause. Le nom DNS d'un Service ou la taille d'une image ne renseignent pas sur l'état du nœud.",
+      "remediation": "Regarder le message de Ready, describe node et les événements.",
+      "options": [
+        {
+          "label": "Le message associé à la condition Ready",
+          "correct": true
+        },
+        {
+          "label": "La sortie de kubectl describe node",
+          "correct": true
+        },
+        {
+          "label": "Les derniers événements du nœud",
+          "correct": true
+        },
+        {
+          "label": "Le nom DNS d'un Service",
+          "correct": false
+        },
+        {
+          "label": "La taille de l'image de base d'un pod",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 2,
+      "subtheme": "ready-cni",
+      "type": "MCQ",
+      "prompt": "kubectl describe node montre Ready=False avec le message « network plugin is not ready ». Vers quoi orienter le diagnostic ?",
+      "justification": "Un message réseau sur la condition Ready pointe vers le plugin CNI : config absente dans /etc/cni/net.d ou pods réseau en échec. Ce n'est pas un problème de scheduler, d'etcd ou de DNS applicatif.",
+      "remediation": "« network plugin is not ready » = piste CNI.",
+      "options": [
+        {
+          "label": "Vers le plugin CNI (config et pods réseau)",
+          "correct": true
+        },
+        {
+          "label": "Vers le kube-scheduler",
+          "correct": false
+        },
+        {
+          "label": "Vers une corruption d'etcd",
+          "correct": false
+        },
+        {
+          "label": "Vers la résolution DNS des pods",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 2,
+      "subtheme": "diskpressure-effet",
+      "type": "MCQ",
+      "prompt": "Un nœud affiche DiskPressure=True. Quelle conséquence est à craindre ?",
+      "justification": "DiskPressure=True déclenche l'éviction de pods pour récupérer de l'espace et peut faire basculer le nœud NotReady. Cela n'augmente pas le CPU, ne supprime pas d'images automatiquement de façon ciblée et ne touche pas aux ports.",
+      "remediation": "DiskPressure peut provoquer l'éviction de pods.",
+      "options": [
+        {
+          "label": "Le kubelet peut évincer des pods pour libérer de l'espace",
+          "correct": true
+        },
+        {
+          "label": "Le CPU du nœud augmente mécaniquement",
+          "correct": false
+        },
+        {
+          "label": "Tous les Services passent en NodePort",
+          "correct": false
+        },
+        {
+          "label": "L'API server redémarre automatiquement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 2,
+      "subtheme": "delai-grace",
+      "type": "MCQ",
+      "prompt": "Que désigne le « délai de grâce » au bout duquel un nœud bascule NotReady ?",
+      "justification": "C'est le temps que le control plane attend sans mise à jour du heartbeat (Lease) avant de considérer le nœud en échec. Ce n'est ni un délai d'image, ni un timeout de pod, ni un TTL de Service.",
+      "remediation": "Délai de grâce = attente du control plane avant de déclarer le nœud en échec.",
+      "options": [
+        {
+          "label": "Le temps sans heartbeat avant que le control plane déclare le nœud en échec",
+          "correct": true
+        },
+        {
+          "label": "Le temps de téléchargement d'une image",
+          "correct": false
+        },
+        {
+          "label": "Le délai avant qu'un pod soit redémarré",
+          "correct": false
+        },
+        {
+          "label": "La durée de vie d'une entrée DNS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 2,
+      "subtheme": "etape-suivante",
+      "type": "MCQ",
+      "prompt": "Après kubectl get nodes qui montre worker-1 NotReady, quelle est l'étape logique suivante ?",
+      "justification": "On descend sur le nœud concerné avec kubectl describe node worker-1 pour lire les conditions, les messages et les événements. Supprimer le nœud ou éditer etcd serait prématuré et dangereux.",
+      "remediation": "get nodes puis describe node <nom>.",
+      "options": [
+        {
+          "label": "kubectl describe node worker-1 pour voir conditions et événements",
+          "correct": true
+        },
+        {
+          "label": "kubectl delete node worker-1 pour forcer une réinscription",
+          "correct": false
+        },
+        {
+          "label": "Éditer directement etcd pour corriger la condition",
+          "correct": false
+        },
+        {
+          "label": "kubectl rollout restart de tous les Deployments",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 2,
+      "subtheme": "ready-tls",
+      "type": "MCQ",
+      "prompt": "Le message de la condition Ready mentionne « Unauthorized » et des erreurs TLS. Quelle piste privilégier ?",
+      "justification": "Ces messages indiquent un problème d'authentification du kubelet : certificat client expiré ou kubelet.conf pointant vers un mauvais CA. Ce n'est pas un souci de disque, de CPU ni de DNS.",
+      "remediation": "Unauthorized/TLS = certificats ou kubeconfig du kubelet.",
+      "options": [
+        {
+          "label": "Les certificats ou le kubeconfig (kubelet.conf) du kubelet",
+          "correct": true
+        },
+        {
+          "label": "Le remplissage du disque",
+          "correct": false
+        },
+        {
+          "label": "La charge CPU du nœud",
+          "correct": false
+        },
+        {
+          "label": "La configuration DNS du cluster",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 2,
+      "subtheme": "memorypressure",
+      "type": "MCQ",
+      "prompt": "Un nœud passe MemoryPressure=True. Quel comportement du kubelet est attendu ?",
+      "justification": "Sous MemoryPressure, le kubelet déclenche l'éviction de pods pour récupérer de la mémoire et protéger le nœud. Il ne crée pas de swap, ne redémarre pas l'API et n'augmente pas les limites.",
+      "remediation": "MemoryPressure peut déclencher l'éviction de pods.",
+      "options": [
+        {
+          "label": "Le kubelet évince des pods pour récupérer de la mémoire",
+          "correct": true
+        },
+        {
+          "label": "Le kubelet active automatiquement le swap",
+          "correct": false
+        },
+        {
+          "label": "Le kubelet redémarre l'API server",
+          "correct": false
+        },
+        {
+          "label": "Le kubelet double les limites mémoire des pods",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 2,
+      "subtheme": "lease-vrai",
+      "type": "TRUE_FALSE",
+      "prompt": "Quand le kubelet ne met plus à jour son Lease, le nœud finit par être marqué NotReady.",
+      "justification": "Vrai : le Lease (kube-node-lease) est le heartbeat ; sans renouvellement, le control plane déclare le nœud en échec après le délai de grâce.",
+      "remediation": "Lease non renouvelé → NotReady après le délai de grâce.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 2,
+      "subtheme": "diskpressure-cpu",
+      "type": "TRUE_FALSE",
+      "prompt": "Une condition DiskPressure=True se corrige en augmentant le CPU alloué au nœud.",
+      "justification": "Faux : DiskPressure concerne l'espace disque ; il faut libérer de l'espace (images, logs), pas ajouter du CPU.",
+      "remediation": "DiskPressure se règle en libérant du disque, pas en ajoutant du CPU.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 2,
+      "subtheme": "messages-ready",
+      "type": "MULTI",
+      "prompt": "Quels messages de la condition Ready orientent vers une cause précise ?",
+      "justification": "« network plugin is not ready » et « cni config uninitialized » pointent vers le CNI ; « Unauthorized » vers les certificats. « pod scheduled » et « image pulled » sont des événements de pod, pas des causes de nœud NotReady.",
+      "remediation": "Messages utiles : réseau/cni → CNI ; Unauthorized → certificats.",
+      "options": [
+        {
+          "label": "« network plugin is not ready » → CNI",
+          "correct": true
+        },
+        {
+          "label": "« cni config uninitialized » → CNI",
+          "correct": true
+        },
+        {
+          "label": "« Unauthorized » → certificats du kubelet",
+          "correct": true
+        },
+        {
+          "label": "« pod scheduled » → nœud NotReady",
+          "correct": false
+        },
+        {
+          "label": "« image pulled » → nœud NotReady",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 2,
+      "subtheme": "fil-cluster-machine",
+      "type": "MULTI",
+      "prompt": "Quelle démarche respecte le fil « du cluster vers la machine » ?",
+      "justification": "On part de kubectl get nodes, puis kubectl describe node, puis on se connecte en SSH pour inspecter le kubelet. Éditer etcd ou supprimer le nœud ne fait pas partie d'un diagnostic méthodique.",
+      "remediation": "Fil : get nodes → describe node → ssh + systemctl/journalctl.",
+      "options": [
+        {
+          "label": "kubectl get nodes pour repérer le nœud",
+          "correct": true
+        },
+        {
+          "label": "kubectl describe node pour lire les conditions",
+          "correct": true
+        },
+        {
+          "label": "SSH puis systemctl status / journalctl kubelet",
+          "correct": true
+        },
+        {
+          "label": "Éditer directement les tables d'etcd",
+          "correct": false
+        },
+        {
+          "label": "Supprimer le nœud du cluster d'emblée",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 3,
+      "subtheme": "node-monitor-grace",
+      "type": "MCQ",
+      "prompt": "Quel paramètre du kube-controller-manager fixe le délai sans heartbeat avant de marquer un nœud NotReady ?",
+      "justification": "C'est --node-monitor-grace-period qui règle la tolérance avant de déclarer un nœud en échec. --pod-eviction-timeout concerne l'éviction après coup, --sync-period et --lease-duration ne jouent pas ce rôle précis.",
+      "remediation": "node-monitor-grace-period : délai avant de marquer le nœud NotReady.",
+      "options": [
+        {
+          "label": "--node-monitor-grace-period",
+          "correct": true
+        },
+        {
+          "label": "--pod-eviction-timeout",
+          "correct": false
+        },
+        {
+          "label": "--sync-period",
+          "correct": false
+        },
+        {
+          "label": "--lease-renew-interval",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 3,
+      "subtheme": "heartbeat-lease",
+      "type": "MCQ",
+      "prompt": "Sur quoi repose principalement le heartbeat moderne et léger du kubelet ?",
+      "justification": "Le heartbeat s'appuie sur les objets Lease (kube-node-lease), bien plus légers que la mise à jour complète du NodeStatus à chaque cycle. Ce n'est ni un ping ICMP, ni une connexion SSH, ni etcd directement.",
+      "remediation": "Heartbeat = objets Lease, plus légers que NodeStatus complet.",
+      "options": [
+        {
+          "label": "Les objets Lease du namespace kube-node-lease",
+          "correct": true
+        },
+        {
+          "label": "Un ping ICMP vers l'API server",
+          "correct": false
+        },
+        {
+          "label": "Une connexion SSH permanente",
+          "correct": false
+        },
+        {
+          "label": "Une écriture directe du kubelet dans etcd",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 3,
+      "subtheme": "ready-unknown",
+      "type": "MCQ",
+      "prompt": "Que signifie une condition Ready=Unknown (plutôt que False) sur un nœud ?",
+      "justification": "Ready=Unknown indique que le control plane n'a plus aucune nouvelle du kubelet (heartbeat perdu), sans pouvoir désigner un composant précis. False signalerait un problème rapporté par un kubelet encore joignable.",
+      "remediation": "Unknown = plus de heartbeat du tout ; False = problème rapporté par le kubelet.",
+      "options": [
+        {
+          "label": "Le control plane n'a plus de heartbeat du kubelet",
+          "correct": true
+        },
+        {
+          "label": "Le kubelet répond mais signale une erreur applicative",
+          "correct": false
+        },
+        {
+          "label": "Le nœud est en cours de redémarrage planifié",
+          "correct": false
+        },
+        {
+          "label": "Un pod du nœud est en CrashLoopBackOff",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 3,
+      "subtheme": "taint-notready",
+      "type": "MCQ",
+      "prompt": "Comment apparaît et disparaît le taint node.kubernetes.io/not-ready ?",
+      "justification": "Le node controller ajoute automatiquement ce taint quand le nœud est NotReady et le retire quand il redevient Ready. Il n'est ni posé manuellement par convention, ni géré par le kube-proxy, ni stocké dans un ConfigMap.",
+      "remediation": "not-ready : taint posé/retiré automatiquement selon l'état du nœud.",
+      "options": [
+        {
+          "label": "Ajouté automatiquement quand NotReady, retiré quand Ready",
+          "correct": true
+        },
+        {
+          "label": "Posé manuellement par l'administrateur à chaque incident",
+          "correct": false
+        },
+        {
+          "label": "Géré par le kube-proxy de chaque nœud",
+          "correct": false
+        },
+        {
+          "label": "Défini dans un ConfigMap du namespace default",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 3,
+      "subtheme": "retour-ready",
+      "type": "MCQ",
+      "prompt": "Après correction d'un CNI cassé, pourquoi le nœud repasse-t-il Ready sans action côté control plane ?",
+      "justification": "Dès que le kubelet redevient sain et renouvelle son heartbeat, la condition Ready repasse True automatiquement : le control plane ne fait que constater. Aucun redémarrage d'API ni réinscription manuelle n'est nécessaire.",
+      "remediation": "Kubelet sain + heartbeat → Ready repasse True tout seul.",
+      "options": [
+        {
+          "label": "Le kubelet renouvelle son heartbeat et Ready repasse True automatiquement",
+          "correct": true
+        },
+        {
+          "label": "Il faut redémarrer l'API server pour réinscrire le nœud",
+          "correct": false
+        },
+        {
+          "label": "Il faut recréer l'objet Node à la main",
+          "correct": false
+        },
+        {
+          "label": "Le scheduler force le passage à Ready",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 3,
+      "subtheme": "eviction-notready",
+      "type": "MCQ",
+      "prompt": "Les pods d'un nœud resté NotReady trop longtemps sont replanifiés sous l'effet de quel mécanisme ?",
+      "justification": "Le taint not-ready, combiné aux tolérations et à tolerationSeconds, déclenche l'éviction puis la replanification des pods par les contrôleurs. Ce n'est pas le kubelet local (il ne répond plus), ni etcd, ni le kube-proxy.",
+      "remediation": "Taint not-ready + tolerationSeconds → éviction/replanification.",
+      "options": [
+        {
+          "label": "Le taint not-ready avec les tolérations (tolerationSeconds)",
+          "correct": true
+        },
+        {
+          "label": "Le kubelet local qui déplace lui-même ses pods",
+          "correct": false
+        },
+        {
+          "label": "etcd qui recrée les pods ailleurs",
+          "correct": false
+        },
+        {
+          "label": "Le kube-proxy qui réoriente le trafic",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 3,
+      "subtheme": "unknown-repond",
+      "type": "TRUE_FALSE",
+      "prompt": "Ready=Unknown signifie que le kubelet répond normalement mais remonte une erreur.",
+      "justification": "Faux : Unknown correspond à une perte de contact (heartbeat non renouvelé). Un kubelet qui répond et signale un problème donnerait plutôt Ready=False avec un message.",
+      "remediation": "Unknown = plus de contact ; False = problème rapporté.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 3,
+      "subtheme": "taint-auto",
+      "type": "TRUE_FALSE",
+      "prompt": "Le taint node.kubernetes.io/not-ready est posé automatiquement sur un nœud NotReady.",
+      "justification": "Vrai : le node controller applique ce taint tant que le nœud est NotReady, ce qui empêche la planification de nouveaux pods non tolérants.",
+      "remediation": "not-ready est un taint automatique du node controller.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 3,
+      "subtheme": "faits-heartbeat",
+      "type": "MULTI",
+      "prompt": "Quels faits experts sur le heartbeat du nœud sont corrects ?",
+      "justification": "Le Lease vit dans kube-node-lease, le délai de tolérance est côté kube-controller-manager (node-monitor-grace-period), et Ready=Unknown traduit une perte de contact. etcd ne pose pas de taint et kube-proxy ne renouvelle pas le Lease.",
+      "remediation": "Lease (kube-node-lease), grace period côté controller-manager, Unknown=perte de contact.",
+      "options": [
+        {
+          "label": "Le Lease du nœud est dans kube-node-lease",
+          "correct": true
+        },
+        {
+          "label": "node-monitor-grace-period est un paramètre du controller-manager",
+          "correct": true
+        },
+        {
+          "label": "Ready=Unknown traduit une perte de heartbeat",
+          "correct": true
+        },
+        {
+          "label": "etcd pose le taint not-ready",
+          "correct": false
+        },
+        {
+          "label": "kube-proxy renouvelle le Lease du nœud",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "noeud-notready",
+      "difficulty": 3,
+      "subtheme": "apres-ready",
+      "type": "MULTI",
+      "prompt": "Que se passe-t-il quand un nœud redevient Ready ?",
+      "justification": "Le taint not-ready est retiré, la condition Ready repasse True et le nœud redevient éligible à la planification. Les pods déjà évincés ne reviennent pas automatiquement sur ce nœud et l'API server ne redémarre pas.",
+      "remediation": "Ready de nouveau : taint retiré, nœud planifiable ; pods évincés ne reviennent pas seuls.",
+      "options": [
+        {
+          "label": "Le taint not-ready est retiré",
+          "correct": true
+        },
+        {
+          "label": "La condition Ready repasse True",
+          "correct": true
+        },
+        {
+          "label": "Le nœud redevient éligible à la planification",
+          "correct": true
+        },
+        {
+          "label": "Les pods évincés reviennent automatiquement sur ce nœud",
+          "correct": false
+        },
+        {
+          "label": "L'API server redémarre pour prendre en compte le nœud",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 1,
+      "subtheme": "status-kubelet",
+      "type": "MCQ",
+      "prompt": "Quelle commande montre l'état du service kubelet sur la machine ?",
+      "justification": "systemctl status kubelet affiche si le service est active, inactive ou failed. kubectl get kubelet n'existe pas, docker ps liste des conteneurs et journalctl seul sans unité n'est pas ciblé.",
+      "remediation": "systemctl status kubelet pour l'état du service.",
+      "options": [
+        {
+          "label": "systemctl status kubelet",
+          "correct": true
+        },
+        {
+          "label": "kubectl get kubelet",
+          "correct": false
+        },
+        {
+          "label": "docker ps kubelet",
+          "correct": false
+        },
+        {
+          "label": "crictl status kubelet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 1,
+      "subtheme": "logs-kubelet",
+      "type": "MCQ",
+      "prompt": "Quelle commande lit les logs récents du kubelet ?",
+      "justification": "journalctl -u kubelet -n 80 --no-pager affiche les dernières lignes du journal du service. kubectl logs cible des pods, docker logs des conteneurs, et tail /var/log/kubelet.log n'est pas le chemin standard sous systemd.",
+      "remediation": "journalctl -u kubelet lit le journal du kubelet.",
+      "options": [
+        {
+          "label": "journalctl -u kubelet -n 80 --no-pager",
+          "correct": true
+        },
+        {
+          "label": "kubectl logs kubelet",
+          "correct": false
+        },
+        {
+          "label": "docker logs kubelet",
+          "correct": false
+        },
+        {
+          "label": "tail -f /var/log/kubelet.log",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 1,
+      "subtheme": "kubeconfig-kubelet",
+      "type": "MCQ",
+      "prompt": "Où se trouve le kubeconfig du kubelet sur un nœud kubeadm ?",
+      "justification": "Le kubelet utilise /etc/kubernetes/kubelet.conf pour joindre l'API server. admin.conf est le kubeconfig administrateur, manifests contient les pods statiques, et pki/ les certificats.",
+      "remediation": "kubelet.conf = /etc/kubernetes/kubelet.conf.",
+      "options": [
+        {
+          "label": "/etc/kubernetes/kubelet.conf",
+          "correct": true
+        },
+        {
+          "label": "/etc/kubernetes/admin.conf",
+          "correct": false
+        },
+        {
+          "label": "/etc/kubernetes/manifests/kubelet.yaml",
+          "correct": false
+        },
+        {
+          "label": "/var/lib/kubelet/kubeconfig",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 1,
+      "subtheme": "logs-follow",
+      "type": "MCQ",
+      "prompt": "Quelle commande suit les logs du kubelet en direct pendant qu'on agit ?",
+      "justification": "journalctl -u kubelet -f suit le journal en continu. L'option -n limite le nombre de lignes passées, kubectl et docker ne ciblent pas le service systemd.",
+      "remediation": "journalctl -u kubelet -f pour le suivi en direct.",
+      "options": [
+        {
+          "label": "journalctl -u kubelet -f",
+          "correct": true
+        },
+        {
+          "label": "journalctl -u kubelet -n 1",
+          "correct": false
+        },
+        {
+          "label": "kubectl logs -f kubelet",
+          "correct": false
+        },
+        {
+          "label": "docker logs -f kubelet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 1,
+      "subtheme": "gestionnaire-kubelet",
+      "type": "MCQ",
+      "prompt": "Par quel gestionnaire de services le kubelet est-il lancé sur un nœud Linux standard ?",
+      "justification": "Le kubelet tourne comme service systemd, d'où l'usage de systemctl et journalctl. Ce n'est ni un pod géré par l'API, ni un conteneur Docker lancé à la main, ni une tâche cron.",
+      "remediation": "Le kubelet est un service systemd.",
+      "options": [
+        {
+          "label": "systemd",
+          "correct": true
+        },
+        {
+          "label": "Un Deployment Kubernetes",
+          "correct": false
+        },
+        {
+          "label": "Une tâche cron",
+          "correct": false
+        },
+        {
+          "label": "Un conteneur lancé manuellement avec docker run",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 1,
+      "subtheme": "cni-netd",
+      "type": "MCQ",
+      "prompt": "Où vivent les fichiers de configuration du plugin CNI sur un nœud ?",
+      "justification": "Les configurations CNI se trouvent dans /etc/cni/net.d ; leur absence donne « cni config uninitialized ». Les binaires sont dans /opt/cni/bin, pas dans manifests ni dans pki.",
+      "remediation": "Config CNI = /etc/cni/net.d.",
+      "options": [
+        {
+          "label": "/etc/cni/net.d",
+          "correct": true
+        },
+        {
+          "label": "/etc/kubernetes/manifests",
+          "correct": false
+        },
+        {
+          "label": "/etc/kubernetes/pki",
+          "correct": false
+        },
+        {
+          "label": "/var/lib/kubelet/cni",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 1,
+      "subtheme": "kubelet-par-noeud",
+      "type": "TRUE_FALSE",
+      "prompt": "Un kubelet s'exécute sur chaque nœud du cluster, y compris les nœuds control plane.",
+      "justification": "Vrai : le kubelet est présent sur tous les nœuds ; sur le control plane, c'est lui qui gère aussi les pods statiques des composants système.",
+      "remediation": "Un kubelet par nœud, control plane compris.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 1,
+      "subtheme": "journalctl-apiserver",
+      "type": "TRUE_FALSE",
+      "prompt": "journalctl -u kubelet affiche les logs applicatifs de l'API server.",
+      "justification": "Faux : cette commande montre le journal du kubelet. Les logs de l'apiserver se lisent via kubectl logs ou, sans API, via crictl logs du conteneur apiserver.",
+      "remediation": "journalctl -u kubelet = logs du kubelet, pas de l'apiserver.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 1,
+      "subtheme": "inspecter-kubelet",
+      "type": "MULTI",
+      "prompt": "Quelles commandes inspectent le kubelet directement sur la machine ?",
+      "justification": "systemctl status/is-active kubelet et journalctl -u kubelet renseignent sur le service. kubectl logs kubelet et docker logs kubelet ne ciblent pas un service systemd.",
+      "remediation": "Inspection locale : systemctl status/is-active, journalctl -u kubelet.",
+      "options": [
+        {
+          "label": "systemctl status kubelet",
+          "correct": true
+        },
+        {
+          "label": "journalctl -u kubelet",
+          "correct": true
+        },
+        {
+          "label": "systemctl is-active kubelet",
+          "correct": true
+        },
+        {
+          "label": "kubectl logs kubelet",
+          "correct": false
+        },
+        {
+          "label": "docker logs kubelet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 1,
+      "subtheme": "symptomes-kubelet",
+      "type": "MULTI",
+      "prompt": "Quels symptômes peuvent accompagner un kubelet défaillant ?",
+      "justification": "Un service inactive/failed, des erreurs TLS dans les logs et un nœud NotReady sont des signes typiques. Une image plus rapide ou un port publié n'ont rien à voir avec la santé du kubelet.",
+      "remediation": "Signes : service failed, erreurs TLS, nœud NotReady.",
+      "options": [
+        {
+          "label": "Le service kubelet apparaît inactive ou failed",
+          "correct": true
+        },
+        {
+          "label": "Des erreurs TLS ou Unauthorized dans les logs",
+          "correct": true
+        },
+        {
+          "label": "Le nœud associé passe NotReady",
+          "correct": true
+        },
+        {
+          "label": "Les images se téléchargent plus vite",
+          "correct": false
+        },
+        {
+          "label": "Un port 8080 est publié sur l'hôte",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 2,
+      "subtheme": "enable-now",
+      "type": "MCQ",
+      "prompt": "systemctl status kubelet affiche « inactive (dead) ». Quelle commande le relance durablement ?",
+      "justification": "sudo systemctl enable --now kubelet active le service au boot et le démarre immédiatement. stop l'arrêterait, disable le désactiverait, et mask empêcherait tout démarrage.",
+      "remediation": "enable --now : active au boot + démarre tout de suite.",
+      "options": [
+        {
+          "label": "sudo systemctl enable --now kubelet",
+          "correct": true
+        },
+        {
+          "label": "sudo systemctl stop kubelet",
+          "correct": false
+        },
+        {
+          "label": "sudo systemctl disable kubelet",
+          "correct": false
+        },
+        {
+          "label": "sudo systemctl mask kubelet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 2,
+      "subtheme": "daemon-reload",
+      "type": "MCQ",
+      "prompt": "À quoi sert systemctl daemon-reload avant de relancer le kubelet ?",
+      "justification": "daemon-reload recharge les unités systemd après modification d'un fichier d'unité ou d'un drop-in, pour que systemd prenne en compte les changements. Il ne vide pas les logs, ne supprime pas le service et ne recrée pas les certificats.",
+      "remediation": "daemon-reload : prendre en compte les changements d'unités systemd.",
+      "options": [
+        {
+          "label": "Recharger les unités systemd après modification d'un fichier d'unité",
+          "correct": true
+        },
+        {
+          "label": "Vider le journal du kubelet",
+          "correct": false
+        },
+        {
+          "label": "Supprimer le service kubelet",
+          "correct": false
+        },
+        {
+          "label": "Régénérer les certificats du kubelet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 2,
+      "subtheme": "cni-uninitialized",
+      "type": "MCQ",
+      "prompt": "Les logs du kubelet affichent « cni config uninitialized ». Que vérifier en priorité ?",
+      "justification": "Ce message signale l'absence de configuration CNI : il faut vérifier /etc/cni/net.d et l'état des pods réseau dans kube-system. Ce n'est pas un souci de mémoire, de port ni de DNS.",
+      "remediation": "cni config uninitialized : vérifier /etc/cni/net.d et pods réseau.",
+      "options": [
+        {
+          "label": "La présence de la config dans /etc/cni/net.d et les pods réseau",
+          "correct": true
+        },
+        {
+          "label": "La quantité de mémoire libre",
+          "correct": false
+        },
+        {
+          "label": "La publication des ports NodePort",
+          "correct": false
+        },
+        {
+          "label": "La configuration du resolver DNS de l'hôte",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 2,
+      "subtheme": "cert-expire",
+      "type": "MCQ",
+      "prompt": "Les logs du kubelet affichent des erreurs x509 et « Unauthorized ». Cause la plus probable ?",
+      "justification": "Un certificat client kubelet expiré, ou un kubelet.conf pointant vers un mauvais CA, provoque ces erreurs d'authentification. Ni le disque, ni le CPU, ni le nombre de pods ne génèrent ce type de message.",
+      "remediation": "x509/Unauthorized : certificat kubelet expiré ou mauvais CA.",
+      "options": [
+        {
+          "label": "Un certificat client kubelet expiré ou un mauvais CA dans kubelet.conf",
+          "correct": true
+        },
+        {
+          "label": "Un disque plein sur le nœud",
+          "correct": false
+        },
+        {
+          "label": "Une surcharge CPU du nœud",
+          "correct": false
+        },
+        {
+          "label": "Un trop grand nombre de pods planifiés",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 2,
+      "subtheme": "disque-plein",
+      "type": "MCQ",
+      "prompt": "Condition DiskPressure=True et erreurs d'écriture dans les logs du kubelet. Quelle action rétablit le nœud ?",
+      "justification": "Il faut libérer de l'espace disque (images inutilisées, vieux logs) ; une fois le seuil repassé, la condition se lève et le nœud redevient Ready. Ajouter du CPU ou publier des ports n'y change rien.",
+      "remediation": "DiskPressure : libérer de l'espace (images, logs).",
+      "options": [
+        {
+          "label": "Libérer de l'espace disque (images inutilisées, logs)",
+          "correct": true
+        },
+        {
+          "label": "Augmenter le nombre de vCPU du nœud",
+          "correct": false
+        },
+        {
+          "label": "Publier davantage de ports",
+          "correct": false
+        },
+        {
+          "label": "Redémarrer l'API server",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 2,
+      "subtheme": "retour-ready-kubelet",
+      "type": "MCQ",
+      "prompt": "Une fois le kubelet redevenu sain, quand le nœud repasse-t-il Ready et quelle action côté control plane ?",
+      "justification": "Le nœud repasse Ready en quelques secondes, sans action supplémentaire côté control plane : il suffit que le kubelet publie de nouveau un heartbeat valide. Aucun redémarrage d'API ni recréation d'objet n'est requis.",
+      "remediation": "Kubelet sain → Ready en quelques secondes, rien à faire côté control plane.",
+      "options": [
+        {
+          "label": "En quelques secondes, aucune action supplémentaire côté control plane",
+          "correct": true
+        },
+        {
+          "label": "Après un redémarrage obligatoire de l'API server",
+          "correct": false
+        },
+        {
+          "label": "Après avoir recréé manuellement l'objet Node",
+          "correct": false
+        },
+        {
+          "label": "Jamais sans réinstaller le nœud",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 2,
+      "subtheme": "enable-now-vrai",
+      "type": "TRUE_FALSE",
+      "prompt": "systemctl enable --now kubelet active le service au démarrage et le lance immédiatement.",
+      "justification": "Vrai : --now combine enable (démarrage au boot) et start (lancement immédiat), ce qui est idéal pour remettre durablement le kubelet en marche.",
+      "remediation": "enable --now = enable + start.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 2,
+      "subtheme": "disque-sans-effet",
+      "type": "TRUE_FALSE",
+      "prompt": "Un disque plein sur un nœud n'a aucun effet sur l'état Ready du kubelet.",
+      "justification": "Faux : un disque saturé déclenche DiskPressure et peut faire basculer le nœud NotReady ; libérer de l'espace est alors indispensable.",
+      "remediation": "Disque plein → DiskPressure → NotReady possible.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 2,
+      "subtheme": "etapes-kubelet-failed",
+      "type": "MULTI",
+      "prompt": "Face à un kubelet « failed », quelles étapes de diagnostic et de réparation sont pertinentes ?",
+      "justification": "Lire journalctl -u kubelet, relancer avec enable --now, vérifier disque et certificats sont des étapes saines. Supprimer /etc/kubernetes ou réinstaller le noyau sont des réactions disproportionnées et destructrices.",
+      "remediation": "journalctl, enable --now, vérifier disque/certificats.",
+      "options": [
+        {
+          "label": "Lire journalctl -u kubelet pour la cause",
+          "correct": true
+        },
+        {
+          "label": "Relancer avec systemctl enable --now kubelet",
+          "correct": true
+        },
+        {
+          "label": "Vérifier l'espace disque et les certificats",
+          "correct": true
+        },
+        {
+          "label": "Supprimer le dossier /etc/kubernetes",
+          "correct": false
+        },
+        {
+          "label": "Réinstaller le noyau Linux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 2,
+      "subtheme": "causes-notready-kubelet",
+      "type": "MULTI",
+      "prompt": "Quelles causes maintiennent un nœud NotReady malgré un kubelet actif ?",
+      "justification": "Un CNI non initialisé, un certificat expiré ou un disque plein peuvent garder le nœud NotReady même si le service tourne. Un grand nombre de pods Ready ou un nom de nœud en majuscules n'ont pas cet effet.",
+      "remediation": "CNI absent, cert expiré, disque plein maintiennent NotReady.",
+      "options": [
+        {
+          "label": "Un plugin CNI non initialisé",
+          "correct": true
+        },
+        {
+          "label": "Un certificat kubelet expiré",
+          "correct": true
+        },
+        {
+          "label": "Un disque plein (DiskPressure)",
+          "correct": true
+        },
+        {
+          "label": "Un grand nombre de pods déjà Ready",
+          "correct": false
+        },
+        {
+          "label": "Un nom de nœud écrit en majuscules",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 3,
+      "subtheme": "config-yaml-crash",
+      "type": "MCQ",
+      "prompt": "Le kubelet refuse de démarrer après édition de /var/lib/kubelet/config.yaml. Meilleure méthode pour trouver l'erreur ?",
+      "justification": "Suivre journalctl -u kubelet -f pendant le (re)démarrage montre le message de parsing ou le flag fautif juste avant le crash. kubectl ne voit pas ce problème de bas niveau, et supprimer le fichier effacerait la config.",
+      "remediation": "journalctl -u kubelet -f pendant le redémarrage révèle l'erreur de config.",
+      "options": [
+        {
+          "label": "Suivre journalctl -u kubelet -f pendant qu'on relance le service",
+          "correct": true
+        },
+        {
+          "label": "Regarder kubectl describe node sans se connecter au nœud",
+          "correct": false
+        },
+        {
+          "label": "Supprimer config.yaml pour repartir de zéro",
+          "correct": false
+        },
+        {
+          "label": "Augmenter la mémoire du nœud",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 3,
+      "subtheme": "rotation-certs",
+      "type": "MCQ",
+      "prompt": "Quelle fonctionnalité évite normalement l'expiration du certificat client du kubelet ?",
+      "justification": "La rotation automatique des certificats kubelet (rotateCertificates) renouvelle le certificat client avant expiration. Ce n'est ni le kube-proxy, ni un cron applicatif, ni etcd qui s'en charge.",
+      "remediation": "Rotation automatique des certificats kubelet (rotateCertificates).",
+      "options": [
+        {
+          "label": "La rotation automatique des certificats du kubelet",
+          "correct": true
+        },
+        {
+          "label": "Le kube-proxy qui resigne les certificats",
+          "correct": false
+        },
+        {
+          "label": "Une tâche cron applicative dans un pod",
+          "correct": false
+        },
+        {
+          "label": "etcd qui régénère les certificats",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 3,
+      "subtheme": "kubelet-client-current",
+      "type": "MCQ",
+      "prompt": "Sur kubeadm, vers quoi kubelet.conf doit-il idéalement pointer pour le certificat client afin de profiter de la rotation ?",
+      "justification": "Il doit référencer /var/lib/kubelet/pki/kubelet-client-current.pem, un lien mis à jour par la rotation, plutôt qu'un certificat inline figé dans le kubeconfig. admin.conf et ca.crt ne sont pas le certificat client courant du kubelet.",
+      "remediation": "kubelet.conf → kubelet-client-current.pem pour suivre la rotation.",
+      "options": [
+        {
+          "label": "/var/lib/kubelet/pki/kubelet-client-current.pem",
+          "correct": true
+        },
+        {
+          "label": "Un certificat client inline figé dans kubelet.conf",
+          "correct": false
+        },
+        {
+          "label": "/etc/kubernetes/admin.conf",
+          "correct": false
+        },
+        {
+          "label": "/etc/kubernetes/pki/ca.crt",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 3,
+      "subtheme": "netd-vide",
+      "type": "MCQ",
+      "prompt": "Le kubelet démarre mais le nœud reste NotReady et /etc/cni/net.d est vide. Que conclure ?",
+      "justification": "Un /etc/cni/net.d vide signifie qu'aucun plugin CNI n'est installé ou que son DaemonSet n'a pas déposé sa config : il faut (ré)installer le CNI. Ce n'est ni un souci de disque, ni de certificat, ni de DNS.",
+      "remediation": "/etc/cni/net.d vide = aucun CNI ; installer le plugin réseau.",
+      "options": [
+        {
+          "label": "Aucun plugin CNI n'est installé ou configuré ; il faut l'installer",
+          "correct": true
+        },
+        {
+          "label": "Le disque est forcément plein",
+          "correct": false
+        },
+        {
+          "label": "Le certificat du kubelet a expiré",
+          "correct": false
+        },
+        {
+          "label": "Le resolver DNS de l'hôte est mal configuré",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 3,
+      "subtheme": "swap-failswap",
+      "type": "MCQ",
+      "prompt": "Après un swapon accidentel, le kubelet refuse de démarrer (config par défaut). Pourquoi ?",
+      "justification": "Avec failSwapOn=true (comportement historique par défaut), le kubelet échoue si le swap est activé. Il ne s'agit ni d'un problème de CNI, ni de certificat, ni de port.",
+      "remediation": "Swap activé + failSwapOn=true → kubelet refuse de démarrer.",
+      "options": [
+        {
+          "label": "Le kubelet échoue si le swap est actif et failSwapOn=true",
+          "correct": true
+        },
+        {
+          "label": "Le kubelet exige un CNI pour démarrer",
+          "correct": false
+        },
+        {
+          "label": "Le certificat du kubelet devient invalide avec le swap",
+          "correct": false
+        },
+        {
+          "label": "Le port 10250 est bloqué par le swap",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 3,
+      "subtheme": "auto-restart",
+      "type": "MCQ",
+      "prompt": "systemctl status kubelet montre un état « activating (auto-restart) » en boucle. Quel est le premier réflexe ?",
+      "justification": "Un auto-restart en boucle signale un crash répété au démarrage : il faut lire journalctl -u kubelet pour voir l'erreur fatale avant chaque relance. Masquer le service ou relancer aveuglément ne révèle pas la cause.",
+      "remediation": "Crash-loop kubelet : lire journalctl -u kubelet pour l'erreur fatale.",
+      "options": [
+        {
+          "label": "Lire journalctl -u kubelet pour trouver l'erreur fatale avant chaque crash",
+          "correct": true
+        },
+        {
+          "label": "Masquer le service avec systemctl mask",
+          "correct": false
+        },
+        {
+          "label": "Relancer en boucle sans lire les logs",
+          "correct": false
+        },
+        {
+          "label": "Redémarrer immédiatement le nœud",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 3,
+      "subtheme": "rotation-vrai",
+      "type": "TRUE_FALSE",
+      "prompt": "Quand la rotation automatique des certificats kubelet est active, le certificat client est renouvelé avant son expiration.",
+      "justification": "Vrai : la rotation demande un nouveau certificat au control plane avant l'échéance, évitant les erreurs Unauthorized dues à un cert expiré.",
+      "remediation": "Rotation active = renouvellement avant expiration.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 3,
+      "subtheme": "daemon-reload-inutile",
+      "type": "TRUE_FALSE",
+      "prompt": "Recharger systemd avec daemon-reload est inutile après avoir modifié un drop-in d'unité du kubelet.",
+      "justification": "Faux : sans daemon-reload, systemd continue d'utiliser l'ancienne définition d'unité ; il faut recharger pour que la modification soit prise en compte.",
+      "remediation": "Après un changement d'unité, daemon-reload est nécessaire.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 3,
+      "subtheme": "crashloop-kubelet",
+      "type": "MULTI",
+      "prompt": "Quelles pistes expliquent un kubelet qui crash-loop au démarrage ?",
+      "justification": "Une erreur de parsing dans config.yaml, un flag invalide, le swap activé avec failSwapOn et un CA invalide sont des causes réelles. Le nombre de namespaces ou l'absence d'un Service NodePort n'empêchent pas le kubelet de démarrer.",
+      "remediation": "Causes crash-loop : config.yaml, flag invalide, swap, CA invalide.",
+      "options": [
+        {
+          "label": "Erreur de parsing dans /var/lib/kubelet/config.yaml",
+          "correct": true
+        },
+        {
+          "label": "Flag invalide passé au kubelet",
+          "correct": true
+        },
+        {
+          "label": "Swap activé avec failSwapOn=true",
+          "correct": true
+        },
+        {
+          "label": "Trop de namespaces dans le cluster",
+          "correct": false
+        },
+        {
+          "label": "Absence d'un Service NodePort",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "kubelet-diagnostic",
+      "difficulty": 3,
+      "subtheme": "bonnes-pratiques-certs",
+      "type": "MULTI",
+      "prompt": "Quelles bonnes pratiques concernent les certificats du kubelet sur kubeadm ?",
+      "justification": "Activer la rotation, pointer kubelet.conf vers kubelet-client-current.pem et surveiller l'expiration des certificats du cluster sont de bonnes pratiques. Désactiver TLS ou partager un même certificat sur tous les nœuds sont dangereux.",
+      "remediation": "Rotation, kubelet-client-current.pem, surveillance d'expiration.",
+      "options": [
+        {
+          "label": "Activer la rotation automatique des certificats",
+          "correct": true
+        },
+        {
+          "label": "Faire pointer kubelet.conf vers kubelet-client-current.pem",
+          "correct": true
+        },
+        {
+          "label": "Surveiller régulièrement l'expiration des certificats du cluster",
+          "correct": true
+        },
+        {
+          "label": "Désactiver TLS pour simplifier",
+          "correct": false
+        },
+        {
+          "label": "Partager un unique certificat identique sur tous les nœuds",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 1,
+      "subtheme": "deploiement-cp",
+      "type": "MCQ",
+      "prompt": "Sur un cluster kubeadm, comment sont déployés kube-apiserver, controller-manager, scheduler et etcd ?",
+      "justification": "Ce sont des pods statiques, gérés directement par le kubelet à partir de manifestes sur disque, et non par un contrôleur via l'API. Ils ne sont donc ni des Deployments, ni des DaemonSets, ni de simples services systemd distincts.",
+      "remediation": "Composants du control plane kubeadm = pods statiques.",
+      "options": [
+        {
+          "label": "En pods statiques gérés par le kubelet",
+          "correct": true
+        },
+        {
+          "label": "En Deployments créés par l'API server",
+          "correct": false
+        },
+        {
+          "label": "En DaemonSets sur tous les nœuds",
+          "correct": false
+        },
+        {
+          "label": "En services systemd indépendants du kubelet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 1,
+      "subtheme": "dossier-manifests",
+      "type": "MCQ",
+      "prompt": "Où vivent les manifestes des pods statiques du control plane ?",
+      "justification": "Les manifestes sont dans /etc/kubernetes/manifests/ sur le nœud control plane, surveillés par le kubelet. pki contient les certificats, kubelet.conf est un kubeconfig, et /var/lib/kubelet ne contient pas ces manifestes.",
+      "remediation": "Manifestes des pods statiques : /etc/kubernetes/manifests/.",
+      "options": [
+        {
+          "label": "/etc/kubernetes/manifests/",
+          "correct": true
+        },
+        {
+          "label": "/etc/kubernetes/pki/",
+          "correct": false
+        },
+        {
+          "label": "/etc/kubernetes/kubelet.conf",
+          "correct": false
+        },
+        {
+          "label": "/var/lib/kubelet/manifests/",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 1,
+      "subtheme": "qui-surveille",
+      "type": "MCQ",
+      "prompt": "Quel composant surveille les manifestes de pods statiques et recrée les pods correspondants ?",
+      "justification": "Le kubelet surveille directement le dossier et recrée le pod dès qu'un manifeste change, sans passer par l'API server. Le scheduler, le controller-manager et etcd n'interviennent pas dans ce mécanisme local.",
+      "remediation": "Le kubelet gère les pods statiques, sans l'API.",
+      "options": [
+        {
+          "label": "Le kubelet",
+          "correct": true
+        },
+        {
+          "label": "Le kube-scheduler",
+          "correct": false
+        },
+        {
+          "label": "Le kube-controller-manager",
+          "correct": false
+        },
+        {
+          "label": "etcd",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 1,
+      "subtheme": "lequel-statique",
+      "type": "MCQ",
+      "prompt": "Lequel de ces éléments est un pod statique du control plane kubeadm ?",
+      "justification": "kube-apiserver est un pod statique. coredns est un Deployment, kube-proxy un DaemonSet, et le kubelet est un service systemd, pas un pod.",
+      "remediation": "kube-apiserver est un pod statique ; coredns/kube-proxy non.",
+      "options": [
+        {
+          "label": "kube-apiserver",
+          "correct": true
+        },
+        {
+          "label": "coredns",
+          "correct": false
+        },
+        {
+          "label": "kube-proxy",
+          "correct": false
+        },
+        {
+          "label": "kubelet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 1,
+      "subtheme": "edition-manifest",
+      "type": "MCQ",
+      "prompt": "Que se passe-t-il quand on modifie un fichier dans /etc/kubernetes/manifests/ ?",
+      "justification": "Le kubelet détecte le changement et recrée automatiquement le pod correspondant, sans intervention de l'API. Il ne faut ni appliquer avec kubectl, ni redémarrer systemd, ni reconstruire d'image.",
+      "remediation": "Éditer un manifeste statique → le kubelet recrée le pod.",
+      "options": [
+        {
+          "label": "Le kubelet détecte le changement et recrée le pod",
+          "correct": true
+        },
+        {
+          "label": "Rien tant qu'on ne fait pas kubectl apply",
+          "correct": false
+        },
+        {
+          "label": "systemd redémarre le nœud",
+          "correct": false
+        },
+        {
+          "label": "Une nouvelle image est reconstruite",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 1,
+      "subtheme": "apiserver-down-kubectl",
+      "type": "MCQ",
+      "prompt": "Si l'API server est indisponible, que devient kubectl ?",
+      "justification": "Sans API server, kubectl ne répond plus et renvoie typiquement « connection refused » : il faut diagnostiquer autrement (crictl, journalctl). Il ne bascule pas sur etcd et ne lit pas les pods localement.",
+      "remediation": "API server down = kubectl connection refused.",
+      "options": [
+        {
+          "label": "Il ne répond plus (connection refused)",
+          "correct": true
+        },
+        {
+          "label": "Il interroge directement etcd à la place",
+          "correct": false
+        },
+        {
+          "label": "Il lit les pods depuis le disque local",
+          "correct": false
+        },
+        {
+          "label": "Il continue de fonctionner normalement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 1,
+      "subtheme": "statique-par-controleur",
+      "type": "TRUE_FALSE",
+      "prompt": "Les pods statiques sont créés par un contrôleur via l'API server.",
+      "justification": "Faux : ils sont gérés localement par le kubelet à partir de fichiers sur disque, indépendamment de l'API server (c'est justement ce qui permet de démarrer le control plane).",
+      "remediation": "Pods statiques = kubelet + fichiers, pas de contrôleur.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 1,
+      "subtheme": "etcd-statique",
+      "type": "TRUE_FALSE",
+      "prompt": "Sur un cluster kubeadm par défaut, etcd tourne comme pod statique sur le nœud control plane.",
+      "justification": "Vrai : dans une installation kubeadm à etcd empilé (stacked), etcd est un pod statique décrit dans /etc/kubernetes/manifests/etcd.yaml.",
+      "remediation": "etcd empilé kubeadm = pod statique.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 1,
+      "subtheme": "composants-statiques",
+      "type": "MULTI",
+      "prompt": "Quels composants sont des pods statiques sur un control plane kubeadm (etcd empilé) ?",
+      "justification": "kube-apiserver, kube-controller-manager, kube-scheduler et etcd sont des pods statiques. coredns est un Deployment et kube-proxy un DaemonSet.",
+      "remediation": "Pods statiques : apiserver, controller-manager, scheduler, etcd.",
+      "options": [
+        {
+          "label": "kube-apiserver",
+          "correct": true
+        },
+        {
+          "label": "kube-controller-manager",
+          "correct": true
+        },
+        {
+          "label": "kube-scheduler",
+          "correct": true
+        },
+        {
+          "label": "coredns",
+          "correct": false
+        },
+        {
+          "label": "kube-proxy",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 1,
+      "subtheme": "faits-statiques",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations sur les pods statiques sont vraies ?",
+      "justification": "Leurs manifestes sont dans /etc/kubernetes/manifests, ils sont gérés par le kubelet et recréés à l'édition du fichier. Ils n'apparaissent pas comme des Deployments et ne se suppriment pas durablement avec kubectl delete.",
+      "remediation": "Statiques : manifests, kubelet, recréés à l'édition.",
+      "options": [
+        {
+          "label": "Leurs manifestes sont dans /etc/kubernetes/manifests",
+          "correct": true
+        },
+        {
+          "label": "Ils sont gérés par le kubelet",
+          "correct": true
+        },
+        {
+          "label": "Ils sont recréés quand on édite leur fichier",
+          "correct": true
+        },
+        {
+          "label": "Ils apparaissent comme des Deployments",
+          "correct": false
+        },
+        {
+          "label": "kubectl delete les supprime définitivement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 2,
+      "subtheme": "flag-invalide",
+      "type": "MCQ",
+      "prompt": "Vous ajoutez un flag invalide dans kube-apiserver.yaml. Quel symptôme observe-t-on ?",
+      "justification": "Le pod apiserver ne démarre plus et, comme c'est lui qui sert l'API, kubectl échoue avec « connection refused ». Les autres composants ne compensent pas et le nœud ne redevient pas Ready pour autant.",
+      "remediation": "Flag invalide dans apiserver.yaml → apiserver KO, kubectl refuse la connexion.",
+      "options": [
+        {
+          "label": "Le pod apiserver ne démarre plus et kubectl renvoie connection refused",
+          "correct": true
+        },
+        {
+          "label": "Le scheduler prend le relais de l'API",
+          "correct": false
+        },
+        {
+          "label": "Le nœud passe immédiatement Ready",
+          "correct": false
+        },
+        {
+          "label": "etcd corrige le flag automatiquement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 2,
+      "subtheme": "redemarrer-scheduler",
+      "type": "MCQ",
+      "prompt": "Comment redémarrer proprement le kube-scheduler via son pod statique ?",
+      "justification": "Éditer ou simplement toucher /etc/kubernetes/manifests/kube-scheduler.yaml suffit : le kubelet recrée le pod. systemctl restart kube-scheduler n'existe pas et kubectl rollout restart ne s'applique pas à un pod statique.",
+      "remediation": "Toucher le manifeste → le kubelet recrée le pod.",
+      "options": [
+        {
+          "label": "Éditer ou toucher /etc/kubernetes/manifests/kube-scheduler.yaml",
+          "correct": true
+        },
+        {
+          "label": "systemctl restart kube-scheduler",
+          "correct": false
+        },
+        {
+          "label": "kubectl rollout restart deployment/kube-scheduler",
+          "correct": false
+        },
+        {
+          "label": "docker restart kube-scheduler",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 2,
+      "subtheme": "logs-controller",
+      "type": "MCQ",
+      "prompt": "kubectl get pods -n kube-system montre kube-controller-manager en CrashLoopBackOff et l'API répond. Où lire la cause ?",
+      "justification": "Quand l'API répond, kubectl logs -n kube-system du pod (et describe pour les événements) donne la cause du crash. crictl est surtout utile quand l'API est down.",
+      "remediation": "API up : kubectl logs/describe du pod en kube-system.",
+      "options": [
+        {
+          "label": "kubectl logs -n kube-system du pod controller-manager",
+          "correct": true
+        },
+        {
+          "label": "En éditant etcd directement",
+          "correct": false
+        },
+        {
+          "label": "Dans le dossier /var/log/pods/default",
+          "correct": false
+        },
+        {
+          "label": "En relançant tout le cluster",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 2,
+      "subtheme": "indentation-yaml",
+      "type": "MCQ",
+      "prompt": "Une faute d'indentation YAML dans un manifeste du control plane provoque quoi ?",
+      "justification": "Le manifeste devient invalide et le kubelet n'arrive pas à créer le pod statique correspondant. Cela ne construit pas d'image, ne redémarre pas le nœud et n'est pas ignoré silencieusement.",
+      "remediation": "YAML invalide → le pod statique ne se crée pas.",
+      "options": [
+        {
+          "label": "L'échec de création du pod statique par le kubelet",
+          "correct": true
+        },
+        {
+          "label": "La reconstruction automatique d'une image",
+          "correct": false
+        },
+        {
+          "label": "Le redémarrage complet du nœud",
+          "correct": false
+        },
+        {
+          "label": "Aucune conséquence, l'erreur est ignorée",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 2,
+      "subtheme": "sortir-manifest",
+      "type": "MCQ",
+      "prompt": "Quel est l'effet de sortir temporairement un manifeste du dossier /etc/kubernetes/manifests ?",
+      "justification": "Le kubelet, ne voyant plus le fichier, arrête et supprime le pod statique correspondant. Il ne le laisse pas tourner, ne le fige pas et ne le déplace pas vers un autre nœud.",
+      "remediation": "Retirer le manifeste → le kubelet supprime le pod.",
+      "options": [
+        {
+          "label": "Le kubelet arrête et supprime le pod statique correspondant",
+          "correct": true
+        },
+        {
+          "label": "Le pod continue de tourner indéfiniment",
+          "correct": false
+        },
+        {
+          "label": "Le pod est déplacé sur un autre nœud",
+          "correct": false
+        },
+        {
+          "label": "Le manifeste est automatiquement restauré",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 2,
+      "subtheme": "copie-avant-edition",
+      "type": "MCQ",
+      "prompt": "Pourquoi garder une copie du manifeste avant de l'éditer ?",
+      "justification": "Une copie (par exemple dans /tmp) permet de revenir rapidement à une version qui fonctionnait si l'édition casse le composant. Ce n'est pas pour gagner en performance, ni exigé par le kubelet, ni pour versionner l'image.",
+      "remediation": "Copie de sauvegarde = rollback rapide en cas d'erreur.",
+      "options": [
+        {
+          "label": "Pour pouvoir revenir en arrière rapidement si l'édition casse le composant",
+          "correct": true
+        },
+        {
+          "label": "Pour améliorer les performances du pod",
+          "correct": false
+        },
+        {
+          "label": "Parce que le kubelet l'exige pour démarrer",
+          "correct": false
+        },
+        {
+          "label": "Pour versionner l'image du conteneur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 2,
+      "subtheme": "apiserver-inadministrable",
+      "type": "TRUE_FALSE",
+      "prompt": "Une mauvaise édition de kube-apiserver.yaml peut rendre tout le cluster inadministrable via kubectl.",
+      "justification": "Vrai : si l'apiserver ne démarre plus, plus aucune commande kubectl ne passe ; il faut alors diagnostiquer directement sur le nœud (crictl, journalctl).",
+      "remediation": "apiserver KO = kubectl inutilisable sur tout le cluster.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 2,
+      "subtheme": "delete-statique",
+      "type": "TRUE_FALSE",
+      "prompt": "On peut supprimer durablement un pod statique avec kubectl delete pod.",
+      "justification": "Faux : kubectl delete supprime le mirror pod affiché, mais le kubelet recrée aussitôt le pod à partir du manifeste sur disque. Pour l'enlever, il faut retirer le fichier.",
+      "remediation": "kubectl delete d'un pod statique : recréé par le kubelet.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 2,
+      "subtheme": "erreurs-manifest",
+      "type": "MULTI",
+      "prompt": "Quelles erreurs de manifeste empêchent un pod statique de démarrer ?",
+      "justification": "Indentation YAML, flag invalide, chemin de certificat erroné et mauvais port cassent le démarrage du pod. Un commentaire en français ou un nom de fichier en minuscules n'ont aucun impact.",
+      "remediation": "Erreurs bloquantes : YAML, flag, cert, port.",
+      "options": [
+        {
+          "label": "Une faute d'indentation YAML",
+          "correct": true
+        },
+        {
+          "label": "Un flag invalide",
+          "correct": true
+        },
+        {
+          "label": "Un chemin de certificat erroné",
+          "correct": true
+        },
+        {
+          "label": "Un commentaire rédigé en français",
+          "correct": false
+        },
+        {
+          "label": "Un nom de fichier en minuscules",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 2,
+      "subtheme": "redemarrer-composant",
+      "type": "MULTI",
+      "prompt": "Pour redémarrer un composant du control plane via son pod statique, quelles méthodes fonctionnent ?",
+      "justification": "Éditer le manifeste, ou le déplacer puis le remettre, fait recréer le pod par le kubelet, qui agit automatiquement. systemctl restart kube-apiserver et kubectl rollout restart ne s'appliquent pas à un pod statique.",
+      "remediation": "Toucher/déplacer le manifeste ; le kubelet recrée.",
+      "options": [
+        {
+          "label": "Éditer (ou toucher) le manifeste",
+          "correct": true
+        },
+        {
+          "label": "Le déplacer hors du dossier puis le remettre",
+          "correct": true
+        },
+        {
+          "label": "Laisser le kubelet recréer le pod automatiquement",
+          "correct": true
+        },
+        {
+          "label": "Lancer systemctl restart kube-apiserver",
+          "correct": false
+        },
+        {
+          "label": "Lancer kubectl rollout restart",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 3,
+      "subtheme": "etcd-datadir",
+      "type": "MCQ",
+      "prompt": "Après édition de etcd.yaml avec un mauvais data-dir, le pod etcd boucle. Quelle conséquence sur l'apiserver ?",
+      "justification": "L'apiserver dépend d'etcd pour stocker et lire l'état ; si etcd est en échec, l'apiserver ne peut plus fonctionner et devient indisponible. Le scheduler ne remplace pas etcd et kubectl ne bascule pas sur un cache.",
+      "remediation": "etcd KO → apiserver indisponible.",
+      "options": [
+        {
+          "label": "L'apiserver ne peut plus joindre etcd et devient indisponible",
+          "correct": true
+        },
+        {
+          "label": "Le scheduler sert de base de données de secours",
+          "correct": false
+        },
+        {
+          "label": "kubectl bascule sur un cache local complet",
+          "correct": false
+        },
+        {
+          "label": "Aucune, l'apiserver est indépendant d'etcd",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 3,
+      "subtheme": "suffixe-noeud",
+      "type": "MCQ",
+      "prompt": "Le nom d'un pod statique affiché dans kube-system se termine par quoi, et pourquoi ?",
+      "justification": "Le nom se termine par celui du nœud (ex. kube-apiserver-cp-1) car il s'agit d'un mirror pod reflétant le pod statique local. Ce n'est ni un hash de ReplicaSet, ni un UID aléatoire sans lien avec le nœud.",
+      "remediation": "Pod statique = mirror pod suffixé par le nom du nœud.",
+      "options": [
+        {
+          "label": "Par le nom du nœud, car c'est un mirror pod reflétant le pod statique local",
+          "correct": true
+        },
+        {
+          "label": "Par un hash de ReplicaSet",
+          "correct": false
+        },
+        {
+          "label": "Par un UID totalement aléatoire",
+          "correct": false
+        },
+        {
+          "label": "Par le nom du namespace",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 3,
+      "subtheme": "delete-mirror",
+      "type": "MCQ",
+      "prompt": "Pourquoi kubectl delete d'un pod statique ne le supprime-t-il pas réellement ?",
+      "justification": "Le pod visible est un mirror pod en lecture seule ; la source de vérité est le fichier manifeste surveillé par le kubelet, qui recrée aussitôt le pod. Ce n'est pas une protection RBAC ni un cache de l'apiserver.",
+      "remediation": "Mirror pod : la vérité est le fichier, le kubelet recrée.",
+      "options": [
+        {
+          "label": "C'est un mirror pod ; la source de vérité est le manifeste surveillé par le kubelet",
+          "correct": true
+        },
+        {
+          "label": "Une règle RBAC interdit la suppression",
+          "correct": false
+        },
+        {
+          "label": "L'apiserver garde le pod en cache pour toujours",
+          "correct": false
+        },
+        {
+          "label": "etcd restaure le pod depuis une sauvegarde",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 3,
+      "subtheme": "methode-apiserver-down",
+      "type": "MCQ",
+      "prompt": "L'apiserver est down après édition et kubectl ne répond plus. Quelle méthode de diagnostic est correcte ?",
+      "justification": "Il faut se connecter en SSH et inspecter via le runtime (crictl ps -a, crictl logs) et journalctl -u kubelet, puisque kubectl est hors service. Attendre ou relancer kubectl ne sert à rien.",
+      "remediation": "API down : SSH + crictl + journalctl, pas kubectl.",
+      "options": [
+        {
+          "label": "SSH sur le nœud puis crictl et journalctl -u kubelet",
+          "correct": true
+        },
+        {
+          "label": "Réessayer kubectl en boucle jusqu'à ce qu'il réponde",
+          "correct": false
+        },
+        {
+          "label": "Interroger etcd via kubectl",
+          "correct": false
+        },
+        {
+          "label": "Attendre que le scheduler relance l'apiserver",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 3,
+      "subtheme": "cert-introuvable",
+      "type": "MCQ",
+      "prompt": "Un manifeste apiserver pointe vers un certificat inexistant. Où apparaît l'erreur exacte ?",
+      "justification": "Le message précis (fichier introuvable) se lit dans crictl logs du conteneur apiserver, complété par journalctl -u kubelet. kubectl logs est inutilisable puisque l'API est down, et describe node ne montre pas ce détail.",
+      "remediation": "Erreur de cert : crictl logs de l'apiserver + journalctl kubelet.",
+      "options": [
+        {
+          "label": "Dans crictl logs du conteneur apiserver et journalctl -u kubelet",
+          "correct": true
+        },
+        {
+          "label": "Dans kubectl logs de l'apiserver",
+          "correct": false
+        },
+        {
+          "label": "Dans kubectl describe node",
+          "correct": false
+        },
+        {
+          "label": "Dans les événements d'un Deployment",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 3,
+      "subtheme": "secure-port",
+      "type": "MCQ",
+      "prompt": "Changer --secure-port de l'apiserver dans le manifeste sans adapter le reste provoque quoi ?",
+      "justification": "Le kubeconfig, les sondes et les clients continuent de viser l'ancien port : l'apiserver devient injoignable même s'il démarre. Ce changement n'accélère rien, ne chiffre pas davantage et ne touche pas etcd en soi.",
+      "remediation": "Changer secure-port sans aligner le reste = apiserver injoignable.",
+      "options": [
+        {
+          "label": "L'apiserver devient injoignable car kubeconfig et sondes visent l'ancien port",
+          "correct": true
+        },
+        {
+          "label": "Les performances de l'apiserver doublent",
+          "correct": false
+        },
+        {
+          "label": "etcd se reconfigure automatiquement",
+          "correct": false
+        },
+        {
+          "label": "Le trafic est chiffré deux fois",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 3,
+      "subtheme": "mirror-pod-vrai",
+      "type": "TRUE_FALSE",
+      "prompt": "Un mirror pod reflète dans l'API un pod statique géré localement par le kubelet.",
+      "justification": "Vrai : le kubelet crée un mirror pod en lecture seule pour rendre le pod statique visible via l'API, mais la source de vérité reste le fichier manifeste.",
+      "remediation": "Mirror pod = reflet en lecture seule d'un pod statique.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 3,
+      "subtheme": "etcd-ko-apiserver",
+      "type": "TRUE_FALSE",
+      "prompt": "Si etcd est en échec, l'API server peut continuer à servir normalement les requêtes.",
+      "justification": "Faux : l'apiserver s'appuie sur etcd comme magasin d'état ; sans etcd accessible, il ne peut plus répondre correctement.",
+      "remediation": "Pas d'etcd = pas d'apiserver fonctionnel.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 3,
+      "subtheme": "verifs-apiserver",
+      "type": "MULTI",
+      "prompt": "Quand l'apiserver ne démarre pas après une édition, quelles vérifications sont pertinentes ?",
+      "justification": "Il faut contrôler l'indentation et les flags du manifeste, les chemins de certificats, le port et la connexion à etcd. La version de npm ou le nombre de namespaces ne jouent aucun rôle.",
+      "remediation": "Vérifier manifeste (YAML/flags), certificats, port, etcd.",
+      "options": [
+        {
+          "label": "L'indentation et les flags du manifeste",
+          "correct": true
+        },
+        {
+          "label": "Les chemins de certificats",
+          "correct": true
+        },
+        {
+          "label": "Le port et la connexion à etcd",
+          "correct": true
+        },
+        {
+          "label": "La version de npm installée",
+          "correct": false
+        },
+        {
+          "label": "Le nombre de namespaces du cluster",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "plan-controle-statique",
+      "difficulty": 3,
+      "subtheme": "faits-experts-statiques",
+      "type": "MULTI",
+      "prompt": "Quels faits experts sur les pods statiques sont corrects ?",
+      "justification": "Le mirror pod est en lecture seule dans l'API, la source de vérité est le fichier manifeste, et le kubelet recrée le pod après un kubectl delete. On ne les scale pas avec kubectl scale et ils n'appartiennent pas à un ReplicaSet.",
+      "remediation": "Mirror pod RO, vérité=fichier, recréé après delete.",
+      "options": [
+        {
+          "label": "Le mirror pod est en lecture seule dans l'API",
+          "correct": true
+        },
+        {
+          "label": "La source de vérité est le fichier manifeste",
+          "correct": true
+        },
+        {
+          "label": "Le kubelet recrée le pod après un kubectl delete",
+          "correct": true
+        },
+        {
+          "label": "On les redimensionne avec kubectl scale",
+          "correct": false
+        },
+        {
+          "label": "Ils appartiennent à un ReplicaSet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 1,
+      "subtheme": "outil-runtime",
+      "type": "MCQ",
+      "prompt": "Quel outil parle directement au runtime de conteneurs sur le nœud, sans passer par l'API server ?",
+      "justification": "crictl dialogue avec le runtime via l'interface CRI, ce qui le rend utilisable même quand l'apiserver est down. kubectl a besoin de l'API, docker n'est plus le runtime par défaut, et etcdctl parle à etcd.",
+      "remediation": "crictl parle au runtime (CRI), sans API server.",
+      "options": [
+        {
+          "label": "crictl",
+          "correct": true
+        },
+        {
+          "label": "kubectl",
+          "correct": false
+        },
+        {
+          "label": "docker",
+          "correct": false
+        },
+        {
+          "label": "etcdctl",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 1,
+      "subtheme": "variable-endpoint",
+      "type": "MCQ",
+      "prompt": "Quelle variable d'environnement indique à crictl l'endpoint du runtime ?",
+      "justification": "CONTAINER_RUNTIME_ENDPOINT pointe crictl vers le socket du runtime. KUBECONFIG sert à kubectl, DOCKER_HOST à Docker, et ETCDCTL_ENDPOINTS à etcdctl.",
+      "remediation": "CONTAINER_RUNTIME_ENDPOINT configure crictl.",
+      "options": [
+        {
+          "label": "CONTAINER_RUNTIME_ENDPOINT",
+          "correct": true
+        },
+        {
+          "label": "KUBECONFIG",
+          "correct": false
+        },
+        {
+          "label": "DOCKER_HOST",
+          "correct": false
+        },
+        {
+          "label": "ETCDCTL_ENDPOINTS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 1,
+      "subtheme": "socket-containerd",
+      "type": "MCQ",
+      "prompt": "Quel socket correspond au runtime containerd ?",
+      "justification": "containerd expose unix:///run/containerd/containerd.sock. Les autres chemins correspondent à Docker, CRI-O ou n'existent pas comme endpoint containerd standard.",
+      "remediation": "containerd = unix:///run/containerd/containerd.sock.",
+      "options": [
+        {
+          "label": "unix:///run/containerd/containerd.sock",
+          "correct": true
+        },
+        {
+          "label": "unix:///var/run/docker.sock",
+          "correct": false
+        },
+        {
+          "label": "unix:///var/run/crio/crio.sock",
+          "correct": false
+        },
+        {
+          "label": "tcp://127.0.0.1:2379",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 1,
+      "subtheme": "crictl-ps-a",
+      "type": "MCQ",
+      "prompt": "Quelle commande liste les conteneurs, y compris ceux qui ont déjà quitté ?",
+      "justification": "crictl ps -a affiche aussi les conteneurs arrêtés, utile pour repérer un composant qui crash. crictl ps seul ne montre que les actifs, crictl images liste les images, crictl pods liste les sandboxes.",
+      "remediation": "crictl ps -a inclut les conteneurs arrêtés.",
+      "options": [
+        {
+          "label": "crictl ps -a",
+          "correct": true
+        },
+        {
+          "label": "crictl ps",
+          "correct": false
+        },
+        {
+          "label": "crictl images",
+          "correct": false
+        },
+        {
+          "label": "crictl rmi",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 1,
+      "subtheme": "crictl-logs",
+      "type": "MCQ",
+      "prompt": "Quelle commande lit les logs d'un conteneur via crictl ?",
+      "justification": "crictl logs <container-id> affiche la sortie du conteneur ciblé ; on récupère l'ID via crictl ps -a. crictl inspect donne la config, crictl exec ouvre un shell, et kubectl logs dépend de l'API.",
+      "remediation": "crictl logs <id> pour la sortie d'un conteneur.",
+      "options": [
+        {
+          "label": "crictl logs <container-id>",
+          "correct": true
+        },
+        {
+          "label": "crictl inspect <container-id>",
+          "correct": false
+        },
+        {
+          "label": "crictl exec <container-id>",
+          "correct": false
+        },
+        {
+          "label": "kubectl logs <container-id>",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 1,
+      "subtheme": "pourquoi-crictl",
+      "type": "MCQ",
+      "prompt": "Pourquoi utiliser crictl plutôt que kubectl quand l'apiserver est down ?",
+      "justification": "crictl n'a pas besoin de l'API server : il parle au runtime local du nœud, donc il reste utilisable quand kubectl échoue. Il n'est ni plus rapide par nature, ni réservé aux images, ni un remplaçant d'etcd.",
+      "remediation": "crictl ne dépend pas de l'API ; kubectl si.",
+      "options": [
+        {
+          "label": "crictl parle au runtime local sans dépendre de l'API server",
+          "correct": true
+        },
+        {
+          "label": "crictl est toujours plus rapide que kubectl",
+          "correct": false
+        },
+        {
+          "label": "crictl sert uniquement à gérer les images",
+          "correct": false
+        },
+        {
+          "label": "crictl remplace etcd",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 1,
+      "subtheme": "crictl-sans-api",
+      "type": "TRUE_FALSE",
+      "prompt": "crictl fonctionne même lorsque l'API server est indisponible.",
+      "justification": "Vrai : crictl communique avec le runtime via CRI sur le nœud, indépendamment de l'API server, d'où son intérêt pour diagnostiquer un control plane cassé.",
+      "remediation": "crictl = diagnostic local, indépendant de l'API.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 1,
+      "subtheme": "crictl-ps-actifs",
+      "type": "TRUE_FALSE",
+      "prompt": "crictl ps -a n'affiche que les conteneurs en cours d'exécution.",
+      "justification": "Faux : l'option -a inclut aussi les conteneurs arrêtés ou en échec, ce qui est justement nécessaire pour repérer un composant qui boucle.",
+      "remediation": "crictl ps -a = tous, y compris arrêtés.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 1,
+      "subtheme": "commandes-crictl",
+      "type": "MULTI",
+      "prompt": "Quelles commandes crictl aident à diagnostiquer un composant sans API ?",
+      "justification": "crictl ps -a liste les conteneurs, crictl logs lit leur sortie et crictl inspect donne leur config. crictl get nodes et crictl apply n'existent pas (ce sont des notions kubectl/API).",
+      "remediation": "Diagnostic CRI : ps -a, logs, inspect.",
+      "options": [
+        {
+          "label": "crictl ps -a",
+          "correct": true
+        },
+        {
+          "label": "crictl logs <id>",
+          "correct": true
+        },
+        {
+          "label": "crictl inspect <id>",
+          "correct": true
+        },
+        {
+          "label": "crictl get nodes",
+          "correct": false
+        },
+        {
+          "label": "crictl apply -f",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 1,
+      "subtheme": "quand-crictl",
+      "type": "MULTI",
+      "prompt": "Dans quels cas privilégier crictl ?",
+      "justification": "crictl s'impose quand l'apiserver est down, quand kubectl renvoie connection refused, ou pour un diagnostic au niveau runtime sur le nœud. Lister des Services ou créer un Ingress relève de l'API, donc de kubectl.",
+      "remediation": "crictl quand l'API est down ou pour le niveau runtime.",
+      "options": [
+        {
+          "label": "L'apiserver est indisponible",
+          "correct": true
+        },
+        {
+          "label": "kubectl renvoie connection refused",
+          "correct": true
+        },
+        {
+          "label": "Diagnostic au niveau runtime sur le nœud",
+          "correct": true
+        },
+        {
+          "label": "Lister les Services du cluster",
+          "correct": false
+        },
+        {
+          "label": "Créer un Ingress",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 2,
+      "subtheme": "premiere-etape",
+      "type": "MCQ",
+      "prompt": "kubectl renvoie « connection refused » après une édition de l'apiserver. Quelle est la première étape ?",
+      "justification": "Puisque kubectl est inutilisable, la première étape est de se connecter en SSH sur le nœud control plane pour diagnostiquer localement. Relancer kubectl ou éditer etcd à l'aveugle ne mène nulle part.",
+      "remediation": "API down : SSH sur le nœud control plane d'abord.",
+      "options": [
+        {
+          "label": "Se connecter en SSH sur le nœud control plane",
+          "correct": true
+        },
+        {
+          "label": "Relancer kubectl en boucle",
+          "correct": false
+        },
+        {
+          "label": "Éditer etcd depuis une autre machine",
+          "correct": false
+        },
+        {
+          "label": "Supprimer le nœud du cluster",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 2,
+      "subtheme": "trouver-apiserver",
+      "type": "MCQ",
+      "prompt": "Après SSH, comment retrouver le conteneur apiserver qui boucle ?",
+      "justification": "crictl ps -a | grep apiserver liste le conteneur, y compris s'il est en Exited, pour repérer l'instance fautive. kubectl est HS, docker n'est pas le runtime, et journalctl ne liste pas les conteneurs CRI.",
+      "remediation": "crictl ps -a | grep apiserver pour repérer le conteneur.",
+      "options": [
+        {
+          "label": "crictl ps -a | grep apiserver",
+          "correct": true
+        },
+        {
+          "label": "kubectl get pods -n kube-system",
+          "correct": false
+        },
+        {
+          "label": "docker ps | grep apiserver",
+          "correct": false
+        },
+        {
+          "label": "journalctl -u apiserver",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 2,
+      "subtheme": "lire-erreur",
+      "type": "MCQ",
+      "prompt": "Où lire l'erreur exacte (flag inconnu, YAML invalide, certificat manquant) ?",
+      "justification": "crictl logs du conteneur apiserver donne le message précis, complété par journalctl -u kubelet qui explique pourquoi le pod statique ne démarre pas. kubectl logs et describe sont inopérants sans API.",
+      "remediation": "crictl logs apiserver + journalctl -u kubelet.",
+      "options": [
+        {
+          "label": "Dans crictl logs <id apiserver> et journalctl -u kubelet",
+          "correct": true
+        },
+        {
+          "label": "Dans kubectl logs de l'apiserver",
+          "correct": false
+        },
+        {
+          "label": "Dans kubectl describe pod",
+          "correct": false
+        },
+        {
+          "label": "Dans etcdctl member list",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 2,
+      "subtheme": "apres-correction",
+      "type": "MCQ",
+      "prompt": "Après correction du manifeste, que faut-il faire pour que le pod reparte ?",
+      "justification": "Rien de particulier : sauvegarder le fichier suffit, le kubelet détecte le changement et recrée le pod automatiquement. Il n'est pas nécessaire de relancer kubelet, ni d'appliquer avec kubectl, ni de redémarrer le nœud.",
+      "remediation": "Sauvegarder le manifeste suffit ; le kubelet recrée le pod.",
+      "options": [
+        {
+          "label": "Rien de spécial : sauvegarder le fichier, le kubelet recrée le pod",
+          "correct": true
+        },
+        {
+          "label": "Lancer kubectl apply -f sur le manifeste",
+          "correct": false
+        },
+        {
+          "label": "Redémarrer le nœud entier",
+          "correct": false
+        },
+        {
+          "label": "Recréer manuellement le conteneur avec crictl run",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 2,
+      "subtheme": "surveiller-reprise",
+      "type": "MCQ",
+      "prompt": "Comment surveiller la reprise de l'apiserver avant même que kubectl réponde ?",
+      "justification": "crictl ps -a permet de voir le conteneur apiserver repasser en Running. Tant que l'API n'est pas revenue, kubectl get pods ne fonctionne pas ; etcdctl et describe ne renseignent pas sur ce point.",
+      "remediation": "crictl ps -a pour voir l'apiserver repasser Running.",
+      "options": [
+        {
+          "label": "crictl ps -a pour voir le conteneur repasser en Running",
+          "correct": true
+        },
+        {
+          "label": "kubectl get pods -n kube-system",
+          "correct": false
+        },
+        {
+          "label": "etcdctl endpoint health",
+          "correct": false
+        },
+        {
+          "label": "kubectl describe node",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 2,
+      "subtheme": "export-endpoint",
+      "type": "MCQ",
+      "prompt": "Quel export positionner avant d'utiliser crictl avec containerd ?",
+      "justification": "On exporte CONTAINER_RUNTIME_ENDPOINT=unix:///run/containerd/containerd.sock pour que crictl vise le bon socket. Les autres variables concernent kubectl, Docker ou etcd.",
+      "remediation": "export CONTAINER_RUNTIME_ENDPOINT=unix:///run/containerd/containerd.sock.",
+      "options": [
+        {
+          "label": "export CONTAINER_RUNTIME_ENDPOINT=unix:///run/containerd/containerd.sock",
+          "correct": true
+        },
+        {
+          "label": "export KUBECONFIG=/etc/kubernetes/admin.conf",
+          "correct": false
+        },
+        {
+          "label": "export DOCKER_HOST=unix:///var/run/docker.sock",
+          "correct": false
+        },
+        {
+          "label": "export ETCDCTL_API=3",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 2,
+      "subtheme": "restart-kubelet-inutile",
+      "type": "TRUE_FALSE",
+      "prompt": "Après correction du manifeste apiserver, il faut lancer systemctl restart kubelet pour recréer le pod.",
+      "justification": "Faux : le kubelet surveille en continu le dossier et recrée le pod dès la sauvegarde du fichier, sans redémarrage manuel du kubelet.",
+      "remediation": "Pas besoin de restart kubelet : il recrée automatiquement.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 2,
+      "subtheme": "journalctl-complete",
+      "type": "TRUE_FALSE",
+      "prompt": "journalctl -u kubelet complète crictl en indiquant pourquoi le pod statique ne démarre pas.",
+      "justification": "Vrai : le kubelet journalise ses tentatives de création du pod statique et les erreurs rencontrées, utile en complément des logs du conteneur via crictl.",
+      "remediation": "journalctl -u kubelet explique l'échec de création du pod statique.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 2,
+      "subtheme": "demarche-recovery",
+      "type": "MULTI",
+      "prompt": "Quelle démarche rétablit correctement un apiserver cassé par une édition de manifeste ?",
+      "justification": "SSH, crictl ps -a + logs, correction du manifeste, puis surveillance via crictl puis kubectl composent une démarche saine. Réinstaller le cluster ou supprimer etcd sont des réactions destructrices et inutiles.",
+      "remediation": "SSH → crictl → corriger → surveiller crictl puis kubectl.",
+      "options": [
+        {
+          "label": "Se connecter en SSH sur le nœud control plane",
+          "correct": true
+        },
+        {
+          "label": "Utiliser crictl ps -a et crictl logs",
+          "correct": true
+        },
+        {
+          "label": "Corriger le manifeste puis surveiller la reprise",
+          "correct": true
+        },
+        {
+          "label": "Réinstaller entièrement le cluster",
+          "correct": false
+        },
+        {
+          "label": "Supprimer etcd pour repartir propre",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 2,
+      "subtheme": "signes-apiserver-ko",
+      "type": "MULTI",
+      "prompt": "Quels signes repère-t-on dans crictl ps -a pour un apiserver en échec ?",
+      "justification": "Un conteneur en Exited, des redémarrages répétés et un état autre que Running trahissent l'échec. Un port publié ou un tag d'image particulier ne sont pas des indicateurs d'échec.",
+      "remediation": "Signes CRI : Exited, redémarrages, état non Running.",
+      "options": [
+        {
+          "label": "Le conteneur apiserver apparaît en Exited",
+          "correct": true
+        },
+        {
+          "label": "Des redémarrages répétés du conteneur",
+          "correct": true
+        },
+        {
+          "label": "Un état autre que Running",
+          "correct": true
+        },
+        {
+          "label": "Un port 8080 publié sur l'hôte",
+          "correct": false
+        },
+        {
+          "label": "Une image taguée latest obligatoire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 3,
+      "subtheme": "copie-tmp",
+      "type": "MCQ",
+      "prompt": "Quelle bonne pratique de sûreté adopter avant d'éditer un manifeste du control plane ?",
+      "justification": "Copier le manifeste (par exemple cp kube-apiserver.yaml /tmp/) permet de restaurer la version saine en cas d'erreur. Supprimer le dossier, masquer le kubelet ou vider etcd aggraveraient la situation.",
+      "remediation": "Toujours sauvegarder le manifeste avant édition (rollback).",
+      "options": [
+        {
+          "label": "Copier le manifeste ailleurs (ex. cp vers /tmp) pour pouvoir revenir en arrière",
+          "correct": true
+        },
+        {
+          "label": "Supprimer le dossier manifests avant d'éditer",
+          "correct": false
+        },
+        {
+          "label": "Masquer le kubelet pendant l'édition",
+          "correct": false
+        },
+        {
+          "label": "Vider etcd avant toute modification",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 3,
+      "subtheme": "logs-vides",
+      "type": "MCQ",
+      "prompt": "crictl logs reste vide pour un conteneur qui n'a jamais réussi à démarrer. Où chercher alors ?",
+      "justification": "Si le conteneur n'a pas démarré, il n'a pas de logs ; c'est journalctl -u kubelet qui explique pourquoi le kubelet n'arrive pas à lancer le pod statique. kubectl est HS et etcdctl ne renseigne pas là-dessus.",
+      "remediation": "Pas de logs conteneur : journalctl -u kubelet explique l'échec.",
+      "options": [
+        {
+          "label": "journalctl -u kubelet, qui explique pourquoi le pod statique ne démarre pas",
+          "correct": true
+        },
+        {
+          "label": "kubectl describe pod",
+          "correct": false
+        },
+        {
+          "label": "etcdctl endpoint status",
+          "correct": false
+        },
+        {
+          "label": "Les logs applicatifs d'un autre nœud",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 3,
+      "subtheme": "ps-vs-pods",
+      "type": "MCQ",
+      "prompt": "Quelle est la différence entre crictl ps et crictl pods ?",
+      "justification": "crictl ps liste les conteneurs, tandis que crictl pods liste les sandboxes (les pods) au niveau CRI. Aucune des deux ne liste des images ni ne s'adresse à l'API server.",
+      "remediation": "crictl ps = conteneurs ; crictl pods = sandboxes (pods).",
+      "options": [
+        {
+          "label": "ps liste les conteneurs, pods liste les sandboxes (pods) au niveau CRI",
+          "correct": true
+        },
+        {
+          "label": "ps liste les pods, pods liste les namespaces",
+          "correct": false
+        },
+        {
+          "label": "ps liste les images, pods liste les volumes",
+          "correct": false
+        },
+        {
+          "label": "Les deux interrogent l'API server",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 3,
+      "subtheme": "ne-pas-deplacer",
+      "type": "MCQ",
+      "prompt": "Pourquoi ne faut-il pas déplacer un manifeste hors du dossier sans raison lors d'un incident ?",
+      "justification": "Retirer le fichier fait supprimer le pod statique par le kubelet, ce qui aggrave l'indisponibilité si c'est un composant critique. Cela n'accélère rien, ne sauvegarde pas etcd et ne reconstruit pas d'image.",
+      "remediation": "Déplacer le manifeste supprime le pod : risque d'aggraver la panne.",
+      "options": [
+        {
+          "label": "Le kubelet supprime alors le pod statique, aggravant l'indisponibilité",
+          "correct": true
+        },
+        {
+          "label": "Cela accélère le redémarrage du composant",
+          "correct": false
+        },
+        {
+          "label": "Cela sauvegarde automatiquement etcd",
+          "correct": false
+        },
+        {
+          "label": "Cela force la reconstruction de l'image",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 3,
+      "subtheme": "unknown-flag",
+      "type": "MCQ",
+      "prompt": "L'apiserver boucle avec « unknown flag » dans ses logs crictl. Quel correctif minimal appliquer ?",
+      "justification": "Il suffit de retirer ou corriger le flag fautif dans le manifeste et de sauvegarder : le kubelet relance le pod. Recréer le cluster ou supprimer etcd serait disproportionné.",
+      "remediation": "Corriger/retirer le flag dans le manifeste, le kubelet relance.",
+      "options": [
+        {
+          "label": "Retirer ou corriger le flag dans le manifeste et sauvegarder",
+          "correct": true
+        },
+        {
+          "label": "Réinstaller entièrement le control plane",
+          "correct": false
+        },
+        {
+          "label": "Supprimer etcd et le recréer",
+          "correct": false
+        },
+        {
+          "label": "Passer le nœud en NoSchedule",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 3,
+      "subtheme": "crictl-config",
+      "type": "MCQ",
+      "prompt": "Quel fichier crictl lit-il par défaut pour connaître l'endpoint du runtime si la variable n'est pas définie ?",
+      "justification": "crictl lit /etc/crictl.yaml (clé runtime-endpoint) quand CONTAINER_RUNTIME_ENDPOINT n'est pas positionnée. Ce n'est ni kubelet.conf, ni admin.conf, ni le manifeste de l'apiserver.",
+      "remediation": "crictl : /etc/crictl.yaml (runtime-endpoint) par défaut.",
+      "options": [
+        {
+          "label": "/etc/crictl.yaml",
+          "correct": true
+        },
+        {
+          "label": "/etc/kubernetes/kubelet.conf",
+          "correct": false
+        },
+        {
+          "label": "/etc/kubernetes/admin.conf",
+          "correct": false
+        },
+        {
+          "label": "/etc/kubernetes/manifests/kube-apiserver.yaml",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 3,
+      "subtheme": "deplacer-arrete",
+      "type": "TRUE_FALSE",
+      "prompt": "Déplacer un manifeste hors de /etc/kubernetes/manifests arrête le pod statique correspondant.",
+      "justification": "Vrai : le kubelet ne voyant plus le fichier supprime le pod ; c'est d'ailleurs la technique pour sortir temporairement un composant, à manier avec prudence.",
+      "remediation": "Retirer le manifeste = pod statique arrêté.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 3,
+      "subtheme": "crictl-via-api",
+      "type": "TRUE_FALSE",
+      "prompt": "crictl doit passer par l'API server pour lire les logs d'un conteneur.",
+      "justification": "Faux : crictl s'adresse directement au runtime via CRI, sans API server ; c'est précisément ce qui le rend utile quand l'apiserver est down.",
+      "remediation": "crictl ne dépend pas de l'API server.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 3,
+      "subtheme": "sources-sans-api",
+      "type": "MULTI",
+      "prompt": "Quelles sources combinent un diagnostic efficace quand l'API est down ?",
+      "justification": "crictl ps -a, crictl logs, crictl inspect et journalctl -u kubelet fonctionnent sans API. kubectl describe et kubectl logs dépendent de l'apiserver, donc inutilisables ici.",
+      "remediation": "Sans API : crictl (ps/logs/inspect) + journalctl kubelet.",
+      "options": [
+        {
+          "label": "crictl ps -a",
+          "correct": true
+        },
+        {
+          "label": "crictl logs <id>",
+          "correct": true
+        },
+        {
+          "label": "journalctl -u kubelet",
+          "correct": true
+        },
+        {
+          "label": "kubectl describe pod",
+          "correct": false
+        },
+        {
+          "label": "kubectl logs <pod>",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "diagnostic-sans-api",
+      "difficulty": 3,
+      "subtheme": "pratiques-edition-sure",
+      "type": "MULTI",
+      "prompt": "Quelles bonnes pratiques permettent d'éditer un manifeste du control plane en sécurité ?",
+      "justification": "Sauvegarder une copie, ne changer qu'une chose à la fois et surveiller crictl pendant la reprise limitent les risques. Supprimer le dossier manifests ou désactiver le kubelet pendant l'édition sont dangereux.",
+      "remediation": "Copie de secours, un changement à la fois, surveiller crictl.",
+      "options": [
+        {
+          "label": "Garder une copie du manifeste avant édition",
+          "correct": true
+        },
+        {
+          "label": "Ne modifier qu'un seul élément à la fois",
+          "correct": true
+        },
+        {
+          "label": "Surveiller crictl ps -a pendant la reprise",
+          "correct": true
+        },
+        {
+          "label": "Supprimer le dossier manifests pendant l'édition",
+          "correct": false
+        },
+        {
+          "label": "Désactiver le kubelet le temps d'éditer",
+          "correct": false
+        }
+      ]
+    }
+  ]
+}

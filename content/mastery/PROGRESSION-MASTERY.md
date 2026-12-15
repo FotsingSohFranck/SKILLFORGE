@@ -1,7 +1,7 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Reprise des 71 nœuds restants en cours (demande PO 2026-12-15). Restent : java-17-21, cka, ckad.
-> 253/309 nœuds avec banque (kcna terminé : 15/15). `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
+> Reprise des 71 nœuds restants en cours (demande PO 2026-12-15). Restent : java-17-21, ckad.
+> 268/309 nœuds avec banque (kcna 15/15, cka 15/15 terminés). `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
 - [x] docker/what-are-containers
@@ -311,21 +311,21 @@
 - [x] kcna/gitops-cicd
 
 ## cka (15)
-- [ ] cka/cluster-setup
-- [ ] cka/kubeadm-install
-- [ ] cka/cluster-upgrade
-- [ ] cka/etcd-backup
-- [ ] cka/rbac-security
-- [ ] cka/workloads-scheduling
-- [ ] cka/scheduling-advanced
-- [ ] cka/services-networking
-- [ ] cka/cni-dns
-- [ ] cka/ingress-gateway
-- [ ] cka/storage
-- [ ] cka/storage-classes
-- [ ] cka/troubleshooting
-- [ ] cka/node-cluster-troubleshooting
-- [ ] cka/app-logs-troubleshooting
+- [x] cka/cluster-setup
+- [x] cka/kubeadm-install
+- [x] cka/cluster-upgrade
+- [x] cka/etcd-backup
+- [x] cka/rbac-security
+- [x] cka/workloads-scheduling
+- [x] cka/scheduling-advanced
+- [x] cka/services-networking
+- [x] cka/cni-dns
+- [x] cka/ingress-gateway
+- [x] cka/storage
+- [x] cka/storage-classes
+- [x] cka/troubleshooting
+- [x] cka/node-cluster-troubleshooting
+- [x] cka/app-logs-troubleshooting
 
 ## ckad (15)
 - [ ] ckad/design-build

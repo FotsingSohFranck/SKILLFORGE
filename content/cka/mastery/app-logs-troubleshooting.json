@@ -1,0 +1,3178 @@
+{
+  "ref": "mastery-app-logs-troubleshooting",
+  "node": "app-logs-troubleshooting",
+  "title": "Épreuve de maîtrise - Dépanner applications & réseau",
+  "objective": "Valider la maîtrise du dépannage des applications et du réseau sur Kubernetes : statuts de pods en échec, trilogie get/describe/logs, jonction Service/Endpoints et connectivité réseau, DNS et NetworkPolicy.",
+  "passTarget": 108,
+  "masteryPerCompetency": 9,
+  "remediationBurst": 2,
+  "maxWrong": 130,
+  "competencies": [
+    {
+      "key": "statuts-pods",
+      "label": "Statuts de pods en échec et diagnostic",
+      "weight": 25
+    },
+    {
+      "key": "get-describe-logs",
+      "label": "Trilogie get, describe et logs",
+      "weight": 25
+    },
+    {
+      "key": "services-endpoints",
+      "label": "Services, Endpoints et jonction vers les pods",
+      "weight": 25
+    },
+    {
+      "key": "reseau-dns-policies",
+      "label": "Connectivité réseau, DNS et NetworkPolicy",
+      "weight": 25
+    }
+  ],
+  "questions": [
+    {
+      "competency": "statuts-pods",
+      "difficulty": 1,
+      "subtheme": "statut-pending",
+      "type": "MCQ",
+      "prompt": "Que signifie le statut Pending pour un pod ?",
+      "justification": "Pending veut dire que le pod n'est pas encore planifie sur un noeud ou pas encore demarre : il attend un placement ou des ressources. Il n'est ni en cours d'execution, ni termine avec succes.",
+      "remediation": "Pending = pas encore planifie ou pas encore demarre.",
+      "options": [
+        {
+          "label": "Le pod n'est pas encore planifie sur un noeud ou pas encore demarre",
+          "correct": true
+        },
+        {
+          "label": "Le conteneur tourne mais ne recoit pas de trafic",
+          "correct": false
+        },
+        {
+          "label": "Le conteneur a termine son travail avec succes",
+          "correct": false
+        },
+        {
+          "label": "Le pod a ete supprime par l'utilisateur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 1,
+      "subtheme": "statut-imagepull",
+      "type": "MCQ",
+      "prompt": "Que traduit le statut ImagePullBackOff ?",
+      "justification": "ImagePullBackOff signifie que le kubelet n'arrive pas a telecharger l'image du conteneur et espace ses nouvelles tentatives. Ce n'est pas un probleme applicatif ni de sonde.",
+      "remediation": "ImagePullBackOff = le kubelet n'arrive pas a recuperer l'image.",
+      "options": [
+        {
+          "label": "Le kubelet n'arrive pas a telecharger l'image du conteneur",
+          "correct": true
+        },
+        {
+          "label": "L'application plante au demarrage",
+          "correct": false
+        },
+        {
+          "label": "La readinessProbe echoue",
+          "correct": false
+        },
+        {
+          "label": "Le noeud manque de memoire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 1,
+      "subtheme": "statut-crashloop",
+      "type": "MCQ",
+      "prompt": "Que decrit le statut CrashLoopBackOff ?",
+      "justification": "CrashLoopBackOff decrit un conteneur qui demarre puis s'arrete en boucle, Kubernetes espacant les redemarrages. L'image est bien telechargee (sinon ce serait ImagePullBackOff).",
+      "remediation": "CrashLoopBackOff = le conteneur demarre puis crashe en boucle.",
+      "options": [
+        {
+          "label": "Le conteneur demarre puis s'arrete en boucle",
+          "correct": true
+        },
+        {
+          "label": "L'image est introuvable dans le registre",
+          "correct": false
+        },
+        {
+          "label": "Le pod attend un noeud disponible",
+          "correct": false
+        },
+        {
+          "label": "Le pod est en pause volontaire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 1,
+      "subtheme": "running-not-ready",
+      "type": "MCQ",
+      "prompt": "Un pod Running mais 0/1 Ready : qu'est-ce que cela indique ?",
+      "justification": "Le conteneur tourne mais sa readinessProbe echoue, donc le pod est exclu du trafic : il n'apparait pas dans les Endpoints du Service. Le conteneur n'est ni arrete ni en echec de pull.",
+      "remediation": "Running non Ready = readinessProbe en echec, pas de trafic.",
+      "options": [
+        {
+          "label": "Le conteneur tourne mais sa readinessProbe echoue, donc pas de trafic",
+          "correct": true
+        },
+        {
+          "label": "Le conteneur est arrete definitivement",
+          "correct": false
+        },
+        {
+          "label": "L'image n'a pas pu etre telechargee",
+          "correct": false
+        },
+        {
+          "label": "Le pod n'est pas encore planifie",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 1,
+      "subtheme": "get-pods-statut",
+      "type": "MCQ",
+      "prompt": "Quelle commande affiche en premier le statut des pods pour orienter le diagnostic ?",
+      "justification": "kubectl get pods affiche la colonne STATUS, point de depart du diagnostic. describe et logs viennent ensuite pour confirmer la cause.",
+      "remediation": "On commence toujours par kubectl get pods.",
+      "options": [
+        {
+          "label": "kubectl get pods",
+          "correct": true
+        },
+        {
+          "label": "kubectl apply",
+          "correct": false
+        },
+        {
+          "label": "kubectl edit",
+          "correct": false
+        },
+        {
+          "label": "kubectl rollout",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 1,
+      "subtheme": "colonne-restarts",
+      "type": "MCQ",
+      "prompt": "Que lit-on dans la colonne RESTARTS de kubectl get pods ?",
+      "justification": "RESTARTS compte le nombre de redemarrages du conteneur : une valeur qui grimpe est un signe typique de CrashLoopBackOff. Ce n'est ni l'age, ni le nombre de replicas.",
+      "remediation": "RESTARTS = nombre de redemarrages du conteneur.",
+      "options": [
+        {
+          "label": "Le nombre de fois ou le conteneur a redemarre",
+          "correct": true
+        },
+        {
+          "label": "L'age du pod depuis sa creation",
+          "correct": false
+        },
+        {
+          "label": "Le nombre de replicas souhaites",
+          "correct": false
+        },
+        {
+          "label": "Le nombre de conteneurs prets",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 1,
+      "subtheme": "tf-pending",
+      "type": "TRUE_FALSE",
+      "prompt": "Un pod en Pending n'a pas encore ete planifie ou demarre.",
+      "justification": "Vrai : Pending signifie justement que le pod attend un placement sur un noeud ou son demarrage.",
+      "remediation": "Pending = en attente de placement ou de demarrage.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 1,
+      "subtheme": "tf-imagepull-app",
+      "type": "TRUE_FALSE",
+      "prompt": "ImagePullBackOff est provoque par une erreur de code de l'application au demarrage.",
+      "justification": "Faux : ImagePullBackOff concerne le telechargement de l'image (nom, tag, registre, secret). Une erreur applicative au demarrage donne plutot CrashLoopBackOff.",
+      "remediation": "ImagePullBackOff = probleme d'image, pas de code applicatif.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 1,
+      "subtheme": "multi-causes-pending",
+      "type": "MULTI",
+      "prompt": "Quelles sont des causes frequentes d'un pod bloque en Pending ?",
+      "justification": "Pending vient d'un placement impossible : ressources CPU/memoire insuffisantes, aucun noeud disponible, un PVC non lie, ou une taint/nodeSelector qui empeche le placement. Une image absente donne ImagePullBackOff, pas Pending.",
+      "remediation": "Pending : ressources, pas de noeud, PVC non lie, taint/nodeSelector.",
+      "options": [
+        {
+          "label": "Ressources CPU ou memoire insuffisantes sur les noeuds",
+          "correct": true
+        },
+        {
+          "label": "Un PersistentVolumeClaim non encore lie",
+          "correct": true
+        },
+        {
+          "label": "Une taint non toleree ou un nodeSelector non satisfait",
+          "correct": true
+        },
+        {
+          "label": "Une image dont le nom est mal orthographie",
+          "correct": false
+        },
+        {
+          "label": "Une readinessProbe qui echoue",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 1,
+      "subtheme": "multi-causes-imagepull",
+      "type": "MULTI",
+      "prompt": "Quelles causes peuvent mener a ImagePullBackOff ?",
+      "justification": "Le kubelet echoue au pull a cause d'un nom ou tag d'image errone, d'un registre prive sans imagePullSecret, ou d'un acces reseau au registre impossible. Un manque de memoire donne du Pending et une readinessProbe concerne la disponibilite, pas le pull.",
+      "remediation": "ImagePullBackOff : nom/tag faux, secret manquant, registre injoignable.",
+      "options": [
+        {
+          "label": "Un nom ou un tag d'image incorrect",
+          "correct": true
+        },
+        {
+          "label": "Un registre prive sans imagePullSecret",
+          "correct": true
+        },
+        {
+          "label": "Un acces reseau impossible vers le registre",
+          "correct": true
+        },
+        {
+          "label": "Une memoire insuffisante sur le noeud",
+          "correct": false
+        },
+        {
+          "label": "Une livenessProbe trop stricte",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 2,
+      "subtheme": "crashloop-logs",
+      "type": "MCQ",
+      "prompt": "Un conteneur est en CrashLoopBackOff : ou lire la vraie erreur applicative ?",
+      "justification": "En CrashLoopBackOff, le conteneur courant vient de redemarrer : ses logs sont souvent vides. On lit kubectl logs --previous pour voir l'instance precedente qui a plante.",
+      "remediation": "CrashLoopBackOff : kubectl logs --previous.",
+      "options": [
+        {
+          "label": "kubectl logs <pod> --previous",
+          "correct": true
+        },
+        {
+          "label": "kubectl get events uniquement",
+          "correct": false
+        },
+        {
+          "label": "kubectl top pod",
+          "correct": false
+        },
+        {
+          "label": "kubectl edit pod",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 2,
+      "subtheme": "pending-insufficient",
+      "type": "MCQ",
+      "prompt": "describe pod affiche 0/3 nodes are available: Insufficient memory : quelle piste ?",
+      "justification": "Ce message pointe vers un manque de ressources memoire sur les noeuds : il faut liberer des ressources, ajuster les requests ou ajouter de la capacite. Ce n'est ni une taint ni un PVC.",
+      "remediation": "Insufficient memory = probleme de ressources sur les noeuds.",
+      "options": [
+        {
+          "label": "Les noeuds manquent de ressources (memoire)",
+          "correct": true
+        },
+        {
+          "label": "Une taint empeche le placement",
+          "correct": false
+        },
+        {
+          "label": "Un PVC n'est pas lie",
+          "correct": false
+        },
+        {
+          "label": "L'image est introuvable",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 2,
+      "subtheme": "pending-taint",
+      "type": "MCQ",
+      "prompt": "describe pod affiche node(s) had untolerated taint : que faut-il corriger ?",
+      "justification": "Le pod ne tolere pas une taint presente sur les noeuds : il faut ajouter la toleration adequate au pod ou retirer la taint. Le message ne parle ni de ressources ni de stockage.",
+      "remediation": "untolerated taint = ajouter une toleration ou retirer la taint.",
+      "options": [
+        {
+          "label": "Ajouter une toleration au pod (ou retirer la taint du noeud)",
+          "correct": true
+        },
+        {
+          "label": "Augmenter la memoire des noeuds",
+          "correct": false
+        },
+        {
+          "label": "Creer le PersistentVolume manquant",
+          "correct": false
+        },
+        {
+          "label": "Corriger le tag de l'image",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 2,
+      "subtheme": "pending-pvc",
+      "type": "MCQ",
+      "prompt": "describe pod affiche pod has unbound immediate PersistentVolumeClaims : ou est le probleme ?",
+      "justification": "Le pod attend un volume : son PVC n'est pas lie a un PV (pas de PV disponible, StorageClass absente ou provisioning en echec). C'est un probleme de stockage, pas de taint ni d'image.",
+      "remediation": "unbound PVC = probleme de stockage/provisioning.",
+      "options": [
+        {
+          "label": "Cote stockage : le PVC n'est lie a aucun PersistentVolume",
+          "correct": true
+        },
+        {
+          "label": "Cote reseau : le CNI est en panne",
+          "correct": false
+        },
+        {
+          "label": "Cote image : le registre est injoignable",
+          "correct": false
+        },
+        {
+          "label": "Cote RBAC : droits insuffisants",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 2,
+      "subtheme": "imagepull-verif",
+      "type": "MCQ",
+      "prompt": "Face a un ImagePullBackOff, que verifier en priorite ?",
+      "justification": "On verifie d'abord le champ image du pod (nom et tag), puis l'acces au registre et la presence d'un imagePullSecret si le registre est prive. Les sondes ne sont pas en cause ici.",
+      "remediation": "ImagePullBackOff : image/tag, registre, imagePullSecret.",
+      "options": [
+        {
+          "label": "Le champ image (nom et tag), l'acces au registre et l'imagePullSecret",
+          "correct": true
+        },
+        {
+          "label": "La readinessProbe et la livenessProbe",
+          "correct": false
+        },
+        {
+          "label": "Les requests et limits CPU",
+          "correct": false
+        },
+        {
+          "label": "Les regles RBAC du ServiceAccount",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 2,
+      "subtheme": "notready-readiness",
+      "type": "MCQ",
+      "prompt": "Un pod reste Running non Ready : quel element inspecter ?",
+      "justification": "On regarde la readinessProbe dans describe pod : endpoint teste, port, et on verifie que l'application y repond. La readiness decide de l'inclusion dans les Endpoints.",
+      "remediation": "Not Ready = inspecter la readinessProbe et l'endpoint teste.",
+      "options": [
+        {
+          "label": "La readinessProbe : endpoint teste, port, et reponse de l'application",
+          "correct": true
+        },
+        {
+          "label": "Le tag de l'image du conteneur",
+          "correct": false
+        },
+        {
+          "label": "Les taints des noeuds",
+          "correct": false
+        },
+        {
+          "label": "La StorageClass du cluster",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 2,
+      "subtheme": "tf-logs-actuels",
+      "type": "TRUE_FALSE",
+      "prompt": "En CrashLoopBackOff, les logs du conteneur courant suffisent toujours a voir la cause du crash.",
+      "justification": "Faux : le conteneur courant vient de redemarrer et ses logs sont souvent vides ou tronques. Il faut kubectl logs --previous pour voir l'instance qui a plante.",
+      "remediation": "Utiliser --previous pour l'instance qui a crashe.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 2,
+      "subtheme": "tf-liveness-sain",
+      "type": "TRUE_FALSE",
+      "prompt": "Une livenessProbe trop stricte peut tuer en boucle un conteneur pourtant sain.",
+      "justification": "Vrai : si la livenessProbe echoue (timeout trop court, mauvais endpoint), le kubelet redemarre le conteneur, ce qui peut creer un CrashLoopBackOff artificiel.",
+      "remediation": "Une liveness mal calibree peut provoquer un faux CrashLoop.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 2,
+      "subtheme": "multi-reflexes",
+      "type": "MULTI",
+      "prompt": "Associez chaque statut a son premier reflexe de diagnostic.",
+      "justification": "Pending se lit dans les Events de describe, ImagePullBackOff se verifie sur l'image et le secret, CrashLoopBackOff se lit via logs --previous. Un pod Pending ne se diagnostique pas en lisant les logs applicatifs.",
+      "remediation": "Pending->describe Events ; ImagePull->image/secret ; CrashLoop->logs --previous.",
+      "options": [
+        {
+          "label": "Pending : lire la section Events de describe pod",
+          "correct": true
+        },
+        {
+          "label": "ImagePullBackOff : verifier image, tag et imagePullSecret",
+          "correct": true
+        },
+        {
+          "label": "CrashLoopBackOff : lire kubectl logs --previous",
+          "correct": true
+        },
+        {
+          "label": "Pending : lire directement les logs applicatifs du conteneur",
+          "correct": false
+        },
+        {
+          "label": "ImagePullBackOff : augmenter les limits memoire",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 2,
+      "subtheme": "multi-verif-pending",
+      "type": "MULTI",
+      "prompt": "Que verifie-t-on concretement pour un pod bloque en Pending ?",
+      "justification": "On lit les Events de describe pod, on controle les ressources disponibles sur les noeuds, les taints et les PVC non lies. Le tag de l'image et la readinessProbe ne causent pas un Pending.",
+      "remediation": "Pending : Events, ressources, taints, PVC.",
+      "options": [
+        {
+          "label": "Les Events de kubectl describe pod",
+          "correct": true
+        },
+        {
+          "label": "Les ressources disponibles sur les noeuds",
+          "correct": true
+        },
+        {
+          "label": "Les taints des noeuds et les PVC non lies",
+          "correct": true
+        },
+        {
+          "label": "Le tag exact de l'image du conteneur",
+          "correct": false
+        },
+        {
+          "label": "Le resultat de la readinessProbe",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 3,
+      "subtheme": "err-vs-backoff",
+      "type": "MCQ",
+      "prompt": "Quelle est la difference entre ErrImagePull et ImagePullBackOff ?",
+      "justification": "ErrImagePull apparait au premier echec de telechargement ; ImagePullBackOff survient ensuite, quand le kubelet espace ses nouvelles tentatives (back-off exponentiel) apres des echecs repetes. Ce sont deux etapes du meme probleme de pull.",
+      "remediation": "ErrImagePull = premier echec ; ImagePullBackOff = tentatives espacees ensuite.",
+      "options": [
+        {
+          "label": "ErrImagePull est le premier echec, ImagePullBackOff est l'etat de back-off apres echecs repetes",
+          "correct": true
+        },
+        {
+          "label": "ErrImagePull concerne le reseau, ImagePullBackOff concerne le RBAC",
+          "correct": false
+        },
+        {
+          "label": "Ce sont deux noms de la readinessProbe",
+          "correct": false
+        },
+        {
+          "label": "ImagePullBackOff precede toujours ErrImagePull",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 3,
+      "subtheme": "exit-nonzero",
+      "type": "MCQ",
+      "prompt": "Un conteneur en CrashLoopBackOff sort avec un code non nul a chaque demarrage : qu'en deduire ?",
+      "justification": "Un exit code non nul traduit une erreur reelle au demarrage (config manquante, dependance injoignable, exception). On lit logs --previous pour la cause exacte. Un exit 0 signalerait au contraire un processus qui termine normalement et n'aurait pas a redemarrer en boucle.",
+      "remediation": "Exit non nul en boucle = vraie erreur ; lire logs --previous.",
+      "options": [
+        {
+          "label": "Le processus echoue reellement au demarrage : lire logs --previous pour la cause",
+          "correct": true
+        },
+        {
+          "label": "Le conteneur fonctionne, c'est un faux positif de Kubernetes",
+          "correct": false
+        },
+        {
+          "label": "Le noeud manque de CPU",
+          "correct": false
+        },
+        {
+          "label": "L'image n'a pas pu etre telechargee",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 3,
+      "subtheme": "affinity-pending",
+      "type": "MCQ",
+      "prompt": "describe pod affiche didn't match pod affinity/anti-affinity rules : que corriger ?",
+      "justification": "Le scheduler ne trouve pas de noeud respectant les regles d'affinite/anti-affinite du pod. On revoit ces regles (ou on ajuste les labels des noeuds/pods cibles). Ce n'est pas un probleme de taint ni de ressources brutes.",
+      "remediation": "Pending sur affinity = revoir les regles d'affinite/anti-affinite.",
+      "options": [
+        {
+          "label": "Revoir les regles d'affinite/anti-affinite ou les labels cibles",
+          "correct": true
+        },
+        {
+          "label": "Ajouter une toleration de taint",
+          "correct": false
+        },
+        {
+          "label": "Augmenter la memoire du noeud",
+          "correct": false
+        },
+        {
+          "label": "Recreer l'imagePullSecret",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 3,
+      "subtheme": "liveness-vs-readiness",
+      "type": "MCQ",
+      "prompt": "Quelle difference de consequence entre une livenessProbe et une readinessProbe qui echoue ?",
+      "justification": "Une livenessProbe en echec fait redemarrer le conteneur (kubelet le tue) ; une readinessProbe en echec laisse le conteneur tourner mais le retire des Endpoints, donc du trafic. Confondre les deux mene a de mauvais diagnostics.",
+      "remediation": "Liveness echoue -> redemarrage ; readiness echoue -> retire du trafic.",
+      "options": [
+        {
+          "label": "Liveness en echec redemarre le conteneur ; readiness en echec le retire du trafic",
+          "correct": true
+        },
+        {
+          "label": "Les deux redemarrent systematiquement le conteneur",
+          "correct": false
+        },
+        {
+          "label": "Les deux ne font que logger un avertissement",
+          "correct": false
+        },
+        {
+          "label": "Readiness redemarre le conteneur, liveness coupe le trafic",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 3,
+      "subtheme": "startup-probe",
+      "type": "MCQ",
+      "prompt": "A quoi sert une startupProbe pour un conteneur long a demarrer ?",
+      "justification": "La startupProbe protege un demarrage lent : tant qu'elle n'a pas reussi, les livenessProbe et readinessProbe sont suspendues, ce qui evite qu'une liveness trop impatiente tue le conteneur pendant son initialisation. Elle ne publie aucun port et ne remplace pas la readiness en regime permanent.",
+      "remediation": "startupProbe protege le demarrage lent avant que liveness/readiness s'activent.",
+      "options": [
+        {
+          "label": "Suspendre liveness et readiness tant que le demarrage long n'est pas termine",
+          "correct": true
+        },
+        {
+          "label": "Publier le port du conteneur vers l'exterieur",
+          "correct": false
+        },
+        {
+          "label": "Remplacer definitivement la readinessProbe",
+          "correct": false
+        },
+        {
+          "label": "Forcer le pull de l'image",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 3,
+      "subtheme": "jsonpath-restart",
+      "type": "MCQ",
+      "prompt": "Quelle commande recupere directement le nombre de redemarrages du premier conteneur ?",
+      "justification": "kubectl get pod ... -o jsonpath='{.status.containerStatuses[0].restartCount}' extrait le compteur de redemarrages. describe l'affiche aussi mais de facon moins scriptable ; get pods -o wide ne donne pas ce champ isole.",
+      "remediation": "restartCount via jsonpath sur .status.containerStatuses[0].",
+      "options": [
+        {
+          "label": "kubectl get pod <pod> -o jsonpath='{.status.containerStatuses[0].restartCount}'",
+          "correct": true
+        },
+        {
+          "label": "kubectl top pod <pod>",
+          "correct": false
+        },
+        {
+          "label": "kubectl get pod <pod> -o jsonpath='{.spec.restartPolicy}'",
+          "correct": false
+        },
+        {
+          "label": "kubectl logs <pod> --tail=1",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 3,
+      "subtheme": "tf-running-no-traffic",
+      "type": "TRUE_FALSE",
+      "prompt": "Un pod peut etre Running sans recevoir aucun trafic si sa readinessProbe echoue.",
+      "justification": "Vrai : un conteneur Running mais non Ready est exclu des Endpoints du Service, donc ne recoit pas de trafic malgre un processus actif.",
+      "remediation": "Running non Ready = exclu des Endpoints, donc sans trafic.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 3,
+      "subtheme": "tf-supprimer-liveness",
+      "type": "TRUE_FALSE",
+      "prompt": "Supprimer la livenessProbe est toujours la bonne solution face a un CrashLoopBackOff.",
+      "justification": "Faux : si le conteneur crashe pour une vraie raison (config, dependance), retirer la liveness ne corrige rien. On ne l'ajuste que lorsque la sonde elle-meme tue un conteneur sain.",
+      "remediation": "Corriger la cause reelle ; n'ajuster la liveness que si elle est mal calibree.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 3,
+      "subtheme": "multi-expert-probes",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations expertes sur les sondes et les statuts sont correctes ?",
+      "justification": "Une liveness en echec redemarre le conteneur, une readiness en echec le retire des Endpoints, et une startupProbe protege le demarrage lent. En revanche une readiness en echec ne tue pas le conteneur, et le back-off des redemarrages est exponentiel, pas fixe a une seconde.",
+      "remediation": "Liveness tue ; readiness retire du trafic ; startup protege le demarrage.",
+      "options": [
+        {
+          "label": "Une livenessProbe en echec provoque le redemarrage du conteneur",
+          "correct": true
+        },
+        {
+          "label": "Une readinessProbe en echec exclut le pod des Endpoints",
+          "correct": true
+        },
+        {
+          "label": "La startupProbe suspend liveness et readiness pendant le demarrage",
+          "correct": true
+        },
+        {
+          "label": "Une readinessProbe en echec tue immediatement le conteneur",
+          "correct": false
+        },
+        {
+          "label": "Le delai entre deux redemarrages en CrashLoop est fixe a 1 seconde",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "statuts-pods",
+      "difficulty": 3,
+      "subtheme": "multi-expert-pending",
+      "type": "MULTI",
+      "prompt": "Quelles situations peuvent maintenir un pod en Pending ?",
+      "justification": "Un Pending persiste faute de placement : ressources insuffisantes, taint non toleree, ou regles d'affinite non satisfaites. Un exit code non nul concerne un conteneur deja demarre (CrashLoop), pas un Pending, et une image mal orthographiee donne ImagePullBackOff une fois le pod planifie.",
+      "remediation": "Pending : ressources, taint, affinite non satisfaite.",
+      "options": [
+        {
+          "label": "Ressources insuffisantes sur tous les noeuds",
+          "correct": true
+        },
+        {
+          "label": "Une taint non toleree par le pod",
+          "correct": true
+        },
+        {
+          "label": "Des regles d'affinite/anti-affinite impossibles a satisfaire",
+          "correct": true
+        },
+        {
+          "label": "Un code de sortie non nul renvoye par le conteneur",
+          "correct": false
+        },
+        {
+          "label": "Un nom d'image mal orthographie",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 1,
+      "subtheme": "describe-events",
+      "type": "MCQ",
+      "prompt": "Que trouve-t-on surtout en bas de la sortie de kubectl describe pod ?",
+      "justification": "La section Events de describe pod liste les evenements recents (pull d'image, planification, redemarrages, echecs de sonde) : c'est la source premiere pour comprendre un blocage. Les logs applicatifs s'obtiennent avec kubectl logs.",
+      "remediation": "describe pod : la section Events en bas raconte l'histoire.",
+      "options": [
+        {
+          "label": "La section Events (planification, pull, redemarrages, sondes)",
+          "correct": true
+        },
+        {
+          "label": "Les logs applicatifs complets du conteneur",
+          "correct": false
+        },
+        {
+          "label": "La consommation CPU et memoire en direct",
+          "correct": false
+        },
+        {
+          "label": "La liste des autres pods du namespace",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 1,
+      "subtheme": "logs-sortie",
+      "type": "MCQ",
+      "prompt": "Que montre kubectl logs <pod> ?",
+      "justification": "kubectl logs affiche la sortie standard et d'erreur ecrite par l'application dans le conteneur. La config complete s'obtient avec describe/get -o yaml, les ressources avec top.",
+      "remediation": "kubectl logs = la sortie ecrite par l'application.",
+      "options": [
+        {
+          "label": "La sortie standard et d'erreur ecrite par le conteneur",
+          "correct": true
+        },
+        {
+          "label": "La configuration YAML du pod",
+          "correct": false
+        },
+        {
+          "label": "La consommation memoire du pod",
+          "correct": false
+        },
+        {
+          "label": "La liste des Endpoints du Service",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 1,
+      "subtheme": "logs-previous",
+      "type": "MCQ",
+      "prompt": "Quelle option lit les logs de l'instance precedente d'un conteneur qui a redemarre ?",
+      "justification": "kubectl logs --previous affiche les logs du conteneur tel qu'il etait avant son dernier redemarrage, indispensable en CrashLoopBackOff. -f suit en direct et --tail limite le nombre de lignes.",
+      "remediation": "--previous = logs de l'instance d'avant le redemarrage.",
+      "options": [
+        {
+          "label": "--previous",
+          "correct": true
+        },
+        {
+          "label": "--follow",
+          "correct": false
+        },
+        {
+          "label": "--tail",
+          "correct": false
+        },
+        {
+          "label": "--all-namespaces",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 1,
+      "subtheme": "logs-conteneur",
+      "type": "MCQ",
+      "prompt": "Dans un pod multi-conteneurs, comment cibler les logs d'un conteneur precis ?",
+      "justification": "On utilise kubectl logs <pod> -c <conteneur> pour choisir le conteneur. Sans -c, kubectl exige de preciser lequel dans un pod multi-conteneurs.",
+      "remediation": "Pod multi-conteneurs : kubectl logs <pod> -c <conteneur>.",
+      "options": [
+        {
+          "label": "kubectl logs <pod> -c <conteneur>",
+          "correct": true
+        },
+        {
+          "label": "kubectl logs <pod> --all-namespaces",
+          "correct": false
+        },
+        {
+          "label": "kubectl logs <pod> --previous uniquement",
+          "correct": false
+        },
+        {
+          "label": "kubectl logs <pod> -o yaml",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 1,
+      "subtheme": "get-wide",
+      "type": "MCQ",
+      "prompt": "Qu'ajoute l'option -o wide a kubectl get pods ?",
+      "justification": "-o wide ajoute des colonnes utiles au diagnostic : le noeud d'hebergement et l'IP du pod, notamment. Ce n'est ni les logs ni les events.",
+      "remediation": "-o wide = noeud et IP du pod en plus.",
+      "options": [
+        {
+          "label": "Des colonnes supplementaires comme le noeud et l'IP du pod",
+          "correct": true
+        },
+        {
+          "label": "Les logs des conteneurs",
+          "correct": false
+        },
+        {
+          "label": "La section Events",
+          "correct": false
+        },
+        {
+          "label": "La consommation CPU",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 1,
+      "subtheme": "trilogie-ordre",
+      "type": "MCQ",
+      "prompt": "Quel est l'ordre naturel de la trilogie de diagnostic d'un pod ?",
+      "justification": "On lit d'abord get pods (vue d'ensemble, statut), puis describe pod (Events et etat des conteneurs), puis logs (erreur applicative). Cet enchainement va du general au detail.",
+      "remediation": "Ordre : get, puis describe, puis logs.",
+      "options": [
+        {
+          "label": "kubectl get pods, puis describe pod, puis logs",
+          "correct": true
+        },
+        {
+          "label": "kubectl logs, puis get pods, puis describe",
+          "correct": false
+        },
+        {
+          "label": "kubectl describe, puis apply, puis get",
+          "correct": false
+        },
+        {
+          "label": "kubectl top, puis edit, puis logs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 1,
+      "subtheme": "tf-describe-events",
+      "type": "TRUE_FALSE",
+      "prompt": "kubectl describe pod affiche une section Events utile au diagnostic.",
+      "justification": "Vrai : la section Events en bas de describe pod liste les evenements recents qui expliquent souvent le blocage.",
+      "remediation": "describe pod contient bien une section Events.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 1,
+      "subtheme": "tf-logs-sans-previous",
+      "type": "TRUE_FALSE",
+      "prompt": "En CrashLoopBackOff, kubectl logs sans --previous suffit toujours a voir l'erreur du crash.",
+      "justification": "Faux : le conteneur courant vient de redemarrer, ses logs sont souvent vides. Il faut --previous pour l'instance qui a plante.",
+      "remediation": "En CrashLoop, penser a --previous.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 1,
+      "subtheme": "multi-describe-contenu",
+      "type": "MULTI",
+      "prompt": "Que montre kubectl describe pod ?",
+      "justification": "describe pod montre la section Events, l'etat des conteneurs (statut, derniere raison de terminaison), l'image utilisee et les sondes configurees. Il ne montre pas la consommation CPU en direct (c'est top) ni les logs applicatifs complets (c'est logs).",
+      "remediation": "describe pod : Events, etat des conteneurs, image, sondes.",
+      "options": [
+        {
+          "label": "La section Events du pod",
+          "correct": true
+        },
+        {
+          "label": "L'etat des conteneurs et la derniere raison de terminaison",
+          "correct": true
+        },
+        {
+          "label": "L'image utilisee et les sondes configurees",
+          "correct": true
+        },
+        {
+          "label": "La consommation CPU en temps reel",
+          "correct": false
+        },
+        {
+          "label": "L'integralite des logs applicatifs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 1,
+      "subtheme": "multi-logs-options",
+      "type": "MULTI",
+      "prompt": "Quelles options de kubectl logs sont utiles au diagnostic ?",
+      "justification": "kubectl logs accepte -c pour cibler un conteneur, --previous pour l'instance d'avant le redemarrage et -f pour suivre en direct. --all-namespaces n'est pas une option de logs, et -o wide ne s'applique pas aux logs.",
+      "remediation": "logs : -c, --previous, -f.",
+      "options": [
+        {
+          "label": "-c <conteneur> pour cibler un conteneur",
+          "correct": true
+        },
+        {
+          "label": "--previous pour l'instance precedente",
+          "correct": true
+        },
+        {
+          "label": "-f pour suivre les logs en direct",
+          "correct": true
+        },
+        {
+          "label": "--all-namespaces pour les logs de tout le cluster",
+          "correct": false
+        },
+        {
+          "label": "-o wide pour elargir l'affichage des logs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 2,
+      "subtheme": "events-messages",
+      "type": "MCQ",
+      "prompt": "Ou apparaissent les messages Failed to pull image ou Back-off restarting failed container ?",
+      "justification": "Ces messages sont des Events, visibles dans la section Events de describe pod (ou via kubectl events). Ils ne sont ni dans les logs applicatifs ni dans la sortie de top.",
+      "remediation": "Ces messages sont des Events (describe pod ou kubectl events).",
+      "options": [
+        {
+          "label": "Dans la section Events de describe pod",
+          "correct": true
+        },
+        {
+          "label": "Dans la sortie de kubectl top pod",
+          "correct": false
+        },
+        {
+          "label": "Dans la configuration de la StorageClass",
+          "correct": false
+        },
+        {
+          "label": "Dans la table de routage du noeud",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 2,
+      "subtheme": "logs-follow",
+      "type": "MCQ",
+      "prompt": "Que fait kubectl logs -f <pod> ?",
+      "justification": "-f (follow) affiche les nouveaux logs en continu, a la maniere de tail -f, pratique pour observer un comportement en direct. Il ne lit pas l'instance precedente (c'est --previous).",
+      "remediation": "logs -f = flux de logs en direct.",
+      "options": [
+        {
+          "label": "Il suit les logs en continu a mesure qu'ils arrivent",
+          "correct": true
+        },
+        {
+          "label": "Il affiche les logs de l'instance precedente",
+          "correct": false
+        },
+        {
+          "label": "Il force le redemarrage du conteneur",
+          "correct": false
+        },
+        {
+          "label": "Il supprime les anciens logs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 2,
+      "subtheme": "logs-tail",
+      "type": "MCQ",
+      "prompt": "A quoi sert kubectl logs <pod> --tail=50 ?",
+      "justification": "--tail=50 n'affiche que les 50 dernieres lignes des logs, utile quand la sortie est volumineuse. Ce n'est ni un filtre par mot-cle ni un suivi en direct.",
+      "remediation": "--tail=N : les N dernieres lignes seulement.",
+      "options": [
+        {
+          "label": "Afficher seulement les 50 dernieres lignes de logs",
+          "correct": true
+        },
+        {
+          "label": "Suivre les logs en direct",
+          "correct": false
+        },
+        {
+          "label": "Filtrer les logs contenant le mot 50",
+          "correct": false
+        },
+        {
+          "label": "Limiter le pod a 50 Mo de logs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 2,
+      "subtheme": "namespace-flag",
+      "type": "MCQ",
+      "prompt": "Que precise l'option -n dans kubectl get pods -n boutique ?",
+      "justification": "-n <namespace> cible un namespace precis, ici boutique. Sans -n, la commande vise le namespace courant (souvent default). Ce n'est pas un selecteur de noeud ni de label.",
+      "remediation": "-n <namespace> cible le namespace.",
+      "options": [
+        {
+          "label": "Le namespace a interroger (ici boutique)",
+          "correct": true
+        },
+        {
+          "label": "Le noeud a interroger",
+          "correct": false
+        },
+        {
+          "label": "Le label des pods a filtrer",
+          "correct": false
+        },
+        {
+          "label": "Le nombre de pods a afficher",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 2,
+      "subtheme": "describe-vs-logs",
+      "type": "MCQ",
+      "prompt": "Pour une erreur de planification (Pending), quel outil est le plus direct ?",
+      "justification": "Un Pending vient du scheduler : la cause est dans les Events de describe pod (ressources, taints, PVC). Les logs applicatifs ne disent rien tant que le conteneur n'a pas demarre.",
+      "remediation": "Pending : describe pod (Events), pas les logs.",
+      "options": [
+        {
+          "label": "kubectl describe pod, pour lire les Events de planification",
+          "correct": true
+        },
+        {
+          "label": "kubectl logs, pour lire la sortie applicative",
+          "correct": false
+        },
+        {
+          "label": "kubectl top pod, pour la memoire",
+          "correct": false
+        },
+        {
+          "label": "kubectl exec, pour entrer dans le conteneur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 2,
+      "subtheme": "logs-deploy",
+      "type": "MCQ",
+      "prompt": "Comment lire facilement les logs de tous les pods d'un deploiement web ?",
+      "justification": "kubectl logs deployment/web agrege les logs des pods du deploiement (selon un pod choisi par le selecteur). C'est plus pratique que de cibler chaque pod un par un ; -o yaml n'affiche pas de logs.",
+      "remediation": "kubectl logs deployment/<nom> pour viser via le deploiement.",
+      "options": [
+        {
+          "label": "kubectl logs deployment/web",
+          "correct": true
+        },
+        {
+          "label": "kubectl get deployment web -o logs",
+          "correct": false
+        },
+        {
+          "label": "kubectl describe deployment web --logs",
+          "correct": false
+        },
+        {
+          "label": "kubectl top deployment web",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 2,
+      "subtheme": "tf-previous-crash",
+      "type": "TRUE_FALSE",
+      "prompt": "kubectl logs --previous lit les logs du conteneur tel qu'il etait avant son dernier redemarrage.",
+      "justification": "Vrai : --previous cible l'instance precedente du conteneur, celle qui a plante, ce qui est essentiel en CrashLoopBackOff.",
+      "remediation": "--previous = instance d'avant le redemarrage.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 2,
+      "subtheme": "tf-events-permanents",
+      "type": "TRUE_FALSE",
+      "prompt": "Les Events d'un objet Kubernetes sont conserves indefiniment.",
+      "justification": "Faux : les Events ont une duree de retention limitee (environ une heure par defaut) ; ils peuvent donc disparaitre, d'ou l'interet de diagnostiquer tot.",
+      "remediation": "Les Events expirent (TTL ~1h par defaut).",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 2,
+      "subtheme": "multi-describe-diag",
+      "type": "MULTI",
+      "prompt": "Quels diagnostics s'appuient directement sur kubectl describe pod ?",
+      "justification": "describe pod revele les Events de planification (Pending), les messages de pull (ImagePullBackOff), les echecs de sonde et l'etat de terminaison des conteneurs. La consommation memoire en direct releve de top, pas de describe.",
+      "remediation": "describe pod : planification, pull, sondes, terminaison.",
+      "options": [
+        {
+          "label": "Comprendre pourquoi un pod reste Pending",
+          "correct": true
+        },
+        {
+          "label": "Voir les messages d'echec de pull d'image",
+          "correct": true
+        },
+        {
+          "label": "Reperer un echec de readinessProbe ou livenessProbe",
+          "correct": true
+        },
+        {
+          "label": "Mesurer la consommation memoire instantanee",
+          "correct": false
+        },
+        {
+          "label": "Lire la pile d'appel applicative complete",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 2,
+      "subtheme": "multi-cibler",
+      "type": "MULTI",
+      "prompt": "Quelles commandes aident a cibler precisement un conteneur ou un namespace lors du diagnostic ?",
+      "justification": "-c cible un conteneur, -n cible un namespace, et kubectl logs deployment/<nom> vise les pods d'un deploiement. -o wide ajoute des colonnes mais ne cible pas un conteneur, et --all-namespaces n'existe pas pour logs d'un pod precis.",
+      "remediation": "-c (conteneur), -n (namespace), logs deployment/<nom>.",
+      "options": [
+        {
+          "label": "kubectl logs <pod> -c <conteneur>",
+          "correct": true
+        },
+        {
+          "label": "kubectl get pods -n <namespace>",
+          "correct": true
+        },
+        {
+          "label": "kubectl logs deployment/<nom>",
+          "correct": true
+        },
+        {
+          "label": "kubectl logs <pod> -o wide pour choisir le conteneur",
+          "correct": false
+        },
+        {
+          "label": "kubectl logs <pod> --all-namespaces pour un pod precis",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 3,
+      "subtheme": "previous-notfound",
+      "type": "MCQ",
+      "prompt": "kubectl logs --previous repond previous terminated container not found : pourquoi ?",
+      "justification": "Ce message signifie qu'il n'existe pas d'instance precedente a montrer : le conteneur n'a pas encore redemarre, ou le kubelet a deja recycle ses logs. On se rabat alors sur les logs courants et les Events.",
+      "remediation": "Pas d'instance precedente a montrer : conteneur jamais redemarre ou logs recycles.",
+      "options": [
+        {
+          "label": "Il n'y a pas d'instance precedente (pas de redemarrage ou logs deja recycles)",
+          "correct": true
+        },
+        {
+          "label": "L'option --previous n'existe pas",
+          "correct": false
+        },
+        {
+          "label": "Le pod est dans un autre namespace",
+          "correct": false
+        },
+        {
+          "label": "Le conteneur n'a pas de readinessProbe",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 3,
+      "subtheme": "kubectl-events",
+      "type": "MCQ",
+      "prompt": "Quel avantage apporte la commande kubectl events par rapport aux Events de describe ?",
+      "justification": "kubectl events (sous-commande dediee) permet de trier et filtrer les evenements, par exemple avec --for ou --sort-by, et de suivre en direct. describe ne montre les Events que du seul objet, sans options de tri avancees.",
+      "remediation": "kubectl events : tri, filtrage et suivi des evenements.",
+      "options": [
+        {
+          "label": "Trier, filtrer et suivre les evenements (--for, --sort-by, --watch)",
+          "correct": true
+        },
+        {
+          "label": "Afficher les logs applicatifs complets",
+          "correct": false
+        },
+        {
+          "label": "Supprimer les evenements expires",
+          "correct": false
+        },
+        {
+          "label": "Mesurer la consommation CPU des pods",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 3,
+      "subtheme": "all-containers",
+      "type": "MCQ",
+      "prompt": "Que fait kubectl logs <pod> --all-containers=true ?",
+      "justification": "--all-containers=true agrege les logs de tous les conteneurs du pod (y compris init/side-cars selon les options), pratique pour un pod multi-conteneurs sans cibler chacun. Il ne lit pas forcement les instances precedentes.",
+      "remediation": "--all-containers : logs de tous les conteneurs du pod.",
+      "options": [
+        {
+          "label": "Afficher les logs de tous les conteneurs du pod d'un coup",
+          "correct": true
+        },
+        {
+          "label": "Afficher les logs de tous les pods du namespace",
+          "correct": false
+        },
+        {
+          "label": "Lire uniquement l'instance precedente",
+          "correct": false
+        },
+        {
+          "label": "Afficher la config de tous les conteneurs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 3,
+      "subtheme": "jsonpath-image",
+      "type": "MCQ",
+      "prompt": "Quelle commande extrait l'image reellement utilisee par les conteneurs d'un pod ?",
+      "justification": "kubectl get pod <pod> -o jsonpath='{.spec.containers[*].image}' liste les images declarees. C'est utile pour confirmer un tag suspect lors d'un ImagePullBackOff. .status.phase donnerait le statut, pas l'image.",
+      "remediation": "jsonpath '{.spec.containers[*].image}' pour l'image reelle.",
+      "options": [
+        {
+          "label": "kubectl get pod <pod> -o jsonpath='{.spec.containers[*].image}'",
+          "correct": true
+        },
+        {
+          "label": "kubectl get pod <pod> -o jsonpath='{.status.phase}'",
+          "correct": false
+        },
+        {
+          "label": "kubectl logs <pod> --image",
+          "correct": false
+        },
+        {
+          "label": "kubectl top pod <pod> --image",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 3,
+      "subtheme": "logs-selector",
+      "type": "MCQ",
+      "prompt": "Comment recuperer les logs de tous les pods portant le label app=web ?",
+      "justification": "kubectl logs -l app=web selectionne les pods par label et agrege leurs logs, pratique quand un deploiement a plusieurs replicas. get -o yaml ne renvoie pas de logs et describe ne filtre pas par label pour les logs.",
+      "remediation": "kubectl logs -l <label> pour les logs par selecteur.",
+      "options": [
+        {
+          "label": "kubectl logs -l app=web",
+          "correct": true
+        },
+        {
+          "label": "kubectl get pods -l app=web -o logs",
+          "correct": false
+        },
+        {
+          "label": "kubectl describe -l app=web --logs",
+          "correct": false
+        },
+        {
+          "label": "kubectl top pods -l app=web",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 3,
+      "subtheme": "logs-timestamps",
+      "type": "MCQ",
+      "prompt": "Quelle option de kubectl logs horodate chaque ligne de sortie ?",
+      "justification": "--timestamps prefixe chaque ligne de log avec son horodatage, utile pour correler des evenements entre conteneurs. --tail limite le nombre de lignes et -f suit en direct, sans ajouter d'horodatage.",
+      "remediation": "--timestamps = horodatage de chaque ligne.",
+      "options": [
+        {
+          "label": "--timestamps",
+          "correct": true
+        },
+        {
+          "label": "--tail",
+          "correct": false
+        },
+        {
+          "label": "--follow",
+          "correct": false
+        },
+        {
+          "label": "--previous",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 3,
+      "subtheme": "tf-logs-rm",
+      "type": "TRUE_FALSE",
+      "prompt": "Apres suppression d'un pod, ses logs recuperes via kubectl logs ne sont plus accessibles.",
+      "justification": "Vrai : kubectl logs lit les logs stockes par le kubelet pour un pod existant ; une fois le pod supprime, ces logs ne sont plus accessibles par cette commande (sauf solution de logging centralisee).",
+      "remediation": "Pas de pod, pas de kubectl logs : prevoir un logging centralise.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 3,
+      "subtheme": "tf-describe-suffit",
+      "type": "TRUE_FALSE",
+      "prompt": "kubectl describe pod suffit a lui seul pour voir l'erreur applicative exacte d'un crash.",
+      "justification": "Faux : describe montre les Events et l'etat des conteneurs, mais la pile ou le message d'erreur applicatif se trouve dans kubectl logs (souvent --previous en CrashLoop).",
+      "remediation": "L'erreur applicative est dans les logs, pas dans describe.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 3,
+      "subtheme": "multi-outils-avances",
+      "type": "MULTI",
+      "prompt": "Quelles commandes avancees aident au diagnostic d'un pod en echec ?",
+      "justification": "logs --previous lit l'instance qui a plante, logs -l filtre par label et kubectl events trie les evenements. kubectl apply -f ne diagnostique rien (il applique une config), et kubectl top mesure des metriques mais ne lit pas l'erreur applicative.",
+      "remediation": "Avance : logs --previous, logs -l, kubectl events.",
+      "options": [
+        {
+          "label": "kubectl logs <pod> --previous",
+          "correct": true
+        },
+        {
+          "label": "kubectl logs -l <label>",
+          "correct": true
+        },
+        {
+          "label": "kubectl events --for pod/<pod> --sort-by=.lastTimestamp",
+          "correct": true
+        },
+        {
+          "label": "kubectl apply -f pod.yaml pour diagnostiquer",
+          "correct": false
+        },
+        {
+          "label": "kubectl top pod pour lire l'erreur applicative",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "get-describe-logs",
+      "difficulty": 3,
+      "subtheme": "multi-jsonpath",
+      "type": "MULTI",
+      "prompt": "Quelles informations peut-on extraire d'un pod avec -o jsonpath ?",
+      "justification": "jsonpath permet d'extraire le restartCount, l'image des conteneurs et la phase du pod. Il ne mesure pas la consommation CPU en direct (c'est kubectl top), et il ne renvoie pas les logs applicatifs (c'est kubectl logs).",
+      "remediation": "jsonpath extrait des champs du manifeste/statut, pas les metriques ni les logs.",
+      "options": [
+        {
+          "label": "Le nombre de redemarrages (restartCount)",
+          "correct": true
+        },
+        {
+          "label": "L'image declaree des conteneurs",
+          "correct": true
+        },
+        {
+          "label": "La phase du pod (.status.phase)",
+          "correct": true
+        },
+        {
+          "label": "La consommation CPU instantanee du pod",
+          "correct": false
+        },
+        {
+          "label": "Les logs applicatifs complets du conteneur",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 1,
+      "subtheme": "selector",
+      "type": "MCQ",
+      "prompt": "Comment un Service choisit-il les pods vers lesquels il route le trafic ?",
+      "justification": "Un Service selectionne les pods via son selector, c'est-a-dire un ensemble de labels. Les pods Ready portant ces labels forment les Endpoints. Ce n'est ni par nom de pod ni par adresse IP fixe.",
+      "remediation": "Un Service cible ses pods par selector (labels).",
+      "options": [
+        {
+          "label": "Via son selector, un ensemble de labels que portent les pods",
+          "correct": true
+        },
+        {
+          "label": "Par le nom exact de chaque pod",
+          "correct": false
+        },
+        {
+          "label": "Par l'adresse IP fixe de chaque pod",
+          "correct": false
+        },
+        {
+          "label": "Par l'ordre de creation des pods",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 1,
+      "subtheme": "endpoint-def",
+      "type": "MCQ",
+      "prompt": "Qu'est-ce qu'un Endpoint d'un Service ?",
+      "justification": "Un Endpoint est l'adresse IP (et le port) d'un pod Ready correspondant au selector du Service. La liste des Endpoints est la table de routage effective du Service.",
+      "remediation": "Endpoint = IP:port d'un pod Ready cible par le Service.",
+      "options": [
+        {
+          "label": "L'adresse IP et le port d'un pod Ready correspondant au selector",
+          "correct": true
+        },
+        {
+          "label": "Le nom DNS public du Service",
+          "correct": false
+        },
+        {
+          "label": "Le port expose sur chaque noeud",
+          "correct": false
+        },
+        {
+          "label": "La regle NetworkPolicy du namespace",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 1,
+      "subtheme": "get-endpoints",
+      "type": "MCQ",
+      "prompt": "Quelle commande liste les Endpoints d'un Service ?",
+      "justification": "kubectl get endpoints <service> affiche les IP:port actuellement associees au Service, premier test quand un Service ne repond pas. get pods ne montre pas cette jonction.",
+      "remediation": "kubectl get endpoints <service> pour voir la jonction.",
+      "options": [
+        {
+          "label": "kubectl get endpoints <service>",
+          "correct": true
+        },
+        {
+          "label": "kubectl get pods <service>",
+          "correct": false
+        },
+        {
+          "label": "kubectl get nodes <service>",
+          "correct": false
+        },
+        {
+          "label": "kubectl top service <service>",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 1,
+      "subtheme": "endpoints-vides",
+      "type": "MCQ",
+      "prompt": "Que signifient des Endpoints vides pour un Service ?",
+      "justification": "Des Endpoints vides signifient qu'aucun pod Ready ne correspond au selector : le Service n'a personne vers qui router, les requetes tombent dans le vide. Ce n'est pas un signe de bonne sante.",
+      "remediation": "Endpoints vides = aucun pod Ready matche le selector.",
+      "options": [
+        {
+          "label": "Aucun pod Ready ne correspond au selector : pas de route",
+          "correct": true
+        },
+        {
+          "label": "Le Service est en parfaite sante",
+          "correct": false
+        },
+        {
+          "label": "Le Service a trop de pods cibles",
+          "correct": false
+        },
+        {
+          "label": "Le DNS du cluster est desactive",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 1,
+      "subtheme": "targetport",
+      "type": "MCQ",
+      "prompt": "Que designe le targetPort d'un Service ?",
+      "justification": "Le targetPort est le port sur lequel ecoute le conteneur cible, vers lequel le Service transfere le trafic recu sur son port. S'il ne correspond pas au port reel du conteneur, le trafic n'aboutit pas.",
+      "remediation": "targetPort = port reel du conteneur cible.",
+      "options": [
+        {
+          "label": "Le port sur lequel ecoute le conteneur cible",
+          "correct": true
+        },
+        {
+          "label": "Le port expose sur chaque noeud du cluster",
+          "correct": false
+        },
+        {
+          "label": "Le port public du load balancer",
+          "correct": false
+        },
+        {
+          "label": "Le port utilise par CoreDNS",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 1,
+      "subtheme": "service-muet-test",
+      "type": "MCQ",
+      "prompt": "Un Service ne repond pas alors que les pods tournent : quel est le premier test ?",
+      "justification": "Le test numero un est kubectl get endpoints <service> : s'ils sont vides, le probleme est la jonction selector/labels ou la readiness ; s'ils sont peuples, on suspecte le reseau.",
+      "remediation": "Service muet : d'abord kubectl get endpoints.",
+      "options": [
+        {
+          "label": "Verifier les Endpoints du Service",
+          "correct": true
+        },
+        {
+          "label": "Redemarrer tout le cluster",
+          "correct": false
+        },
+        {
+          "label": "Supprimer le namespace",
+          "correct": false
+        },
+        {
+          "label": "Changer la version de Kubernetes",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 1,
+      "subtheme": "tf-notready-exclu",
+      "type": "TRUE_FALSE",
+      "prompt": "Un pod non Ready est exclu des Endpoints de son Service.",
+      "justification": "Vrai : seuls les pods Ready (readinessProbe satisfaite) figurent dans les Endpoints et recoivent du trafic.",
+      "remediation": "Non Ready = hors des Endpoints.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 1,
+      "subtheme": "tf-route-sans-match",
+      "type": "TRUE_FALSE",
+      "prompt": "Un Service route vers n'importe quel pod du namespace, meme si son selector ne correspond a aucun label.",
+      "justification": "Faux : si le selector ne correspond a aucun pod, les Endpoints sont vides et le Service ne route vers personne.",
+      "remediation": "Pas de correspondance de labels = Endpoints vides.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 1,
+      "subtheme": "multi-causes-vides",
+      "type": "MULTI",
+      "prompt": "Quelles sont des causes classiques d'Endpoints vides ?",
+      "justification": "Les Endpoints sont vides si le selector ne correspond a aucun label de pod, si les pods existent mais ne sont pas Ready, ou s'il n'y a tout simplement aucun pod cible. Une NetworkPolicy bloque le trafic mais ne vide pas les Endpoints, et un bon DNS n'y change rien.",
+      "remediation": "Endpoints vides : selector sans match, pods non Ready, aucun pod.",
+      "options": [
+        {
+          "label": "Le selector ne correspond a aucun label de pod",
+          "correct": true
+        },
+        {
+          "label": "Les pods existent mais ne sont pas Ready",
+          "correct": true
+        },
+        {
+          "label": "Aucun pod ne cible ce Service",
+          "correct": true
+        },
+        {
+          "label": "Une NetworkPolicy bloque le trafic entrant",
+          "correct": false
+        },
+        {
+          "label": "Le DNS du cluster fonctionne correctement",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 1,
+      "subtheme": "multi-role-service",
+      "type": "MULTI",
+      "prompt": "Que fait un Service de type ClusterIP ?",
+      "justification": "Un Service ClusterIP fournit une IP stable et un nom DNS interne, selectionne ses pods par labels et repartit le trafic entre les Endpoints Ready. Il ne construit pas d'image et n'applique pas de regles RBAC.",
+      "remediation": "ClusterIP : IP/nom stables + repartition vers les pods Ready.",
+      "options": [
+        {
+          "label": "Il fournit une IP stable et un nom DNS interne",
+          "correct": true
+        },
+        {
+          "label": "Il selectionne ses pods via des labels",
+          "correct": true
+        },
+        {
+          "label": "Il repartit le trafic entre les pods Ready",
+          "correct": true
+        },
+        {
+          "label": "Il construit l'image des conteneurs",
+          "correct": false
+        },
+        {
+          "label": "Il definit les droits RBAC des pods",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 2,
+      "subtheme": "compare-selector",
+      "type": "MCQ",
+      "prompt": "Endpoints vides mais pods Running et Ready : quelle verification mene a la cause ?",
+      "justification": "On compare le selector du Service et les labels reels des pods : une divergence (app=web cote Service, app=frontend cote pods) explique des Endpoints vides malgre des pods sains. Ce n'est ni un probleme d'image ni de taint.",
+      "remediation": "Comparer .spec.selector du Service et les labels des pods.",
+      "options": [
+        {
+          "label": "Comparer le selector du Service et les labels des pods",
+          "correct": true
+        },
+        {
+          "label": "Verifier le tag de l'image des pods",
+          "correct": false
+        },
+        {
+          "label": "Ajouter une toleration de taint",
+          "correct": false
+        },
+        {
+          "label": "Augmenter la memoire des noeuds",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 2,
+      "subtheme": "voir-selector",
+      "type": "MCQ",
+      "prompt": "Comment afficher le selector d'un Service ?",
+      "justification": "kubectl get service <svc> -o jsonpath='{.spec.selector}' affiche les labels que le Service recherche. On les compare ensuite aux labels des pods. get endpoints montre le resultat, pas le selector lui-meme.",
+      "remediation": "jsonpath '{.spec.selector}' pour lire le selector.",
+      "options": [
+        {
+          "label": "kubectl get service <svc> -o jsonpath='{.spec.selector}'",
+          "correct": true
+        },
+        {
+          "label": "kubectl get endpoints <svc>",
+          "correct": false
+        },
+        {
+          "label": "kubectl top service <svc>",
+          "correct": false
+        },
+        {
+          "label": "kubectl logs service/<svc>",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 2,
+      "subtheme": "show-labels",
+      "type": "MCQ",
+      "prompt": "Comment afficher les labels portes par les pods ?",
+      "justification": "kubectl get pods --show-labels liste chaque pod avec ses labels, ce qui permet de les confronter au selector du Service. -o wide ajoute noeud et IP mais pas la colonne labels complete.",
+      "remediation": "kubectl get pods --show-labels pour les labels des pods.",
+      "options": [
+        {
+          "label": "kubectl get pods --show-labels",
+          "correct": true
+        },
+        {
+          "label": "kubectl get pods -o wide",
+          "correct": false
+        },
+        {
+          "label": "kubectl describe service <svc>",
+          "correct": false
+        },
+        {
+          "label": "kubectl get endpoints --show-labels",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 2,
+      "subtheme": "patch-selector",
+      "type": "MCQ",
+      "prompt": "Le selector du Service est app=web mais les pods portent app=frontend : quelle correction cible le Service ?",
+      "justification": "On peut aligner le selector du Service sur les labels reels : kubectl patch service ... pour mettre selector app=frontend. L'autre option serait de corriger les labels du template de pods ; dans les deux cas, il faut faire coincider les deux.",
+      "remediation": "Aligner selector et labels (patch du Service ou labels du Deployment).",
+      "options": [
+        {
+          "label": "kubectl patch service <svc> -p '{\"spec\":{\"selector\":{\"app\":\"frontend\"}}}'",
+          "correct": true
+        },
+        {
+          "label": "kubectl delete endpoints <svc>",
+          "correct": false
+        },
+        {
+          "label": "kubectl rollout restart coredns",
+          "correct": false
+        },
+        {
+          "label": "kubectl taint nodes --all app=web",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 2,
+      "subtheme": "targetport-faux",
+      "type": "MCQ",
+      "prompt": "Les Endpoints sont peuples mais le trafic n'aboutit pas : quel reglage du Service verifier ?",
+      "justification": "On verifie le targetPort : s'il ne pointe pas sur le port reel du conteneur, le Service transfere vers un port ferme et le trafic echoue malgre des Endpoints presents. Le selector est deja valide puisque les Endpoints existent.",
+      "remediation": "Endpoints OK mais pas de reponse : verifier targetPort.",
+      "options": [
+        {
+          "label": "Le targetPort, qui doit correspondre au port reel du conteneur",
+          "correct": true
+        },
+        {
+          "label": "Le selector, forcement errone",
+          "correct": false
+        },
+        {
+          "label": "La StorageClass du cluster",
+          "correct": false
+        },
+        {
+          "label": "Le nombre de replicas du Deployment",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 2,
+      "subtheme": "readiness-endpoints",
+      "type": "MCQ",
+      "prompt": "Un pod passe non Ready a cause de sa readinessProbe : quel effet immediat sur le Service ?",
+      "justification": "Le pod est retire des Endpoints tant qu'il n'est pas Ready, donc il cesse de recevoir du trafic. Le Service continue de router vers les autres pods Ready s'il y en a.",
+      "remediation": "Pod non Ready -> retire des Endpoints du Service.",
+      "options": [
+        {
+          "label": "Le pod est retire des Endpoints et ne recoit plus de trafic",
+          "correct": true
+        },
+        {
+          "label": "Le pod est supprime automatiquement",
+          "correct": false
+        },
+        {
+          "label": "Le Service est supprime",
+          "correct": false
+        },
+        {
+          "label": "Le targetPort change tout seul",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 2,
+      "subtheme": "tf-targetport",
+      "type": "TRUE_FALSE",
+      "prompt": "Le targetPort d'un Service doit correspondre au port reel sur lequel ecoute le conteneur.",
+      "justification": "Vrai : si le targetPort ne pointe pas sur le port d'ecoute du conteneur, le trafic transfere arrive sur un port ferme et echoue.",
+      "remediation": "targetPort = port d'ecoute reel du conteneur.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 2,
+      "subtheme": "tf-kubeproxy",
+      "type": "TRUE_FALSE",
+      "prompt": "Corriger un Service dont les Endpoints sont vides passe toujours par un redemarrage de kube-proxy.",
+      "justification": "Faux : des Endpoints vides viennent presque toujours du selector/labels ou de la readiness. Redemarrer kube-proxy ne cree pas de correspondance de labels manquante.",
+      "remediation": "Endpoints vides : corriger selector/labels, pas kube-proxy.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 2,
+      "subtheme": "multi-demarche",
+      "type": "MULTI",
+      "prompt": "Quelle demarche diagnostique un Service muet dont les pods tournent ?",
+      "justification": "On lit d'abord les Endpoints, puis on compare selector et labels, et on verifie le targetPort si les Endpoints sont peuples. Supprimer le namespace ou reinstaller le CNI ne sont pas des etapes de diagnostic pertinentes ici.",
+      "remediation": "Endpoints -> selector vs labels -> targetPort.",
+      "options": [
+        {
+          "label": "Lire kubectl get endpoints du Service",
+          "correct": true
+        },
+        {
+          "label": "Comparer le selector du Service aux labels des pods",
+          "correct": true
+        },
+        {
+          "label": "Verifier le targetPort si les Endpoints sont peuples",
+          "correct": true
+        },
+        {
+          "label": "Supprimer immediatement le namespace",
+          "correct": false
+        },
+        {
+          "label": "Reinstaller le plugin CNI",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 2,
+      "subtheme": "multi-exclusion",
+      "type": "MULTI",
+      "prompt": "Qu'est-ce qui peut exclure un pod des Endpoints d'un Service ?",
+      "justification": "Un pod est exclu des Endpoints s'il n'est pas Ready, si ses labels ne correspondent plus au selector, ou s'il est en cours de terminaison. Une consommation CPU elevee ou un nom de pod long n'ont aucun effet sur l'appartenance aux Endpoints.",
+      "remediation": "Exclu si non Ready, labels non correspondants, ou en terminaison.",
+      "options": [
+        {
+          "label": "Le pod n'est pas Ready (readinessProbe en echec)",
+          "correct": true
+        },
+        {
+          "label": "Les labels du pod ne correspondent plus au selector",
+          "correct": true
+        },
+        {
+          "label": "Le pod est en cours de terminaison (Terminating)",
+          "correct": true
+        },
+        {
+          "label": "Le pod consomme beaucoup de CPU",
+          "correct": false
+        },
+        {
+          "label": "Le nom du pod est trop long",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 3,
+      "subtheme": "endpointslice",
+      "type": "MCQ",
+      "prompt": "Quel objet remplace et complete les Endpoints a l'echelle dans les versions recentes de Kubernetes ?",
+      "justification": "Les EndpointSlice decoupent la liste des adresses en morceaux pour passer a l'echelle (meilleure scalabilite que l'objet Endpoints unique). kubectl get endpointslices les liste. Les Ingress et NetworkPolicy ont un tout autre role.",
+      "remediation": "EndpointSlice : jonction Service/pods scalable, successeur d'Endpoints.",
+      "options": [
+        {
+          "label": "EndpointSlice",
+          "correct": true
+        },
+        {
+          "label": "Ingress",
+          "correct": false
+        },
+        {
+          "label": "NetworkPolicy",
+          "correct": false
+        },
+        {
+          "label": "StorageClass",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 3,
+      "subtheme": "service-sans-selector",
+      "type": "MCQ",
+      "prompt": "A quoi sert un Service sans selector accompagne d'Endpoints definis manuellement ?",
+      "justification": "Un Service sans selector n'alimente pas ses Endpoints automatiquement : on les cree a la main pour pointer vers une cible externe au cluster (base de donnees, API tierce). Ce n'est ni un headless service par defaut ni une erreur.",
+      "remediation": "Service sans selector + Endpoints manuels = cibler un service externe.",
+      "options": [
+        {
+          "label": "Router vers une cible externe au cluster via des Endpoints definis a la main",
+          "correct": true
+        },
+        {
+          "label": "Desactiver completement le routage du Service",
+          "correct": false
+        },
+        {
+          "label": "Forcer tous les pods a etre Ready",
+          "correct": false
+        },
+        {
+          "label": "Creer automatiquement une NetworkPolicy",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 3,
+      "subtheme": "headless",
+      "type": "MCQ",
+      "prompt": "Que produit un Service avec clusterIP: None (headless) ?",
+      "justification": "Un Service headless (clusterIP: None) n'a pas d'IP virtuelle : le DNS renvoie directement les IP des pods Ready (enregistrements A multiples), utile pour les StatefulSet et la decouverte pod par pod. Il ne desactive pas les labels ni le DNS.",
+      "remediation": "Headless (clusterIP: None) : le DNS renvoie les IP des pods, sans IP virtuelle.",
+      "options": [
+        {
+          "label": "Le DNS renvoie directement les IP des pods, sans IP virtuelle de Service",
+          "correct": true
+        },
+        {
+          "label": "Le Service devient inaccessible",
+          "correct": false
+        },
+        {
+          "label": "Tous les pods deviennent non Ready",
+          "correct": false
+        },
+        {
+          "label": "Le Service ignore son selector",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 3,
+      "subtheme": "port-vs-targetport-vs-nodeport",
+      "type": "MCQ",
+      "prompt": "Dans un Service, quelle distinction entre port, targetPort et nodePort ?",
+      "justification": "port est le port du Service (ClusterIP), targetPort le port du conteneur cible, et nodePort le port ouvert sur chaque noeud pour un Service de type NodePort. Les confondre mene a un trafic mal route.",
+      "remediation": "port (Service), targetPort (conteneur), nodePort (noeud).",
+      "options": [
+        {
+          "label": "port = port du Service, targetPort = port du conteneur, nodePort = port sur chaque noeud",
+          "correct": true
+        },
+        {
+          "label": "Les trois designent toujours le meme numero",
+          "correct": false
+        },
+        {
+          "label": "port = port du noeud, nodePort = port du conteneur",
+          "correct": false
+        },
+        {
+          "label": "targetPort = port public du load balancer",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 3,
+      "subtheme": "sessionaffinity",
+      "type": "MCQ",
+      "prompt": "Que permet sessionAffinity: ClientIP sur un Service ?",
+      "justification": "sessionAffinity: ClientIP envoie les requetes d'une meme IP cliente toujours vers le meme pod, tant que l'affinite est valable. Cela ne chiffre rien et ne change pas la selection par labels.",
+      "remediation": "sessionAffinity: ClientIP = memes requetes client vers le meme pod.",
+      "options": [
+        {
+          "label": "Router les requetes d'un meme client vers le meme pod",
+          "correct": true
+        },
+        {
+          "label": "Chiffrer le trafic entre pods",
+          "correct": false
+        },
+        {
+          "label": "Selectionner les pods par IP au lieu des labels",
+          "correct": false
+        },
+        {
+          "label": "Limiter le nombre de connexions par pod",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 3,
+      "subtheme": "endpoints-partiels",
+      "type": "MCQ",
+      "prompt": "Un Service a 3 pods mais seulement 2 figurent dans les Endpoints : explication la plus probable ?",
+      "justification": "Le troisieme pod n'est pas Ready (readinessProbe en echec, demarrage en cours ou terminaison) : il reste donc hors des Endpoints. Le selector est correct puisque deux pods sont bien inclus.",
+      "remediation": "Endpoints partiels = pod(s) non Ready exclu(s).",
+      "options": [
+        {
+          "label": "Le pod manquant n'est pas Ready et reste exclu des Endpoints",
+          "correct": true
+        },
+        {
+          "label": "Le selector ne correspond a aucun pod",
+          "correct": false
+        },
+        {
+          "label": "Le Service est de type headless",
+          "correct": false
+        },
+        {
+          "label": "Le targetPort est mal configure pour tous les pods",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 3,
+      "subtheme": "tf-clusterip-noroute",
+      "type": "TRUE_FALSE",
+      "prompt": "Un Service ClusterIP sans aucun Endpoint provoque des timeouts ou des refus de connexion cote client.",
+      "justification": "Vrai : sans Endpoints, le Service n'a aucune destination ; les requetes echouent (timeout ou connexion refusee) faute de pod vers qui router.",
+      "remediation": "Pas d'Endpoints = pas de route = echec de connexion.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 3,
+      "subtheme": "tf-recree-targetport",
+      "type": "TRUE_FALSE",
+      "prompt": "Changer le targetPort d'un Service oblige a supprimer puis recreer le Service.",
+      "justification": "Faux : on peut modifier le targetPort par kubectl edit, patch ou apply, sans recreation. Le Service est mis a jour en place.",
+      "remediation": "targetPort se modifie en place (edit/patch/apply).",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 3,
+      "subtheme": "multi-notions-avancees",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations avancees sur les Services sont correctes ?",
+      "justification": "Les EndpointSlice ameliorent la scalabilite, un Service sans selector peut cibler une destination externe via Endpoints manuels, et un headless renvoie les IP des pods par DNS. En revanche un Service ne construit pas d'image, et un pod non Ready reste exclu des Endpoints (il n'y est pas inclus).",
+      "remediation": "EndpointSlice, Service sans selector, headless : notions cles.",
+      "options": [
+        {
+          "label": "Les EndpointSlice ameliorent la scalabilite de la jonction Service/pods",
+          "correct": true
+        },
+        {
+          "label": "Un Service sans selector peut cibler une destination externe via des Endpoints manuels",
+          "correct": true
+        },
+        {
+          "label": "Un Service headless (clusterIP: None) renvoie les IP des pods via DNS",
+          "correct": true
+        },
+        {
+          "label": "Un Service construit l'image de ses pods",
+          "correct": false
+        },
+        {
+          "label": "Un pod non Ready est quand meme inclus dans les Endpoints",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "services-endpoints",
+      "difficulty": 3,
+      "subtheme": "multi-diag-jonction",
+      "type": "MULTI",
+      "prompt": "Quels controles valident la jonction Service vers pods lors d'un diagnostic avance ?",
+      "justification": "On verifie les Endpoints (ou EndpointSlice), la correspondance selector/labels et la readiness des pods cibles. La version du noyau Linux des noeuds et le tag de l'image ne font pas partie de ce diagnostic de jonction.",
+      "remediation": "Jonction : Endpoints, selector/labels, readiness.",
+      "options": [
+        {
+          "label": "Inspecter les Endpoints ou EndpointSlice du Service",
+          "correct": true
+        },
+        {
+          "label": "Verifier la correspondance selector/labels",
+          "correct": true
+        },
+        {
+          "label": "Controler la readiness des pods cibles",
+          "correct": true
+        },
+        {
+          "label": "Verifier la version du noyau Linux des noeuds",
+          "correct": false
+        },
+        {
+          "label": "Comparer le tag de l'image des conteneurs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 1,
+      "subtheme": "fqdn",
+      "type": "MCQ",
+      "prompt": "Quel est le nom DNS complet d'un Service web dans le namespace boutique ?",
+      "justification": "Le FQDN d'un Service suit le schema <service>.<namespace>.svc.cluster.local, soit web.boutique.svc.cluster.local. Les autres formes melangent l'ordre ou le suffixe.",
+      "remediation": "FQDN : <service>.<namespace>.svc.cluster.local.",
+      "options": [
+        {
+          "label": "web.boutique.svc.cluster.local",
+          "correct": true
+        },
+        {
+          "label": "boutique.web.svc.cluster.local",
+          "correct": false
+        },
+        {
+          "label": "web.svc.boutique.cluster.local",
+          "correct": false
+        },
+        {
+          "label": "cluster.local.boutique.web.svc",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 1,
+      "subtheme": "coredns",
+      "type": "MCQ",
+      "prompt": "Quel composant resout les noms de Service a l'interieur du cluster ?",
+      "justification": "CoreDNS (anciennement kube-dns) est le serveur DNS du cluster : il resout les noms de Service en IP. kube-proxy gere le routage, l'etcd stocke l'etat, le kubelet pilote les pods.",
+      "remediation": "CoreDNS resout les noms internes du cluster.",
+      "options": [
+        {
+          "label": "CoreDNS",
+          "correct": true
+        },
+        {
+          "label": "kube-proxy",
+          "correct": false
+        },
+        {
+          "label": "etcd",
+          "correct": false
+        },
+        {
+          "label": "kubelet",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 1,
+      "subtheme": "pod-debug",
+      "type": "MCQ",
+      "prompt": "Comment lancer un pod de debug ephemere pour tester le reseau ?",
+      "justification": "kubectl run tmp --rm -it --image=busybox:1.36 --restart=Never -- sh ouvre un shell jetable dans le cluster pour tester wget, nc ou nslookup. --rm le supprime a la sortie. Ce n'est pas une commande d'edition de Service.",
+      "remediation": "Pod de debug : kubectl run tmp --rm -it --image=busybox ... -- sh.",
+      "options": [
+        {
+          "label": "kubectl run tmp --rm -it --image=busybox:1.36 --restart=Never -- sh",
+          "correct": true
+        },
+        {
+          "label": "kubectl edit pod tmp",
+          "correct": false
+        },
+        {
+          "label": "kubectl top pod tmp",
+          "correct": false
+        },
+        {
+          "label": "kubectl patch pod tmp",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 1,
+      "subtheme": "networkpolicy-role",
+      "type": "MCQ",
+      "prompt": "A quoi sert une NetworkPolicy ?",
+      "justification": "Une NetworkPolicy controle les flux reseau autorises entre pods : trafic entrant (Ingress) et sortant (Egress), selon des selecteurs. Elle ne gere ni le DNS, ni le stockage, ni les droits RBAC.",
+      "remediation": "NetworkPolicy = regles de flux Ingress/Egress entre pods.",
+      "options": [
+        {
+          "label": "Controler les flux reseau entrants et sortants des pods",
+          "correct": true
+        },
+        {
+          "label": "Resoudre les noms DNS du cluster",
+          "correct": false
+        },
+        {
+          "label": "Attribuer du stockage persistant",
+          "correct": false
+        },
+        {
+          "label": "Definir les droits RBAC des utilisateurs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 1,
+      "subtheme": "test-wget",
+      "type": "MCQ",
+      "prompt": "Depuis un pod de debug, quelle commande teste si un Service HTTP repond ?",
+      "justification": "wget -qO- http://<service>.<ns>.svc.cluster.local:<port> recupere la reponse HTTP du Service. kubectl n'est pas disponible dans un conteneur busybox, et top/edit ne testent rien.",
+      "remediation": "Tester HTTP : wget -qO- http://<fqdn>:<port>.",
+      "options": [
+        {
+          "label": "wget -qO- http://web.boutique.svc.cluster.local:80",
+          "correct": true
+        },
+        {
+          "label": "kubectl get http web",
+          "correct": false
+        },
+        {
+          "label": "kubectl top service web",
+          "correct": false
+        },
+        {
+          "label": "kubectl edit service web",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 1,
+      "subtheme": "court-circuit",
+      "type": "MCQ",
+      "prompt": "Comment court-circuiter un Service pour tester directement un pod ?",
+      "justification": "On teste l'IP du pod directement (wget http://<ip-du-pod>:<port-conteneur>), ce qui contourne le Service et isole si le probleme vient de la jonction Service ou du pod lui-meme.",
+      "remediation": "Tester l'IP du pod contourne le Service.",
+      "options": [
+        {
+          "label": "Tester l'IP du pod directement, sans passer par le Service",
+          "correct": true
+        },
+        {
+          "label": "Supprimer le Service puis le recreer",
+          "correct": false
+        },
+        {
+          "label": "Redemarrer CoreDNS",
+          "correct": false
+        },
+        {
+          "label": "Changer la StorageClass",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 1,
+      "subtheme": "tf-coredns",
+      "type": "TRUE_FALSE",
+      "prompt": "CoreDNS resout les noms de Service en adresses IP a l'interieur du cluster.",
+      "justification": "Vrai : CoreDNS est le serveur DNS du cluster et traduit les noms de Service en IP (ClusterIP ou IP de pods pour un headless).",
+      "remediation": "CoreDNS = resolution DNS interne du cluster.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 1,
+      "subtheme": "tf-netpol-ouvre",
+      "type": "TRUE_FALSE",
+      "prompt": "Appliquer une NetworkPolicy ouvre davantage le trafic par defaut vers les pods selectionnes.",
+      "justification": "Faux : des qu'une NetworkPolicy selectionne un pod, seul le trafic qu'elle autorise explicitement passe ; le reste est bloque. Elle restreint, elle n'ouvre pas.",
+      "remediation": "Une NetworkPolicy restreint les flux, elle ne les ouvre pas.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": false
+        },
+        {
+          "label": "Faux",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 1,
+      "subtheme": "multi-test-reseau",
+      "type": "MULTI",
+      "prompt": "Quels outils, lances depuis un pod de debug, testent la connectivite ?",
+      "justification": "Depuis un pod busybox on utilise wget pour tester HTTP, nc pour tester un port TCP et nslookup pour tester la resolution DNS. kubectl n'est pas present dans busybox, et docker ps n'a pas de sens dans un pod.",
+      "remediation": "Depuis un pod : wget (HTTP), nc (port), nslookup (DNS).",
+      "options": [
+        {
+          "label": "wget pour tester une reponse HTTP",
+          "correct": true
+        },
+        {
+          "label": "nc -zv pour tester l'ouverture d'un port TCP",
+          "correct": true
+        },
+        {
+          "label": "nslookup pour tester la resolution DNS",
+          "correct": true
+        },
+        {
+          "label": "kubectl get pods depuis le conteneur busybox",
+          "correct": false
+        },
+        {
+          "label": "docker ps pour lister les conteneurs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 1,
+      "subtheme": "multi-netpol-bloque",
+      "type": "MULTI",
+      "prompt": "Que peut bloquer une NetworkPolicy ?",
+      "justification": "Une NetworkPolicy peut bloquer le trafic entrant (Ingress) et sortant (Egress) des pods qu'elle selectionne, selon la source/destination. Elle n'agit ni sur le stockage ni sur l'allocation CPU des pods.",
+      "remediation": "NetworkPolicy agit sur Ingress et Egress des pods vises.",
+      "options": [
+        {
+          "label": "Le trafic entrant (Ingress) vers les pods selectionnes",
+          "correct": true
+        },
+        {
+          "label": "Le trafic sortant (Egress) des pods selectionnes",
+          "correct": true
+        },
+        {
+          "label": "Les connexions depuis certains namespaces ou pods source",
+          "correct": true
+        },
+        {
+          "label": "L'acces au stockage persistant",
+          "correct": false
+        },
+        {
+          "label": "L'allocation de CPU aux pods",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 2,
+      "subtheme": "endpoints-ok-netpol",
+      "type": "MCQ",
+      "prompt": "Les Endpoints sont corrects mais le trafic est bloque : quelle cause suspecter ?",
+      "justification": "Si la jonction Service/pods est bonne (Endpoints peuples) mais le trafic ne passe pas, on suspecte une NetworkPolicy qui filtre l'Ingress ou l'Egress. Le selector n'est pas en cause puisque les Endpoints existent.",
+      "remediation": "Endpoints OK mais trafic bloque -> suspecter une NetworkPolicy.",
+      "options": [
+        {
+          "label": "Une NetworkPolicy qui bloque l'Ingress ou l'Egress",
+          "correct": true
+        },
+        {
+          "label": "Un selector qui ne correspond a aucun pod",
+          "correct": false
+        },
+        {
+          "label": "Une image introuvable",
+          "correct": false
+        },
+        {
+          "label": "Un PVC non lie",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 2,
+      "subtheme": "dns-coredns-pods",
+      "type": "MCQ",
+      "prompt": "La resolution DNS echoue dans tout le cluster : quel premier controle ?",
+      "justification": "On verifie l'etat des pods CoreDNS dans kube-system (kubectl get pods -n kube-system) : s'ils sont en echec, la resolution est cassee pour tout le monde. Le targetPort d'un Service applicatif n'a aucun lien avec le DNS global.",
+      "remediation": "DNS cassé partout : verifier les pods CoreDNS dans kube-system.",
+      "options": [
+        {
+          "label": "L'etat des pods CoreDNS dans le namespace kube-system",
+          "correct": true
+        },
+        {
+          "label": "Le targetPort d'un Service applicatif",
+          "correct": false
+        },
+        {
+          "label": "Le tag des images applicatives",
+          "correct": false
+        },
+        {
+          "label": "Les requests CPU des pods applicatifs",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 2,
+      "subtheme": "fqdn-autre-ns",
+      "type": "MCQ",
+      "prompt": "Depuis le namespace front, comment joindre par DNS un Service db situe dans le namespace data ?",
+      "justification": "Il faut utiliser le FQDN incluant le namespace cible : db.data.svc.cluster.local. Le nom court db ne resout que dans le namespace courant (front), pas vers data.",
+      "remediation": "Service dans un autre namespace : utiliser le FQDN <svc>.<ns>.svc.cluster.local.",
+      "options": [
+        {
+          "label": "db.data.svc.cluster.local",
+          "correct": true
+        },
+        {
+          "label": "db (nom court suffit toujours)",
+          "correct": false
+        },
+        {
+          "label": "data.db.svc.cluster.local",
+          "correct": false
+        },
+        {
+          "label": "db.front.svc.cluster.local",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 2,
+      "subtheme": "netpol-defaut",
+      "type": "MCQ",
+      "prompt": "En l'absence de toute NetworkPolicy dans un namespace, quel est le comportement du trafic ?",
+      "justification": "Sans aucune NetworkPolicy, tout le trafic est autorise par defaut (pas d'isolation). Les restrictions n'apparaissent qu'une fois une policy appliquee aux pods concernes.",
+      "remediation": "Aucune NetworkPolicy = tout trafic autorise.",
+      "options": [
+        {
+          "label": "Tout le trafic entrant et sortant est autorise",
+          "correct": true
+        },
+        {
+          "label": "Tout le trafic est bloque par defaut",
+          "correct": false
+        },
+        {
+          "label": "Seul le trafic DNS est autorise",
+          "correct": false
+        },
+        {
+          "label": "Le namespace est isole des autres",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 2,
+      "subtheme": "podselector-vide",
+      "type": "MCQ",
+      "prompt": "Que selectionne podSelector: {} dans une NetworkPolicy ?",
+      "justification": "Un podSelector vide {} selectionne tous les pods du namespace : la policy s'applique alors a l'ensemble des pods locaux. Ce n'est pas l'inverse (aucun pod).",
+      "remediation": "podSelector: {} = tous les pods du namespace.",
+      "options": [
+        {
+          "label": "Tous les pods du namespace",
+          "correct": true
+        },
+        {
+          "label": "Aucun pod",
+          "correct": false
+        },
+        {
+          "label": "Seulement les pods du namespace kube-system",
+          "correct": false
+        },
+        {
+          "label": "Seulement les pods non Ready",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 2,
+      "subtheme": "nslookup-test",
+      "type": "MCQ",
+      "prompt": "Depuis un pod de debug, quelle commande verifie la resolution DNS d'un Service ?",
+      "justification": "nslookup <service>.<namespace>.svc.cluster.local interroge le DNS du cluster et confirme si le nom se resout en IP. wget teste HTTP mais pas specifiquement la resolution, et kubectl n'est pas dans busybox.",
+      "remediation": "nslookup <fqdn> depuis un pod pour tester le DNS.",
+      "options": [
+        {
+          "label": "nslookup web.boutique.svc.cluster.local",
+          "correct": true
+        },
+        {
+          "label": "kubectl get dns web",
+          "correct": false
+        },
+        {
+          "label": "ping cluster.local --dns",
+          "correct": false
+        },
+        {
+          "label": "kubectl top dns",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 2,
+      "subtheme": "tf-pas-netpol",
+      "type": "TRUE_FALSE",
+      "prompt": "Sans aucune NetworkPolicy applicable, tout le trafic reseau des pods est autorise.",
+      "justification": "Vrai : le modele est permissif par defaut ; l'isolation ne commence que lorsqu'une NetworkPolicy selectionne les pods.",
+      "remediation": "Par defaut (sans policy), tout passe.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 2,
+      "subtheme": "tf-deny-all",
+      "type": "TRUE_FALSE",
+      "prompt": "Une NetworkPolicy qui selectionne des pods avec un Ingress vide bloque tout le trafic entrant vers ces pods.",
+      "justification": "Vrai : une policy de type Ingress sans regle autorisant quoi que ce soit revient a un deny-all entrant pour les pods selectionnes.",
+      "remediation": "Ingress vide + pods selectionnes = deny-all entrant.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 2,
+      "subtheme": "multi-diag-connect",
+      "type": "MULTI",
+      "prompt": "Les Endpoints sont bons mais un pod ne joint pas un Service : quels controles reseau faire ?",
+      "justification": "On liste les NetworkPolicy du namespace, on teste depuis un pod de debug (wget/nc) et on verifie la resolution DNS (nslookup). Changer la StorageClass ou supprimer le Deployment ne diagnostique rien de reseau.",
+      "remediation": "Reseau : NetworkPolicy, test depuis pod, DNS.",
+      "options": [
+        {
+          "label": "Lister les NetworkPolicy du namespace",
+          "correct": true
+        },
+        {
+          "label": "Tester avec wget/nc depuis un pod de debug",
+          "correct": true
+        },
+        {
+          "label": "Verifier la resolution DNS avec nslookup",
+          "correct": true
+        },
+        {
+          "label": "Changer la StorageClass du cluster",
+          "correct": false
+        },
+        {
+          "label": "Supprimer le Deployment pour forcer une recreation",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 2,
+      "subtheme": "multi-dns-verif",
+      "type": "MULTI",
+      "prompt": "Quelles verifications aident a diagnostiquer un probleme de DNS dans le cluster ?",
+      "justification": "On verifie l'etat et les logs des pods CoreDNS, on teste nslookup depuis un pod, et on controle le ConfigMap de CoreDNS. Augmenter la memoire des pods applicatifs ou changer leur image ne corrige pas le DNS.",
+      "remediation": "DNS : pods CoreDNS, nslookup, ConfigMap CoreDNS.",
+      "options": [
+        {
+          "label": "Verifier l'etat des pods CoreDNS (kube-system)",
+          "correct": true
+        },
+        {
+          "label": "Tester nslookup depuis un pod de debug",
+          "correct": true
+        },
+        {
+          "label": "Consulter les logs de CoreDNS",
+          "correct": true
+        },
+        {
+          "label": "Augmenter la memoire des pods applicatifs",
+          "correct": false
+        },
+        {
+          "label": "Changer le tag des images applicatives",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 3,
+      "subtheme": "netpol-cni",
+      "type": "MCQ",
+      "prompt": "De quoi depend l'application effective d'une NetworkPolicy ?",
+      "justification": "Une NetworkPolicy n'a d'effet que si le plugin CNI du cluster l'implemente (Calico, Cilium, etc.). Avec un CNI qui ne la supporte pas, la policy est acceptee par l'API mais ignoree au niveau du reseau.",
+      "remediation": "NetworkPolicy n'agit que si le CNI la supporte.",
+      "options": [
+        {
+          "label": "Du plugin CNI, qui doit supporter les NetworkPolicy pour les appliquer",
+          "correct": true
+        },
+        {
+          "label": "De la version de kube-proxy uniquement",
+          "correct": false
+        },
+        {
+          "label": "De la presence d'un Ingress Controller",
+          "correct": false
+        },
+        {
+          "label": "De la StorageClass par defaut",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 3,
+      "subtheme": "egress-dns",
+      "type": "MCQ",
+      "prompt": "Une NetworkPolicy Egress restrictive casse la resolution DNS des pods : pourquoi ?",
+      "justification": "En bloquant l'Egress sans autoriser le trafic vers CoreDNS sur le port 53 (UDP/TCP), les pods ne peuvent plus resoudre les noms : toute connexion par nom echoue. Il faut ajouter une regle Egress vers kube-dns sur le port 53.",
+      "remediation": "Egress deny sans port 53 vers CoreDNS casse le DNS.",
+      "options": [
+        {
+          "label": "L'Egress bloque le trafic DNS (port 53) vers CoreDNS",
+          "correct": true
+        },
+        {
+          "label": "CoreDNS a ete supprime par la policy",
+          "correct": false
+        },
+        {
+          "label": "La policy change l'IP des pods",
+          "correct": false
+        },
+        {
+          "label": "Le targetPort du Service DNS a change",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 3,
+      "subtheme": "namespaceselector",
+      "type": "MCQ",
+      "prompt": "Que permet un namespaceSelector dans une regle de NetworkPolicy ?",
+      "justification": "Un namespaceSelector autorise (ou designe) le trafic en provenance (ou a destination) de namespaces portant certains labels, au-dela du seul namespace local. podSelector cible des pods ; combines, ils affinent la source.",
+      "remediation": "namespaceSelector cible des namespaces par label.",
+      "options": [
+        {
+          "label": "Autoriser le trafic depuis/vers des namespaces portant certains labels",
+          "correct": true
+        },
+        {
+          "label": "Selectionner des pods par leur nom",
+          "correct": false
+        },
+        {
+          "label": "Changer le namespace d'un pod",
+          "correct": false
+        },
+        {
+          "label": "Definir la StorageClass par namespace",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 3,
+      "subtheme": "policytypes",
+      "type": "MCQ",
+      "prompt": "Que controle le champ policyTypes d'une NetworkPolicy ?",
+      "justification": "policyTypes indique si la policy s'applique a l'Ingress, a l'Egress ou aux deux. Declarer un type sans regle associee revient a tout bloquer pour ce sens. Ce n'est ni un selecteur de pods ni une priorite.",
+      "remediation": "policyTypes : Ingress, Egress ou les deux.",
+      "options": [
+        {
+          "label": "Si la policy regit l'Ingress, l'Egress, ou les deux",
+          "correct": true
+        },
+        {
+          "label": "La priorite de la policy par rapport aux autres",
+          "correct": false
+        },
+        {
+          "label": "Le type de stockage associe",
+          "correct": false
+        },
+        {
+          "label": "La version de l'API a utiliser",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 3,
+      "subtheme": "ndots",
+      "type": "MCQ",
+      "prompt": "Pourquoi un nom court comme db met-il du temps a resoudre ou echoue-t-il parfois dans un pod ?",
+      "justification": "La configuration ndots et les search domains du resolv.conf du pod font essayer plusieurs suffixes avant le bon ; un nom court genere des requetes supplementaires et peut echouer si le suffixe attendu n'est pas liste. Utiliser un FQDN termine par un point court-circuite ces essais.",
+      "remediation": "ndots/search domains : un FQDN evite les essais de suffixes.",
+      "options": [
+        {
+          "label": "A cause de ndots et des search domains qui font essayer plusieurs suffixes",
+          "correct": true
+        },
+        {
+          "label": "Parce que CoreDNS ignore les noms courts",
+          "correct": false
+        },
+        {
+          "label": "Parce que les noms courts sont interdits",
+          "correct": false
+        },
+        {
+          "label": "Parce que kube-proxy filtre les noms courts",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 3,
+      "subtheme": "corefile",
+      "type": "MCQ",
+      "prompt": "Ou se configure le comportement de CoreDNS (zones, forwarders, stubDomains) ?",
+      "justification": "CoreDNS se configure via le Corefile, stocke dans un ConfigMap du namespace kube-system. On l'edite pour ajouter des forwarders ou des domaines personnalises. Ce n'est ni dans un Service ni dans une NetworkPolicy.",
+      "remediation": "CoreDNS se regle dans le Corefile (ConfigMap kube-system).",
+      "options": [
+        {
+          "label": "Dans le Corefile, un ConfigMap du namespace kube-system",
+          "correct": true
+        },
+        {
+          "label": "Dans le selector d'un Service",
+          "correct": false
+        },
+        {
+          "label": "Dans une NetworkPolicy Egress",
+          "correct": false
+        },
+        {
+          "label": "Dans la StorageClass par defaut",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 3,
+      "subtheme": "tf-cni-netpol",
+      "type": "TRUE_FALSE",
+      "prompt": "Une NetworkPolicy reste sans effet si le plugin CNI du cluster ne l'implemente pas.",
+      "justification": "Vrai : l'API accepte l'objet, mais seul un CNI compatible (Calico, Cilium, etc.) applique reellement les regles de filtrage.",
+      "remediation": "Pas de CNI compatible = NetworkPolicy ignoree.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 3,
+      "subtheme": "tf-egress-53",
+      "type": "TRUE_FALSE",
+      "prompt": "Bloquer l'Egress d'un pod sans autoriser le port 53 vers CoreDNS peut casser sa resolution DNS.",
+      "justification": "Vrai : la resolution DNS passe par le port 53 vers CoreDNS ; si l'Egress ne l'autorise pas, les requetes par nom echouent.",
+      "remediation": "Autoriser l'Egress vers CoreDNS sur le port 53 pour garder le DNS.",
+      "options": [
+        {
+          "label": "Vrai",
+          "correct": true
+        },
+        {
+          "label": "Faux",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 3,
+      "subtheme": "multi-netpol-avance",
+      "type": "MULTI",
+      "prompt": "Quelles affirmations avancees sur les NetworkPolicy sont correctes ?",
+      "justification": "Une NetworkPolicy n'agit que via un CNI compatible, policyTypes definit Ingress/Egress, et un namespaceSelector cible des namespaces par label. En revanche une NetworkPolicy ne gere pas le stockage persistant et ne modifie pas l'IP des pods.",
+      "remediation": "CNI requis, policyTypes, namespaceSelector.",
+      "options": [
+        {
+          "label": "Elle n'est appliquee que par un CNI compatible",
+          "correct": true
+        },
+        {
+          "label": "policyTypes definit si elle regit l'Ingress, l'Egress ou les deux",
+          "correct": true
+        },
+        {
+          "label": "Un namespaceSelector cible des namespaces par leurs labels",
+          "correct": true
+        },
+        {
+          "label": "Elle attribue du stockage persistant aux pods",
+          "correct": false
+        },
+        {
+          "label": "Elle modifie l'adresse IP des pods selectionnes",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "competency": "reseau-dns-policies",
+      "difficulty": 3,
+      "subtheme": "multi-dns-avance",
+      "type": "MULTI",
+      "prompt": "Quels elements interviennent dans un depannage DNS avance du cluster ?",
+      "justification": "Le depannage DNS avance touche aux pods et logs CoreDNS, au Corefile (ConfigMap kube-system) et au resolv.conf des pods (ndots, search domains). La version du noyau des noeuds et le tag des images applicatives ne sont pas des leviers DNS.",
+      "remediation": "DNS avance : CoreDNS, Corefile, resolv.conf (ndots/search).",
+      "options": [
+        {
+          "label": "L'etat et les logs des pods CoreDNS",
+          "correct": true
+        },
+        {
+          "label": "Le Corefile de CoreDNS (ConfigMap kube-system)",
+          "correct": true
+        },
+        {
+          "label": "Le resolv.conf des pods (ndots et search domains)",
+          "correct": true
+        },
+        {
+          "label": "La version du noyau Linux des noeuds",
+          "correct": false
+        },
+        {
+          "label": "Le tag des images applicatives",
+          "correct": false
+        }
+      ]
+    }
+  ]
+}
