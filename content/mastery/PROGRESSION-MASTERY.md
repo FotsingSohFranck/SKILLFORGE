@@ -1,7 +1,7 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> ARRÊT décidé par le PO : seuls les parcours ci-dessous sont couverts ; java-17-21, kcna, cka, ckad NON TERMINÉS.
-> 238/309 nœuds avec banque. `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
+> Reprise des 71 nœuds restants en cours (demande PO 2026-12-15). Restent : java-17-21, cka, ckad.
+> 253/309 nœuds avec banque (kcna terminé : 15/15). `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
 - [x] docker/what-are-containers
@@ -294,21 +294,21 @@
 - [ ] java-17-21/atelier-fil-rouge
 
 ## kcna (15)
-- [ ] kcna/fundamentals
-- [ ] kcna/k8s-architecture
-- [ ] kcna/pods-workloads
-- [ ] kcna/services-networking
-- [ ] kcna/config-storage
-- [ ] kcna/orchestration
-- [ ] kcna/containers-runtime
-- [ ] kcna/scheduling-scaling
-- [ ] kcna/cloud-native-arch
-- [ ] kcna/microservices-patterns
-- [ ] kcna/cncf-landscape
-- [ ] kcna/observability
-- [ ] kcna/telemetry-signals
-- [ ] kcna/delivery
-- [ ] kcna/gitops-cicd
+- [x] kcna/fundamentals
+- [x] kcna/k8s-architecture
+- [x] kcna/pods-workloads
+- [x] kcna/services-networking
+- [x] kcna/config-storage
+- [x] kcna/orchestration
+- [x] kcna/containers-runtime
+- [x] kcna/scheduling-scaling
+- [x] kcna/cloud-native-arch
+- [x] kcna/microservices-patterns
+- [x] kcna/cncf-landscape
+- [x] kcna/observability
+- [x] kcna/telemetry-signals
+- [x] kcna/delivery
+- [x] kcna/gitops-cicd
 
 ## cka (15)
 - [ ] cka/cluster-setup
