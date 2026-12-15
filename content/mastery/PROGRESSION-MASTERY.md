@@ -1,7 +1,7 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Reprise des 71 nœuds restants en cours (demande PO 2026-12-15). Restent : java-17-21, ckad.
-> 268/309 nœuds avec banque (kcna 15/15, cka 15/15 terminés). `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
+> Reprise des 71 nœuds restants en cours (demande PO 2026-12-15). Reste : java-17-21 (26).
+> 283/309 nœuds avec banque (kcna 15/15, cka 15/15, ckad 15/15 terminés). `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
 - [x] docker/what-are-containers
@@ -328,19 +328,19 @@
 - [x] cka/app-logs-troubleshooting
 
 ## ckad (15)
-- [ ] ckad/design-build
-- [ ] ckad/multi-container-pods
-- [ ] ckad/jobs-cronjobs
-- [ ] ckad/deployment
-- [ ] ckad/rolling-updates
-- [ ] ckad/helm-kustomize
-- [ ] ckad/config-security
-- [ ] ckad/configmaps-secrets
-- [ ] ckad/security-context-rbac
-- [ ] ckad/resource-limits
-- [ ] ckad/observability
-- [ ] ckad/probes-logging
-- [ ] ckad/networking
-- [ ] ckad/services-ingress
-- [ ] ckad/network-policies
+- [x] ckad/design-build
+- [x] ckad/multi-container-pods
+- [x] ckad/jobs-cronjobs
+- [x] ckad/deployment
+- [x] ckad/rolling-updates
+- [x] ckad/helm-kustomize
+- [x] ckad/config-security
+- [x] ckad/configmaps-secrets
+- [x] ckad/security-context-rbac
+- [x] ckad/resource-limits
+- [x] ckad/observability
+- [x] ckad/probes-logging
+- [x] ckad/networking
+- [x] ckad/services-ingress
+- [x] ckad/network-policies
 
