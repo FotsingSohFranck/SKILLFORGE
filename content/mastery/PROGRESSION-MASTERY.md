@@ -1,7 +1,7 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Reprise des 71 nœuds restants en cours (demande PO 2026-12-15). Reste : java-17-21 (26).
-> 283/309 nœuds avec banque (kcna 15/15, cka 15/15, ckad 15/15 terminés). `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
+> Reprise des 71 nœuds restants en cours (demande PO 2026-12-15). Reste : java-17-21 (13/26 faits).
+> 296/309 nœuds avec banque (kcna 15/15, cka 15/15, ckad 15/15, java-17-21 13/26). `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
 - [x] docker/what-are-containers
@@ -266,32 +266,32 @@
 - [x] backend/search-engines
 
 ## java-17-21 (26)
-- [ ] java-17-21/installer-jdk
-- [ ] java-17-21/panorama-java-moderne
+- [x] java-17-21/installer-jdk
+- [x] java-17-21/panorama-java-moderne
 - [ ] java-17-21/var-inference
 - [ ] java-17-21/text-blocks
 - [ ] java-17-21/records
 - [ ] java-17-21/sealed-classes
 - [ ] java-17-21/switch-expressions
-- [ ] java-17-21/enhanced-instanceof
-- [ ] java-17-21/pattern-matching-switch
+- [x] java-17-21/enhanced-instanceof
+- [x] java-17-21/pattern-matching-switch
 - [ ] java-17-21/record-patterns
 - [ ] java-17-21/sealed-patterns-exhaustivite
 - [ ] java-17-21/streams-modernes
 - [ ] java-17-21/sequenced-collections
-- [ ] java-17-21/optional-moderne
-- [ ] java-17-21/nouvelles-api-18-21
-- [ ] java-17-21/concurrence-rappels
+- [x] java-17-21/optional-moderne
+- [x] java-17-21/nouvelles-api-18-21
+- [x] java-17-21/concurrence-rappels
 - [ ] java-17-21/virtual-threads
 - [ ] java-17-21/structured-concurrency
 - [ ] java-17-21/scoped-values
-- [ ] java-17-21/jshell-outils
-- [ ] java-17-21/build-dependances
+- [x] java-17-21/jshell-outils
+- [x] java-17-21/build-dependances
 - [ ] java-17-21/tests-modernes
-- [ ] java-17-21/packaging-jlink-jpackage
-- [ ] java-17-21/gc-performance
-- [ ] java-17-21/migrer-17-vers-21
-- [ ] java-17-21/atelier-fil-rouge
+- [x] java-17-21/packaging-jlink-jpackage
+- [x] java-17-21/gc-performance
+- [x] java-17-21/migrer-17-vers-21
+- [x] java-17-21/atelier-fil-rouge
 
 ## kcna (15)
 - [x] kcna/fundamentals
