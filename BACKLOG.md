@@ -1930,3 +1930,72 @@ le tout déterministe, versionné et rejouable.
     - 🧰 Dette : nginx sert `index.html` avec cache → après un rebuild frontend, les URL déjà visitées
         dans l'onglet peuvent servir l'ancien bundle (observé en vérif : « Mes notes » absent tant que
         le bundle n'était pas rafraîchi). Ajouter `Cache-Control: no-store` sur `index.html` côté nginx.
+
+## Lot 8 — Partie Administration (console admin)
+
+> Constat (2026-12-15) : le **socle backend admin existe** (rôles LEARNER/INSTRUCTOR/ADMIN,
+> `GET/PUT /api/v1/admin/users`, controllers d'import protégés INSTRUCTOR/ADMIN pour roadmaps,
+> nœuds, leçons, sections, quiz, défis, examens, maîtrise, scénarios ; `/api/v1/admin/**` filtré
+> par la SecurityWebFilterChain). Mais **l'UI admin est une coquille vide** (`AdminPage` =
+> placeholder « SF-32/40 ») et tout l'import se fait aujourd'hui **en CLI** (`ingest.mjs`).
+> Objectif de ce lot : une vraie console d'administration front, + les endpoints de lecture/
+> supervision manquants côté back. Rôle cible : ADMIN (certaines vues ouvertes à INSTRUCTOR).
+
+### SF-97 — Épic P1 : Shell admin + Dashboard + Gestion des utilisateurs
+
+- 🚧 **SF-97 — Épic : console d'administration (socle utilisable)**
+  - But : transformer `/admin` (placeholder) en vraie zone admin avec navigation propre, un
+    tableau de bord, et la gestion des utilisateurs (back déjà prêt à ~90 %).
+    - [x] **SF-97a — Shell admin (navigation + layout)**
+        Sous-layout `/admin` avec barre de sections (Dashboard, Utilisateurs, Contenu,
+        Évaluations…), protégé `RequireRole ADMIN` (déjà en place sur la route). Remplace la
+        `AdminPage` placeholder. Les sections non encore livrées affichent un état « à venir ».
+        DoD : build front, rendu vérifié navigateur en tant qu'ADMIN, 403/redirection si non-admin.
+    - [ ] **SF-97b — Dashboard admin (compteurs + santé)**
+        Vue d'accueil : compteurs globaux (utilisateurs, parcours, nœuds, leçons, questions
+        quiz/maîtrise/examens, défis), statut système (`/actuator/health`). Nécessite un endpoint
+        back de stats agrégées en lecture seule (`GET /api/v1/admin/stats`, ADMIN).
+        DoD : endpoint testé (IT), chiffres cohérents avec la base, rendu vérifié.
+    - [ ] **SF-97c — Gestion des utilisateurs (front)**
+        Liste paginée + recherche (email/nom/rôle) via `GET /api/v1/admin/users` ; détail d'un
+        utilisateur (rôles, progression/XP/niveau, dernière connexion) ; **changement de rôles**
+        via `PUT` existant. DoD : vérifié navigateur (lister, filtrer, changer un rôle, garde-fou
+        anti auto-rétrogradation du dernier admin).
+    - [ ] **SF-97d — Activer/désactiver un compte + reset progression** *(back à ajouter)*
+        Champ `active`/`status` sur `users` (migration Flyway) + use case + endpoints ADMIN.
+        Front : bascule activer/désactiver, action « réinitialiser la progression » (confirmée).
+        DoD : migration, tests, vérif navigateur ; un compte désactivé ne peut plus se connecter.
+
+### SF-98 — Épic P1 : Import de contenu via l'UI
+
+- ⏳ **SF-98 — Épic : import de contenu par l'interface (remplace le CLI pour l'admin)**
+    - [ ] **SF-98a — Upload d'un JSON pivot + rapport de validation**
+        Écran d'import (roadmap, nœud, quiz, défi, examen, maîtrise, scénario) qui poste le JSON
+        aux controllers d'import existants et affiche le rapport (succès/erreurs, règles :
+        structure, accents, tiret cadratin). DoD : import d'un fichier réel vérifié de bout en bout.
+    - [ ] **SF-98b — Validation sans ingestion (dry-run)**
+        Exposer `validate.mjs` (ou équivalent back) pour valider sans écrire en base.
+
+### SF-99 — Épic P2 : Inventaire & édition des évaluations
+
+- ⏳ **SF-99 — Épic : supervision des évaluations**
+    - [ ] **SF-99a — Inventaire quiz/examens/maîtrise/Final Challenges** (nb questions, compétences,
+        disponibilité par nœud) + matrice de **couverture** (quels nœuds manquent de quiz/maîtrise/FC).
+    - [ ] **SF-99b — Édition/densification des examens blancs** (trou connu : 6 questions seulement
+        pour kcna/cka/ckad).
+    - [ ] **SF-99c — Prévisualisation** d'une leçon/évaluation telle que vue par l'apprenant.
+
+### SF-100 — Épic P2 : Analytics admin
+
+- ⏳ **SF-100 — Épic : tableaux de bord (exposer le contexte `analytics`)**
+    - [ ] Par parcours : inscriptions, progression moyenne, taux d'abandon.
+    - [ ] Par évaluation : taux de réussite, **questions les plus ratées** (repérer les mauvaises).
+    - [ ] Par apprenant : parcours suivis, maîtrise acquise.
+
+### SF-101 — Épic P3 : Gamification, audit & modération
+
+- ⏳ **SF-101 — Épic : paramétrage et traçabilité**
+    - [ ] Barème **XP/niveaux** paramétrable (dette existante, valeurs non figées) + gestion des **badges**.
+    - [ ] Paramètres par défaut des épreuves de maîtrise (passTarget, remédiation).
+    - [ ] **Journal d'audit** des actions admin (qui a importé/modifié/supprimé quoi, changements de rôles).
+    - [ ] File de **modération** : signalements d'apprenants « question erronée ».

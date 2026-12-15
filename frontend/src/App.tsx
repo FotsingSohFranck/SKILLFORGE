@@ -27,7 +27,9 @@ import { NodePage } from './pages/NodePage'
 import { NotesPage } from './pages/NotesPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RoadmapPage } from './pages/RoadmapPage'
-import { AdminPage, NotFoundPage } from './pages'
+import { NotFoundPage } from './pages'
+import { AdminLayout } from './pages/admin/AdminLayout'
+import { AdminHome, AdminComingSoon } from './pages/admin/AdminSections'
 
 /** Sections de premier niveau (atteintes par la barre latérale) : ce sont des pairs. */
 function isPeer(path: string): boolean {
@@ -137,7 +139,25 @@ function AnimatedRoutes() {
           <Route path="exams/:id" element={<ExamPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route element={<RequireRole role="ADMIN" />}>
-            <Route path="admin" element={<AdminPage />} />
+            <Route path="admin" element={<AdminLayout />}>
+              <Route index element={<AdminHome />} />
+              <Route
+                path="utilisateurs"
+                element={<AdminComingSoon title="Utilisateurs" storyRef="SF-97c" />}
+              />
+              <Route
+                path="contenu"
+                element={<AdminComingSoon title="Contenu" storyRef="SF-98" />}
+              />
+              <Route
+                path="evaluations"
+                element={<AdminComingSoon title="Évaluations" storyRef="SF-99" />}
+              />
+              <Route
+                path="analytics"
+                element={<AdminComingSoon title="Analytics" storyRef="SF-100" />}
+              />
+            </Route>
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>
