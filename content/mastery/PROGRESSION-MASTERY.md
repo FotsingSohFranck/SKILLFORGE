@@ -1,7 +1,7 @@
 # Suivi — Épreuves de maîtrise (SF-95e)
 
-> Reprise des 71 nœuds restants en cours (demande PO 2026-12-15). Reste : java-17-21 (13/26 faits).
-> 296/309 nœuds avec banque (kcna 15/15, cka 15/15, ckad 15/15, java-17-21 13/26). `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
+> Reprise des 71 nœuds restants TERMINÉE (demande PO 2026-12-15).
+> 309/309 nœuds avec banque (tous parcours complets). `[x]` = banque générée + validée. Gabarit : content/mastery/GABARIT-MASTERY.md.
 
 ## docker (16)
 - [x] docker/what-are-containers
@@ -268,26 +268,26 @@
 ## java-17-21 (26)
 - [x] java-17-21/installer-jdk
 - [x] java-17-21/panorama-java-moderne
-- [ ] java-17-21/var-inference
-- [ ] java-17-21/text-blocks
-- [ ] java-17-21/records
-- [ ] java-17-21/sealed-classes
-- [ ] java-17-21/switch-expressions
+- [x] java-17-21/var-inference
+- [x] java-17-21/text-blocks
+- [x] java-17-21/records
+- [x] java-17-21/sealed-classes
+- [x] java-17-21/switch-expressions
 - [x] java-17-21/enhanced-instanceof
 - [x] java-17-21/pattern-matching-switch
-- [ ] java-17-21/record-patterns
-- [ ] java-17-21/sealed-patterns-exhaustivite
-- [ ] java-17-21/streams-modernes
-- [ ] java-17-21/sequenced-collections
+- [x] java-17-21/record-patterns
+- [x] java-17-21/sealed-patterns-exhaustivite
+- [x] java-17-21/streams-modernes
+- [x] java-17-21/sequenced-collections
 - [x] java-17-21/optional-moderne
 - [x] java-17-21/nouvelles-api-18-21
 - [x] java-17-21/concurrence-rappels
-- [ ] java-17-21/virtual-threads
-- [ ] java-17-21/structured-concurrency
-- [ ] java-17-21/scoped-values
+- [x] java-17-21/virtual-threads
+- [x] java-17-21/structured-concurrency
+- [x] java-17-21/scoped-values
 - [x] java-17-21/jshell-outils
 - [x] java-17-21/build-dependances
-- [ ] java-17-21/tests-modernes
+- [x] java-17-21/tests-modernes
 - [x] java-17-21/packaging-jlink-jpackage
 - [x] java-17-21/gc-performance
 - [x] java-17-21/migrer-17-vers-21
