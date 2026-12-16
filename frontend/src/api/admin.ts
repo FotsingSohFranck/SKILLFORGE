@@ -89,6 +89,63 @@ export function validateParcours(bundle: unknown): Promise<ImportReport> {
   return apiFetch<ImportReport>('POST', '/admin/import/parcours?dryRun=true', bundle)
 }
 
+// --- Inventaire des évaluations (SF-99a) ---
+
+export interface InventoryTotals {
+  nodes: number
+  quizzes: number
+  quizQuestions: number
+  masteryTests: number
+  masteryCompetencies: number
+  finalChallenges: number
+  practicals: number
+  codeChallenges: number
+  exams: number
+  examQuestions: number
+  nodesWithoutQuiz: number
+  nodesWithoutMastery: number
+  nodesWithoutFinalChallenge: number
+}
+
+export interface NodeCoverage {
+  nodeId: string
+  slug: string
+  title: string
+  position: number
+  quizzes: number
+  quizQuestions: number
+  masteryTests: number
+  masteryCompetencies: number
+  codeChallenges: number
+  hasQuiz: boolean
+  hasMastery: boolean
+  hasFinalChallenge: boolean
+  hasPractical: boolean
+}
+
+export interface ExamSummary {
+  examId: string
+  title: string
+  questions: number
+}
+
+export interface InventoryReport {
+  slug: string
+  title: string
+  certification: boolean
+  totals: InventoryTotals
+  nodes: NodeCoverage[]
+  exams: ExamSummary[]
+}
+
+/**
+ * GET /api/v1/admin/evaluations/inventory?slug=… — inventaire + matrice de couverture d'un parcours
+ * (totaux par type, disponibilité par nœud, examens). 404 si le parcours est introuvable.
+ */
+export function getInventory(slug: string): Promise<InventoryReport> {
+  return apiFetch<InventoryReport>('GET', `/admin/evaluations/inventory?slug=${encodeURIComponent(slug)}`)
+}
+
 export type SystemHealth = 'UP' | 'DOWN' | 'UNKNOWN'
 
 /**

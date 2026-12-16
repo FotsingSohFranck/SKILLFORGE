@@ -2049,7 +2049,7 @@ le tout déterministe, versionné et rejouable.
 ### SF-99 — Épic P2 : Inventaire & édition des évaluations
 
 - ⏳ **SF-99 — Épic : supervision des évaluations**
-    - ⏳ **SF-99a — Inventaire quiz/examens/maîtrise/Final Challenges** (nb questions, compétences,
+    - [x] **SF-99a — Inventaire quiz/examens/maîtrise/Final Challenges** (nb questions, compétences,
         disponibilité par nœud) + matrice de **couverture** (quels nœuds manquent de quiz/maîtrise/FC).
         - [x] **SF-99a-1 — Back : ports de lecture d'inventaire + endpoint agrégé**
             Ports de lecture par contexte (evaluation : quiz+questions, maîtrise+compétences, défis de
@@ -2060,8 +2060,14 @@ le tout déterministe, versionné et rejouable.
             compteurs + nœuds manquants) + examens. Lecture pure (aucune écriture). Tests : service
             d'agrégation (3). **Vérifié e2e** : docker (16 nœuds, 60 quiz/276 q, 16 maîtrises/64 comp,
             16 FC, 32 défis ; 0 manque), kcna (certif : 1 examen/6 q, 4 nœuds sans quiz), slug inconnu → 404.
-        - [ ] **SF-99a-2 — Front : écran `/admin/evaluations`** (sélecteur de parcours, cartes de
-            totaux, tableau de couverture par nœud mettant en évidence les manques).
+        - [x] **SF-99a-2 — Front : écran `/admin/evaluations`** (remplace le placeholder)
+            `AdminEvaluations` : sélecteur de parcours (liste catalogue), tuiles de totaux (nœuds,
+            quiz+questions, maîtrises+compétences, FC, pratiques, défis, examens+questions si
+            certification), pastilles de manque (nœuds sans quiz/maîtrise/FC) et **tableau de
+            couverture par nœud** (quiz/questions, maîtrise ✓, compétences, FC ✓, pratique ✓, défis)
+            avec lignes/cellules manquantes mises en évidence. API front `getInventory`. Lecture
+            seule. **Vérifié e2e navigateur** : chargement par défaut + bascule Docker (16 nœuds,
+            60 quiz/276 q, 0 manque) ↔ Découverte du backend (manques affichés).
     - [ ] **SF-99b — Édition/densification des examens blancs** (trou connu : 6 questions seulement
         pour kcna/cka/ckad).
     - [ ] **SF-99c — Prévisualisation** d'une leçon/évaluation telle que vue par l'apprenant.
