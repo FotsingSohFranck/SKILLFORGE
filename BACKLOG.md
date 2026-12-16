@@ -1996,12 +1996,34 @@ le tout déterministe, versionné et rejouable.
 ### SF-98 — Épic P1 : Import de contenu via l'UI
 
 - ⏳ **SF-98 — Épic : import de contenu par l'interface (remplace le CLI pour l'admin)**
-    - [ ] **SF-98a — Upload d'un JSON pivot + rapport de validation**
-        Écran d'import (roadmap, nœud, quiz, défi, examen, maîtrise, scénario) qui poste le JSON
-        aux controllers d'import existants et affiche le rapport (succès/erreurs, règles :
-        structure, accents, tiret cadratin). DoD : import d'un fichier réel vérifié de bout en bout.
+    > **Approche validée** : orchestrateur back in-process (couche `app`), pas d'appels HTTP
+    > internes. Les endpoints d'import attendent des corps déjà résolus (UUID, uuidv5…) ; la
+    > résolution, aujourd'hui dans `ingest.mjs`, est portée côté back. Découpage : 98a-1 (noyau),
+    > 98a-2 (types restants), 98a-3 (écran front), 98b (dry-run).
+    - [x] **SF-98a-1 — Orchestrateur back (noyau) + rapport**
+        `ImportParcoursUseCase` + `ImportParcoursService` (couche `app`, seule autorisée à dépendre
+        de plusieurs contextes) ; endpoint `POST /api/v1/admin/import/parcours` (ADMIN). Accepte un
+        **bundle JSON** `{roadmap, contents[], quizzes[], challenges[]}` et orchestre, en réactif :
+        import roadmap → graphe (slug→UUID nœud) → contenus → leçons (slug→UUID) → quiz (id =
+        `uuidv5(quiz:slug:ref)` **identique à `ingest.mjs`**, cohérent avec les sections) → défis.
+        Renvoie un `ImportReport` (ok/erreur par ressource, totaux) ; tolérant aux pannes par
+        ressource (seule une roadmap en échec interrompt). `DeterministicUuids` reproduit l'UUID v5
+        du pipeline Node (parité testée sur valeurs de référence). **Fix** : limite de décodage
+        serveur relevée (16 Mo) via `WebFluxConfigurer` — un bundle réel dépasse les 256 Ko par
+        défaut (413 `CONTENT_TOO_LARGE`) ; la seule propriété `spring.codec.max-in-memory-size`
+        n'affecte pas le décodeur serveur en Boot 4. 8 tests `app` verts (dont parité uuidv5 +
+        BeanNameCollisionTest) ; e2e vérifié : import du parcours **docker** = 109 ressources
+        (1+16+60+32), 0 échec, HTTP 200 ; garde-fous 401/403/200.
+        **Reste au découpage** : 98a-2 (final-challenges, maîtrise, pratiques, examens), 98a-3 (front).
+    - [ ] **SF-98a-2 — Orchestrateur : types restants**
+        Ajout final-challenges, maîtrise, pratiques, examens (résolutions nodeId depuis slug,
+        certif/domaines, questions MCQ). e2e sur un parcours de certif.
+    - [ ] **SF-98a-3 — Écran d'import front**
+        Upload du bundle (ou coller JSON), appel de l'orchestrateur, rapport succès/erreurs lisible.
+        **DoD SF-98a** : import d'un parcours réel de bout en bout via l'UI.
     - [ ] **SF-98b — Validation sans ingestion (dry-run)**
-        Exposer `validate.mjs` (ou équivalent back) pour valider sans écrire en base.
+        Exposer `validate.mjs` (ou équivalent back) pour valider sans écrire en base (règles
+        structure/accents/tiret cadratin) ; mode `?dryRun=true` + bouton UI.
 
 ### SF-99 — Épic P2 : Inventaire & édition des évaluations
 

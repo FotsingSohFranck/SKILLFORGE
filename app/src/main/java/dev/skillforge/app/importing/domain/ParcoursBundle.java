@@ -1,0 +1,73 @@
+package dev.skillforge.app.importing.domain;
+
+import dev.skillforge.catalogue.domain.port.in.RoadmapImport;
+
+import java.util.List;
+
+/**
+ * Bundle d'import d'un parcours complet (image de {@code loadParcoursDocs} du pipeline Node).
+ * Rassemble, en un seul payload JSON, les documents authorés d'un parcours. Les références y sont
+ * exprimées par <em>slug</em>/<em>ref</em> ; l'orchestrateur ({@code ImportParcoursService}) les
+ * résout en UUID avant d'appeler les use cases d'import de chaque contexte.
+ *
+ * <p>Modèle d'entrée neutre (couche d'assemblage) : {@code roadmap} réutilise directement le pivot
+ * du contexte catalogue ; les autres documents portent les refs à résoudre.
+ */
+public record ParcoursBundle(
+        RoadmapImport roadmap,
+        List<NodeContentDoc> contents,
+        List<QuizDoc> quizzes,
+        List<ChallengeDoc> challenges) {
+
+    /** Contenu d'un nœud, référencé par le slug du nœud. */
+    public record NodeContentDoc(String node, List<LessonDoc> lessons) {
+    }
+
+    public record LessonDoc(String slug, String title, Integer position, List<SectionDoc> sections) {
+    }
+
+    /** Section de leçon ; {@code quizRef} est une référence logique résolue en UUID de quiz. */
+    public record SectionDoc(
+            String type,
+            Integer position,
+            String title,
+            String body,
+            String codeLanguage,
+            String diagramFormat,
+            String solution,
+            String quizRef) {
+    }
+
+    /** Quiz authoré : {@code ref} (ref logique du quiz), {@code node}/{@code lesson} (slugs). */
+    public record QuizDoc(
+            String ref,
+            String node,
+            String lesson,
+            String title,
+            String description,
+            List<QuestionDoc> questions) {
+    }
+
+    public record QuestionDoc(
+            String type,
+            String prompt,
+            String justification,
+            Integer position,
+            List<OptionDoc> options) {
+    }
+
+    public record OptionDoc(String label, Boolean correct, Integer position) {
+    }
+
+    /** Défi de code authoré, référencé par le slug du nœud (et éventuellement de la leçon). */
+    public record ChallengeDoc(
+            String node,
+            String lesson,
+            String title,
+            String statement,
+            String skeleton,
+            String solution,
+            List<String> keyPoints,
+            String language) {
+    }
+}
