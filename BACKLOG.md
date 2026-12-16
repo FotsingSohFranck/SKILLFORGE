@@ -2025,9 +2025,14 @@ le tout déterministe, versionné et rejouable.
         7 tests `app` verts (happy path couvrant les 8 types + résolution MCQ). **e2e** : import
         **kcna** = 68 ressources (15 FC, 15 maîtrises, 1 examen MCQ), 0 échec ; import **backend**
         = 297 ressources (3 pratiques, 62 défis…), 0 échec ; HTTP 200.
-    - [ ] **SF-98a-3 — Écran d'import front**
-        Upload du bundle (ou coller JSON), appel de l'orchestrateur, rapport succès/erreurs lisible.
-        **DoD SF-98a** : import d'un parcours réel de bout en bout via l'UI.
+    - [x] **SF-98a-3 — Écran d'import front**
+        Écran `AdminContent` sous l'onglet **Contenu** (`/admin/contenu`) : upload d'un bundle JSON
+        (ou coller), appel de l'orchestrateur, **rapport lisible** (synthèse par type + détail des
+        erreurs). API front `importParcours` + types `ImportReport`. **Fix** : `client_max_body_size
+        16m` sur le proxy `/api/` de Nginx (un bundle dépasse la limite Nginx par défaut de 1 Mo →
+        413 avant d'atteindre le backend). **DoD SF-98a atteinte** — e2e navigateur : import **kcna**
+        (1,5 Mo) = 68 ressources (1 parcours, 15 contenus, 21 quiz, 15 FC, 15 maîtrises, 1 examen),
+        0 échec, rapport affiché.
     - [ ] **SF-98b — Validation sans ingestion (dry-run)**
         Exposer `validate.mjs` (ou équivalent back) pour valider sans écrire en base (règles
         structure/accents/tiret cadratin) ; mode `?dryRun=true` + bouton UI.

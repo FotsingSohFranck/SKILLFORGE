@@ -56,6 +56,31 @@ export function resetProgression(id: string): Promise<void> {
   return apiFetch<void>('POST', `/admin/users/${id}/reset-progression`)
 }
 
+/** Une ligne du rapport d'import : résultat d'une ressource (SF-98a). */
+export interface ImportReportEntry {
+  type: string
+  ref: string | null
+  status: 'ok' | 'error'
+  message: string | null
+}
+
+/** Rapport d'un import de parcours (orchestrateur back SF-98a). */
+export interface ImportReport {
+  slug: string | null
+  imported: number
+  failed: number
+  entries: ImportReportEntry[]
+}
+
+/**
+ * POST /api/v1/admin/import/parcours — importe un parcours complet depuis un bundle JSON
+ * (roadmap + contenus + quiz + défis + final-challenges + maîtrises + pratiques + examens).
+ * Renvoie toujours un rapport (200) ; les échecs par ressource y figurent.
+ */
+export function importParcours(bundle: unknown): Promise<ImportReport> {
+  return apiFetch<ImportReport>('POST', '/admin/import/parcours', bundle)
+}
+
 export type SystemHealth = 'UP' | 'DOWN' | 'UNKNOWN'
 
 /**
