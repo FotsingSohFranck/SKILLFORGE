@@ -44,4 +44,10 @@ public class ChallengeConfig {
                                                     ChallengeEventPublisher events) {
         return new ChallengeAttemptService(scenarioStore, attemptStore, events);
     }
+
+    @Bean
+    dev.skillforge.challenge.domain.port.in.GetChallengeInventoryUseCase getChallengeInventoryUseCase(
+            dev.skillforge.challenge.domain.port.out.ChallengeInventoryRepository inventory) {
+        return new dev.skillforge.challenge.application.GetChallengeInventoryService(inventory);
+    }
 }

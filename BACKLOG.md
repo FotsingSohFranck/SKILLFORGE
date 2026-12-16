@@ -2049,8 +2049,19 @@ le tout déterministe, versionné et rejouable.
 ### SF-99 — Épic P2 : Inventaire & édition des évaluations
 
 - ⏳ **SF-99 — Épic : supervision des évaluations**
-    - [ ] **SF-99a — Inventaire quiz/examens/maîtrise/Final Challenges** (nb questions, compétences,
+    - ⏳ **SF-99a — Inventaire quiz/examens/maîtrise/Final Challenges** (nb questions, compétences,
         disponibilité par nœud) + matrice de **couverture** (quels nœuds manquent de quiz/maîtrise/FC).
+        - [x] **SF-99a-1 — Back : ports de lecture d'inventaire + endpoint agrégé**
+            Ports de lecture par contexte (evaluation : quiz+questions, maîtrise+compétences, défis de
+            code par nœud + examens par certification ; challenge : présence FC par nœud ; lab :
+            présence pratique par nœud), agrégés dans `app` (`GetParcoursInventoryService`, seule
+            couche cross-contexte). Endpoint `GET /api/v1/admin/evaluations/inventory?slug=…` (ADMIN,
+            404 si parcours inconnu) → totaux + couverture par nœud (quiz/maîtrise/FC/pratique,
+            compteurs + nœuds manquants) + examens. Lecture pure (aucune écriture). Tests : service
+            d'agrégation (3). **Vérifié e2e** : docker (16 nœuds, 60 quiz/276 q, 16 maîtrises/64 comp,
+            16 FC, 32 défis ; 0 manque), kcna (certif : 1 examen/6 q, 4 nœuds sans quiz), slug inconnu → 404.
+        - [ ] **SF-99a-2 — Front : écran `/admin/evaluations`** (sélecteur de parcours, cartes de
+            totaux, tableau de couverture par nœud mettant en évidence les manques).
     - [ ] **SF-99b — Édition/densification des examens blancs** (trou connu : 6 questions seulement
         pour kcna/cka/ckad).
     - [ ] **SF-99c — Prévisualisation** d'une leçon/évaluation telle que vue par l'apprenant.

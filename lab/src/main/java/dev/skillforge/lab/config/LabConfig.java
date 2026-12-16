@@ -68,6 +68,12 @@ public class LabConfig {
         return new ImportPracticalTaskService(tasks, catalog);
     }
 
+    @Bean
+    public dev.skillforge.lab.domain.port.in.GetLabInventoryUseCase getLabInventoryUseCase(
+            dev.skillforge.lab.domain.port.out.LabInventoryRepository inventory) {
+        return new dev.skillforge.lab.application.GetLabInventoryService(inventory);
+    }
+
     // --- Terminal interactif (SF-91f) ---
 
     /**
