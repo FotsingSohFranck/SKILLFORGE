@@ -8,6 +8,7 @@ const SECTIONS: { to: string; label: string; end?: boolean }[] = [
   { to: '/admin/contenu', label: 'Contenu' },
   { to: '/admin/evaluations', label: 'Évaluations' },
   { to: '/admin/analytics', label: 'Analytics' },
+  { to: '/admin/audit', label: 'Audit' },
 ]
 
 function tabClass({ isActive }: { isActive: boolean }): string {

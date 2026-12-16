@@ -34,6 +34,7 @@ import { AdminUsers } from './pages/admin/AdminUsers'
 import { AdminContent } from './pages/admin/AdminContent'
 import { AdminEvaluations } from './pages/admin/AdminEvaluations'
 import { AdminAnalytics } from './pages/admin/AdminAnalytics'
+import { AdminAudit } from './pages/admin/AdminAudit'
 
 /** Sections de premier niveau (atteintes par la barre latérale) : ce sont des pairs. */
 function isPeer(path: string): boolean {
@@ -149,6 +150,7 @@ function AnimatedRoutes() {
               <Route path="contenu" element={<AdminContent />} />
               <Route path="evaluations" element={<AdminEvaluations />} />
               <Route path="analytics" element={<AdminAnalytics />} />
+              <Route path="audit" element={<AdminAudit />} />
             </Route>
           </Route>
           <Route path="*" element={<NotFoundPage />} />

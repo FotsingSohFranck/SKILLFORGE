@@ -2100,8 +2100,18 @@ le tout déterministe, versionné et rejouable.
 
 ### SF-101 — Épic P3 : Gamification, audit & modération
 
-- ⏳ **SF-101 — Épic : paramétrage et traçabilité**
+- 🚧 **SF-101 — Épic : paramétrage et traçabilité**
     - [ ] Barème **XP/niveaux** paramétrable (dette existante, valeurs non figées) + gestion des **badges**.
+        *Déféré : nécessite un stockage de config gamification + éditeur dédié (design propre).*
     - [ ] Paramètres par défaut des épreuves de maîtrise (passTarget, remédiation).
-    - [ ] **Journal d'audit** des actions admin (qui a importé/modifié/supprimé quoi, changements de rôles).
+        *Déféré : stockage de paramètres par défaut + formulaire ; story dédiée.*
+    - [x] **Journal d'audit** des actions admin (qui a fait quelle action mutante, et résultat).
+        Capture **générique** via `AdminAuditWebFilter` (WebFilter ordonné après la sécurité) de
+        toute requête POST/PUT/PATCH/DELETE sur `/api/v1/admin/**`, best-effort (erreur d'écriture
+        absorbée, ne casse jamais l'appel métier). Migration `V22__admin_audit_log.sql` (append-only,
+        `actor_id` = sujet JWT, email résolu par jointure à la lecture). Back dans le module `app`
+        (transverse assumé) : `AdminAuditUseCase` + `AdminAuditR2dbcAdapter` ; endpoint
+        `GET /api/v1/admin/audit?limit=`. Front : onglet + écran `/admin/audit`. Tests : clamp + délégation.
     - [ ] File de **modération** : signalements d'apprenants « question erronée ».
+        *Déféré : feature **à deux côtés** — il faut d'abord un flux apprenant « signaler une question »
+        (hors périmètre admin) avant la file de modération admin ; story dédiée.*

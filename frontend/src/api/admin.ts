@@ -185,6 +185,21 @@ export function getAnalyticsLearners(): Promise<LearnerAnalytics[]> {
   return apiFetch<LearnerAnalytics[]>('GET', '/admin/analytics/learners')
 }
 
+// --- Journal d'audit admin (SF-101) ---
+
+export interface AdminAuditEntry {
+  createdAt: string
+  actorEmail: string | null
+  actorName: string | null
+  method: string
+  path: string
+  status: number
+}
+
+export function getAuditLog(limit = 100): Promise<AdminAuditEntry[]> {
+  return apiFetch<AdminAuditEntry[]>('GET', `/admin/audit?limit=${limit}`)
+}
+
 export type SystemHealth = 'UP' | 'DOWN' | 'UNKNOWN'
 
 /**
