@@ -82,7 +82,8 @@ export function AdminEvaluations() {
         <p className={styles.intro}>
           Vue de supervision : disponibilité des évaluations par parcours et <strong>matrice de
           couverture</strong> par nœud (quiz, maîtrise, Final Challenge, pratique). Les manques sont
-          mis en évidence.
+          mis en évidence. Chaque nœud et chaque examen est <strong>prévisualisable</strong> (↗, tel
+          que vu par l'apprenant, dans un nouvel onglet).
         </p>
         <label className={styles.selectRow}>
           <span>Parcours</span>
@@ -144,7 +145,15 @@ export function AdminEvaluations() {
                   {report.nodes.map((n) => (
                     <tr key={n.nodeId} data-gap={!n.hasQuiz || !n.hasMastery || !n.hasFinalChallenge}>
                       <td className={styles.thNode}>
-                        <span className={styles.nodeTitle}>{n.title}</span>
+                        <a
+                          className={styles.nodeTitle}
+                          href={`/nodes/${n.nodeId}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Prévisualiser le nœud tel que vu par l'apprenant (nouvel onglet)"
+                        >
+                          {n.title} ↗
+                        </a>
                         <code className={styles.nodeSlug}>{n.slug}</code>
                       </td>
                       <td data-miss={!n.hasQuiz}>{n.quizzes}</td>
@@ -172,7 +181,15 @@ export function AdminEvaluations() {
               <ul className={styles.examList}>
                 {report.exams.map((e) => (
                   <li key={e.examId} className={styles.examItem}>
-                    <span>{e.title}</span>
+                    <a
+                      className={styles.examLink}
+                      href={`/exams/${e.examId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Prévisualiser l'examen tel que vu par l'apprenant (nouvel onglet)"
+                    >
+                      {e.title} ↗
+                    </a>
                     <span className={styles.examCount}>{e.questions} question(s)</span>
                   </li>
                 ))}

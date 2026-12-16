@@ -2079,7 +2079,12 @@ le tout déterministe, versionné et rejouable.
             répartition par domaine conforme.
         - [ ] **SF-99b-2 — cka/ckad** : examens en items **TASK** (hands-on) → authorat de nouvelles
             tâches par domaine (contenu neuf, risque technique) ; à traiter séparément, idéalement par agents.
-    - [ ] **SF-99c — Prévisualisation** d'une leçon/évaluation telle que vue par l'apprenant.
+    - [x] **SF-99c — Prévisualisation** d'une leçon/évaluation telle que vue par l'apprenant.
+        Les vues apprenant (`/nodes/:id`, `/exams/:id`, …) existent déjà et sont accessibles à un
+        admin authentifié (lecture non conditionnée à l'inscription). SF-99c rend l'inventaire
+        **actionnable** : dans la matrice de couverture, chaque nœud (→ `/nodes/{id}`) et chaque
+        examen (→ `/exams/{id}`) est un lien de **prévisualisation** (↗, nouvel onglet) ouvrant la
+        vue telle que vue par l'apprenant. Front seul.
 
 ### SF-100 — Épic P2 : Analytics admin
 
