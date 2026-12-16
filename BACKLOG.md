@@ -2068,8 +2068,17 @@ le tout déterministe, versionné et rejouable.
             avec lignes/cellules manquantes mises en évidence. API front `getInventory`. Lecture
             seule. **Vérifié e2e navigateur** : chargement par défaut + bascule Docker (16 nœuds,
             60 quiz/276 q, 0 manque) ↔ Découverte du backend (manques affichés).
-    - [ ] **SF-99b — Édition/densification des examens blancs** (trou connu : 6 questions seulement
-        pour kcna/cka/ckad).
+    - ⏳ **SF-99b — Édition/densification des examens blancs** (trou connu : 6 questions seulement
+        pour kcna/cka/ckad). Approche retenue : les examens sont du **contenu importé** → densifier
+        les fichiers `content/<certif>/exams/*.json` puis réimporter (idempotent). Pas d'éditeur UI.
+        - [x] **SF-99b-1 — kcna via questions existantes** : examen `Examen blanc KCNA` densifié de
+            **6 → 40 items MCQ**, construits en **réutilisant les 65 questions de quiz existantes**
+            (aucune question inventée), mappées aux 5 domaines via `node.examDomains` et distribuées
+            **par poids** (KF 19, CO 9, CNA 6, CNO 3, CNAD 3), sélection round-robin par quiz.
+            Validé (`validate.mjs`), réimporté, **vérifié en base** : 40 questions, 40/40 MCQ résolues,
+            répartition par domaine conforme.
+        - [ ] **SF-99b-2 — cka/ckad** : examens en items **TASK** (hands-on) → authorat de nouvelles
+            tâches par domaine (contenu neuf, risque technique) ; à traiter séparément, idéalement par agents.
     - [ ] **SF-99c — Prévisualisation** d'une leçon/évaluation telle que vue par l'apprenant.
 
 ### SF-100 — Épic P2 : Analytics admin
