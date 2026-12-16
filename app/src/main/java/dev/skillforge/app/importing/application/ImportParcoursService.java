@@ -1,5 +1,6 @@
 package dev.skillforge.app.importing.application;
 
+import dev.skillforge.app.importing.domain.BundleValidator;
 import dev.skillforge.app.importing.domain.ImportParcoursUseCase;
 import dev.skillforge.app.importing.domain.ImportReport;
 import dev.skillforge.app.importing.domain.ImportReport.Entry;
@@ -107,6 +108,12 @@ public class ImportParcoursService implements ImportParcoursUseCase {
         this.getCertification = getCertification;
         this.getQuiz = getQuiz;
         this.ingestExam = ingestExam;
+    }
+
+    @Override
+    public Mono<ImportReport> validate(ParcoursBundle bundle) {
+        // Dry-run : validation pure, aucun appel aux use cases de persistance.
+        return Mono.fromSupplier(() -> BundleValidator.validate(bundle));
     }
 
     @Override

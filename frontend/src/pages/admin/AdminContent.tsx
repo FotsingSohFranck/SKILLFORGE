@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Card } from '../../components/Card'
 import { Button } from '../../components/Button'
 import { useToasts } from '../../components/toast/toastStore'
-import { importParcours, type ImportReport } from '../../api/admin'
+import { importParcours, validateParcours, type ImportReport } from '../../api/admin'
 import { ApiError } from '../../api/types'
 import styles from './AdminContent.module.css'
 
@@ -47,8 +47,9 @@ export function AdminContent() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [raw, setRaw] = useState('')
   const [fileName, setFileName] = useState<string | null>(null)
-  const [running, setRunning] = useState(false)
+  const [running, setRunning] = useState<'import' | 'validate' | null>(null)
   const [report, setReport] = useState<ImportReport | null>(null)
+  const [mode, setMode] = useState<'import' | 'validate'>('import')
 
   const sizeKo = useMemo(() => (raw ? Math.round(new Blob([raw]).size / 1024) : 0), [raw])
   const errors = report ? report.entries.filter((e) => e.status === 'error') : []
@@ -68,7 +69,7 @@ export function AdminContent() {
     if (fileRef.current) fileRef.current.value = ''
   }
 
-  const onImport = async () => {
+  const run = async (dryRun: boolean) => {
     let bundle: unknown
     try {
       bundle = JSON.parse(raw)
@@ -76,20 +77,35 @@ export function AdminContent() {
       toasts.push('danger', 'JSON invalide : vérifiez le bundle.')
       return
     }
-    setRunning(true)
+    const kind = dryRun ? 'validate' : 'import'
+    setRunning(kind)
     setReport(null)
     try {
-      const result = await importParcours(bundle)
+      const result = dryRun ? await validateParcours(bundle) : await importParcours(bundle)
       setReport(result)
+      setMode(kind)
       if (result.failed === 0) {
-        toasts.push('success', `${result.imported} ressource(s) importée(s)${result.slug ? ` — ${result.slug}` : ''}.`)
+        toasts.push(
+          'success',
+          dryRun
+            ? `Bundle valide : ${result.imported} ressource(s) contrôlée(s)${result.slug ? ` — ${result.slug}` : ''}.`
+            : `${result.imported} ressource(s) importée(s)${result.slug ? ` — ${result.slug}` : ''}.`,
+        )
       } else {
-        toasts.push('danger', `${result.failed} ressource(s) en échec sur ${result.imported + result.failed}.`)
+        toasts.push(
+          'danger',
+          dryRun
+            ? `${result.failed} problème(s) de validation détecté(s).`
+            : `${result.failed} ressource(s) en échec sur ${result.imported + result.failed}.`,
+        )
       }
     } catch (err) {
-      toasts.push('danger', err instanceof ApiError ? err.message : "Échec de l'import.")
+      toasts.push(
+        'danger',
+        err instanceof ApiError ? err.message : dryRun ? 'Échec de la validation.' : "Échec de l'import.",
+      )
     } finally {
-      setRunning(false)
+      setRunning(null)
     }
   }
 
@@ -109,14 +125,14 @@ export function AdminContent() {
             accept="application/json,.json"
             className={styles.file}
             onChange={(e) => onFile(e.target.files?.[0])}
-            disabled={running}
+            disabled={running !== null}
             aria-label="Fichier bundle JSON"
           />
           {raw && (
             <span className={styles.fileInfo}>
               {fileName ? `${fileName} · ` : ''}
               {sizeKo} Ko
-              <button type="button" className={styles.clear} onClick={clearFile} disabled={running}>
+              <button type="button" className={styles.clear} onClick={clearFile} disabled={running !== null}>
                 retirer
               </button>
             </span>
@@ -132,25 +148,39 @@ export function AdminContent() {
               setRaw(e.target.value)
               setReport(null)
             }}
-            disabled={running}
+            disabled={running !== null}
             spellCheck={false}
           />
         )}
 
         <div className={styles.actions}>
-          <Button variant="primary" onClick={onImport} disabled={running || !raw.trim()}>
-            {running ? 'Import en cours…' : 'Importer'}
+          <Button
+            variant="secondary"
+            onClick={() => run(true)}
+            disabled={running !== null || !raw.trim()}
+          >
+            {running === 'validate' ? 'Validation…' : 'Valider (sans importer)'}
+          </Button>
+          <Button variant="primary" onClick={() => run(false)} disabled={running !== null || !raw.trim()}>
+            {running === 'import' ? 'Import en cours…' : 'Importer'}
           </Button>
         </div>
+        <p className={styles.hint}>
+          « Valider » contrôle le bundle (cohérence, graphes, typographie) <strong>sans rien écrire</strong> en base.
+        </p>
       </Card>
 
       {report && (
-        <Card title="Rapport d'import">
+        <Card title={mode === 'validate' ? 'Rapport de validation' : "Rapport d'import"}>
           <div className={styles.summary} data-status={report.failed === 0 ? 'ok' : 'error'}>
             <span className={styles.summaryMain}>
               {report.failed === 0
-                ? `✓ ${report.imported} ressource(s) importée(s)`
-                : `⚠ ${report.failed} en échec sur ${report.imported + report.failed}`}
+                ? mode === 'validate'
+                  ? `✓ Bundle valide — ${report.imported} ressource(s) contrôlée(s)`
+                  : `✓ ${report.imported} ressource(s) importée(s)`
+                : mode === 'validate'
+                  ? `⚠ ${report.failed} problème(s) de validation`
+                  : `⚠ ${report.failed} en échec sur ${report.imported + report.failed}`}
             </span>
             {report.slug && <span className={styles.slug}>{report.slug}</span>}
           </div>

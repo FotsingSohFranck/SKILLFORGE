@@ -9,4 +9,11 @@ import reactor.core.publisher.Mono;
  */
 public interface ImportParcoursUseCase {
     Mono<ImportReport> importParcours(ParcoursBundle bundle);
+
+    /**
+     * Valide un bundle <em>sans rien écrire en base</em> (dry-run) : cohérence inter-ressources,
+     * graphes et typographie. Renvoie un rapport ({@code imported} = ressources valides,
+     * {@code failed} = problèmes détectés). Aucun effet de bord.
+     */
+    Mono<ImportReport> validate(ParcoursBundle bundle);
 }

@@ -154,6 +154,19 @@ class ImportParcoursServiceTest {
     }
 
     @Test
+    void validate_dryRun_ne_persiste_rien() {
+        ImportReport report = service().validate(bundle("n1")).block();
+
+        // Dry-run : aucun use case de persistance n'est appelé.
+        assertNull(ingestQuiz.captured);
+        assertNull(ingestContent.captured);
+        assertNull(ingestMastery.captured);
+        assertNull(ingestExam.captured);
+        // Le rapport reste produit (le fixture déclare un roadmap sans nœuds -> refs signalées).
+        assertTrue(report.failed() > 0);
+    }
+
+    @Test
     void noeud_absent_du_graphe_consigne_une_erreur_et_continue() {
         ImportReport report = service().importParcours(bundle("fantome")).block();
 

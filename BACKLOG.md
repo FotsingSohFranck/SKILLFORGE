@@ -2033,9 +2033,18 @@ le tout déterministe, versionné et rejouable.
         413 avant d'atteindre le backend). **DoD SF-98a atteinte** — e2e navigateur : import **kcna**
         (1,5 Mo) = 68 ressources (1 parcours, 15 contenus, 21 quiz, 15 FC, 15 maîtrises, 1 examen),
         0 échec, rapport affiché.
-    - [ ] **SF-98b — Validation sans ingestion (dry-run)**
-        Exposer `validate.mjs` (ou équivalent back) pour valider sans écrire en base (règles
-        structure/accents/tiret cadratin) ; mode `?dryRun=true` + bouton UI.
+    - [x] **SF-98b — Validation sans ingestion (dry-run)**
+        Équivalent back de `validate.mjs` : `BundleValidator` (pur, sans Spring/DB) contrôle la
+        cohérence inter-ressources (slugs de nœuds, refs de quiz, domaines d'examen, bornes des
+        items MCQ, unicité), les graphes des Final Challenges et des épreuves de maîtrise (poids =
+        100, seuils, atteignabilité, options) et interdit le **tiret cadratin** « — » dans les
+        champs visibles de maîtrise. Exposé via `POST …/import/parcours?dryRun=true` (aucune
+        écriture base) ; front `validateParcours` + bouton **« Valider (sans importer) »** réutilisant
+        l'affichage du rapport (titre/synthèse adaptés). *Note : pas de règle « accents » dans le
+        pipeline — non portée (inexistante).* Tests : `BundleValidatorTest` (8) + `validate` dry-run
+        sans persistance. **Vérifié e2e** (API + UI + DB) : bundle kcna → 68 ok / 0 problème ; bundle
+        invalide → 4 problèmes exacts (nœud inconnu, option sans bonne réponse, poids≠100, tiret
+        cadratin), parcours `demo-invalide` **absent de la base** (0 effet de bord).
 
 ### SF-99 — Épic P2 : Inventaire & édition des évaluations
 

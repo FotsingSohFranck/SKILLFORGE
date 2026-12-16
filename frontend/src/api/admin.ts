@@ -81,6 +81,14 @@ export function importParcours(bundle: unknown): Promise<ImportReport> {
   return apiFetch<ImportReport>('POST', '/admin/import/parcours', bundle)
 }
 
+/**
+ * Dry-run : valide le bundle sans rien écrire en base (cohérence, graphes, typographie).
+ * Même forme de rapport ({@code imported} = ressources valides, {@code failed} = problèmes).
+ */
+export function validateParcours(bundle: unknown): Promise<ImportReport> {
+  return apiFetch<ImportReport>('POST', '/admin/import/parcours?dryRun=true', bundle)
+}
+
 export type SystemHealth = 'UP' | 'DOWN' | 'UNKNOWN'
 
 /**

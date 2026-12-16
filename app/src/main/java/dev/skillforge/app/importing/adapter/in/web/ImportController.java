@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
@@ -26,9 +27,17 @@ public class ImportController {
         this.importParcours = importParcours;
     }
 
+    /**
+     * Importe le bundle, ou — avec {@code ?dryRun=true} — se contente de le <em>valider</em> sans
+     * rien écrire en base (cohérence, graphes, typographie). Renvoie toujours 200 avec le rapport.
+     */
     @PostMapping("/parcours")
-    public Mono<ResponseEntity<ApiResponse<ImportReport>>> importParcours(@RequestBody ParcoursBundle bundle) {
-        return importParcours.importParcours(bundle)
-                .map(report -> ResponseEntity.ok(ApiResponse.ok(report)));
+    public Mono<ResponseEntity<ApiResponse<ImportReport>>> importParcours(
+            @RequestBody ParcoursBundle bundle,
+            @RequestParam(name = "dryRun", defaultValue = "false") boolean dryRun) {
+        Mono<ImportReport> result = dryRun
+                ? importParcours.validate(bundle)
+                : importParcours.importParcours(bundle);
+        return result.map(report -> ResponseEntity.ok(ApiResponse.ok(report)));
     }
 }
