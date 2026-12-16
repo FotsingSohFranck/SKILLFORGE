@@ -1973,10 +1973,25 @@ le tout déterministe, versionné et rejouable.
         le DTO IAM (nécessiterait un agrégat cross-contexte) ; (2) le garde-fou « dernier admin »
         n'est que **front** — l'invariant autoritatif côté back reste à ajouter (à faire avec
         SF-97d qui touche déjà le back, ou en story dédiée).
-    - [ ] **SF-97d — Activer/désactiver un compte + reset progression** *(back à ajouter)*
-        Champ `active`/`status` sur `users` (migration Flyway) + use case + endpoints ADMIN.
-        Front : bascule activer/désactiver, action « réinitialiser la progression » (confirmée).
-        DoD : migration, tests, vérif navigateur ; un compte désactivé ne peut plus se connecter.
+    - **SF-97d — Activer/désactiver + reset progression** *(découpé en 97d-1 / 97d-2)*
+        Note : le champ `enabled` et l'endpoint `PATCH /admin/users/{id}/status` existaient déjà ;
+        le login rejette déjà un compte désactivé (`.filter(User::enabled)`).
+    - [x] **SF-97d-1 — Activer/désactiver + garde-fous back**
+        Garde-fous ajoutés aux use cases : `countEnabledAdmins()` (port + adaptateur) ; interdire
+        `SELF_DISABLE`/`SELF_DEMOTE` (soi-même) et `LAST_ADMIN` (dernier admin actif) — ferme la
+        dette back de SF-97c. Contrôleur : passe l'admin courant (sujet JWT). Front : bascule
+        Activer/Désactiver, bloquée pour soi et le dernier admin actif, messages back en toast.
+        6 tests unitaires iam verts ; vérifié API (422 self, 200 happy) + navigateur (toggle grisé self).
+    - [x] **SF-97d-2 — Réinitialiser la progression**
+        `POST /admin/users/{id}/reset-progression` (ADMIN) → efface, en transaction : enrollments
+        (→ node/lesson_progress), streaks, xp_ledger, earned_badges, attempts (→ attempt_answers),
+        exam_attempts (→ exam_domain_results), mastery_attempts, practical_attempts,
+        challenge_attempts (→ challenge_decisions). Conserve compte, rôles, profil, notes, favoris.
+        Front : action « Réinitialiser » avec confirmation inline. 2 tests unitaires iam verts ;
+        vérifié API (204, SQL valide contre le schéma réel) + navigateur (confirm + toast).
+        **Dette archi (assumée)** : l'adaptateur écrit dans les tables d'autres contextes au lieu de
+        ports d'effacement par contexte (même esprit que SF-97b ; dédié `LearnerProgressionResetAdapter`).
+        **Dette test** : IT Testcontainers du reset (suppression effective en cascade) à ajouter.
 
 ### SF-98 — Épic P1 : Import de contenu via l'UI
 

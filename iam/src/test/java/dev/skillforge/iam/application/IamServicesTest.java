@@ -104,6 +104,132 @@ class IamServicesTest {
                 .verify();
     }
 
+    // --- Garde-fous administration (SF-97d-1) : dernier admin / auto-action ---
+
+    private static final UserId ADMIN_A = new UserId(
+            java.util.UUID.fromString("a0000000-0000-7000-8000-00000000000a"));
+    private static final UserId ADMIN_B = new UserId(
+            java.util.UUID.fromString("b0000000-0000-7000-8000-00000000000b"));
+    private static final UserId LEARNER = new UserId(
+            java.util.UUID.fromString("c0000000-0000-7000-8000-00000000000c"));
+
+    private static User admin(UserId id, boolean enabled) {
+        return new User(id, new Email(id.value() + "@demo.dev"), new PasswordHash("H:x"),
+                "Admin", enabled, java.util.EnumSet.of(RoleCode.ADMIN, RoleCode.LEARNER));
+    }
+
+    private static User learner(UserId id) {
+        return new User(id, new Email(id.value() + "@demo.dev"), new PasswordHash("H:x"),
+                "Léa", true, java.util.EnumSet.of(RoleCode.LEARNER));
+    }
+
+    @Test
+    void changeRoles_refuse_auto_retrogradation_du_dernier_admin() {
+        var repo = new InMemoryUserRepository();
+        repo.save(admin(ADMIN_A, true)).block();
+        var service = new ChangeUserRolesService(repo);
+
+        StepVerifier.create(service.changeRoles(ADMIN_A, ADMIN_A, java.util.Set.of(RoleCode.LEARNER)))
+                .expectErrorMatches(e -> e instanceof BusinessRuleException b
+                        && b.code().equals("SELF_DEMOTE"))
+                .verify();
+    }
+
+    @Test
+    void changeRoles_refuse_de_retirer_le_dernier_admin() {
+        var repo = new InMemoryUserRepository();
+        repo.save(admin(ADMIN_A, true)).block();
+        var service = new ChangeUserRolesService(repo);
+
+        // ADMIN_B (autre admin) rétrograde le seul admin ADMIN_A.
+        StepVerifier.create(service.changeRoles(ADMIN_B, ADMIN_A, java.util.Set.of(RoleCode.LEARNER)))
+                .expectErrorMatches(e -> e instanceof BusinessRuleException b
+                        && b.code().equals("LAST_ADMIN"))
+                .verify();
+    }
+
+    @Test
+    void changeRoles_autorise_la_retrogradation_si_un_autre_admin_actif_existe() {
+        var repo = new InMemoryUserRepository();
+        repo.save(admin(ADMIN_A, true)).block();
+        repo.save(admin(ADMIN_B, true)).block();
+        var service = new ChangeUserRolesService(repo);
+
+        StepVerifier.create(service.changeRoles(ADMIN_B, ADMIN_A, java.util.Set.of(RoleCode.LEARNER)))
+                .assertNext(u -> assertTrue(u.roles().contains(RoleCode.LEARNER)
+                        && !u.roles().contains(RoleCode.ADMIN)))
+                .verifyComplete();
+    }
+
+    @Test
+    void setEnabled_refuse_l_auto_desactivation() {
+        var repo = new InMemoryUserRepository();
+        repo.save(admin(ADMIN_A, true)).block();
+        repo.save(admin(ADMIN_B, true)).block();
+        var service = new SetUserEnabledService(repo);
+
+        StepVerifier.create(service.setEnabled(ADMIN_A, ADMIN_A, false))
+                .expectErrorMatches(e -> e instanceof BusinessRuleException b
+                        && b.code().equals("SELF_DISABLE"))
+                .verify();
+    }
+
+    @Test
+    void setEnabled_refuse_de_desactiver_le_dernier_admin() {
+        var repo = new InMemoryUserRepository();
+        repo.save(admin(ADMIN_A, true)).block();
+        var service = new SetUserEnabledService(repo);
+
+        StepVerifier.create(service.setEnabled(ADMIN_B, ADMIN_A, false))
+                .expectErrorMatches(e -> e instanceof BusinessRuleException b
+                        && b.code().equals("LAST_ADMIN"))
+                .verify();
+    }
+
+    @Test
+    void setEnabled_autorise_la_desactivation_d_un_non_admin() {
+        var repo = new InMemoryUserRepository();
+        repo.save(admin(ADMIN_A, true)).block();
+        repo.save(learner(LEARNER)).block();
+        var service = new SetUserEnabledService(repo);
+
+        StepVerifier.create(service.setEnabled(ADMIN_A, LEARNER, false))
+                .assertNext(u -> assertTrue(!u.enabled()))
+                .verifyComplete();
+    }
+
+    // --- Réinitialisation de la progression (SF-97d-2) ---
+
+    @Test
+    void reset_progression_delegue_au_port_pour_un_utilisateur_existant() {
+        var repo = new InMemoryUserRepository();
+        repo.save(learner(LEARNER)).block();
+        var recording = new java.util.concurrent.atomic.AtomicReference<UserId>();
+        var service = new ResetLearnerProgressionService(repo, id -> {
+            recording.set(id);
+            return Mono.empty();
+        });
+
+        StepVerifier.create(service.reset(LEARNER)).verifyComplete();
+        assertEquals(LEARNER, recording.get());
+    }
+
+    @Test
+    void reset_progression_refuse_un_utilisateur_inconnu() {
+        var repo = new InMemoryUserRepository();
+        var called = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var service = new ResetLearnerProgressionService(repo, id -> {
+            called.set(true);
+            return Mono.empty();
+        });
+
+        StepVerifier.create(service.reset(LEARNER))
+                .expectErrorMatches(e -> e instanceof dev.skillforge.common.error.NotFoundException n
+                        && n.code().equals("USER_NOT_FOUND"))
+                .verify();
+        assertTrue(!called.get());
+    }
+
     /** Fake in-memory du port UserRepository. */
     static final class InMemoryUserRepository implements UserRepository {
         final Map<String, User> byEmail = new HashMap<>();
@@ -134,6 +260,14 @@ class IamServicesTest {
         @Override
         public reactor.core.publisher.Flux<User> findAll() {
             return reactor.core.publisher.Flux.fromIterable(byId.values());
+        }
+
+        @Override
+        public Mono<Long> countEnabledAdmins() {
+            return Mono.just(byId.values().stream()
+                    .filter(User::enabled)
+                    .filter(u -> u.roles().contains(RoleCode.ADMIN))
+                    .count());
         }
 
         @Override

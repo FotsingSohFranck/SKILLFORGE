@@ -43,6 +43,19 @@ export function changeUserRoles(id: string, roles: string[]): Promise<AdminUser>
   return apiFetch<AdminUser>('PUT', `/admin/users/${id}/roles`, { roles })
 }
 
+/** PATCH /api/v1/admin/users/{id}/status — active ou désactive un compte. */
+export function setUserEnabled(id: string, enabled: boolean): Promise<AdminUser> {
+  return apiFetch<AdminUser>('PATCH', `/admin/users/${id}/status`, { enabled })
+}
+
+/**
+ * POST /api/v1/admin/users/{id}/reset-progression — efface toute la progression (inscriptions,
+ * avancement, séries, XP, badges, tentatives). Action destructive, irréversible.
+ */
+export function resetProgression(id: string): Promise<void> {
+  return apiFetch<void>('POST', `/admin/users/${id}/reset-progression`)
+}
+
 export type SystemHealth = 'UP' | 'DOWN' | 'UNKNOWN'
 
 /**

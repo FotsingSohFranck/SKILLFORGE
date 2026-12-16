@@ -9,6 +9,7 @@ import dev.skillforge.iam.application.LoginService;
 import dev.skillforge.iam.application.LogoutService;
 import dev.skillforge.iam.application.RefreshTokenService;
 import dev.skillforge.iam.application.RegisterUserService;
+import dev.skillforge.iam.application.ResetLearnerProgressionService;
 import dev.skillforge.iam.application.RequestPasswordResetService;
 import dev.skillforge.iam.application.ResetPasswordService;
 import dev.skillforge.iam.application.SetUserEnabledService;
@@ -24,6 +25,7 @@ import dev.skillforge.iam.domain.port.in.RefreshTokenUseCase;
 import dev.skillforge.iam.domain.port.in.RegisterUserUseCase;
 import dev.skillforge.iam.domain.port.in.RequestPasswordResetUseCase;
 import dev.skillforge.iam.domain.port.in.ResetPasswordUseCase;
+import dev.skillforge.iam.domain.port.in.ResetLearnerProgressionUseCase;
 import dev.skillforge.iam.domain.port.in.SetUserEnabledUseCase;
 import dev.skillforge.iam.domain.port.in.UpdateProfileUseCase;
 import dev.skillforge.iam.domain.port.out.AccessTokenIssuer;
@@ -31,6 +33,7 @@ import dev.skillforge.iam.domain.port.out.PasswordHasher;
 import dev.skillforge.iam.domain.port.out.PasswordResetMailer;
 import dev.skillforge.iam.domain.port.out.PasswordResetTokenRepository;
 import dev.skillforge.iam.domain.port.out.RefreshTokenStore;
+import dev.skillforge.iam.domain.port.out.LearnerProgressionResetPort;
 import dev.skillforge.iam.domain.port.out.UserRepository;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -88,6 +91,12 @@ public class IamConfig {
     @Bean
     SetUserEnabledUseCase setUserEnabledUseCase(UserRepository users) {
         return new SetUserEnabledService(users);
+    }
+
+    @Bean
+    ResetLearnerProgressionUseCase resetLearnerProgressionUseCase(
+            UserRepository users, LearnerProgressionResetPort reset) {
+        return new ResetLearnerProgressionService(users, reset);
     }
 
     @Bean

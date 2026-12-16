@@ -10,17 +10,21 @@ import dev.skillforge.iam.domain.model.RoleCode;
 import dev.skillforge.iam.domain.model.UserId;
 import dev.skillforge.iam.domain.port.in.ChangeUserRolesUseCase;
 import dev.skillforge.iam.domain.port.in.ListUsersUseCase;
+import dev.skillforge.iam.domain.port.in.ResetLearnerProgressionUseCase;
 import dev.skillforge.iam.domain.port.in.SetUserEnabledUseCase;
 import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
+import java.security.Principal;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -37,13 +41,16 @@ public class AdminUserController {
     private final ListUsersUseCase listUsers;
     private final ChangeUserRolesUseCase changeUserRoles;
     private final SetUserEnabledUseCase setUserEnabled;
+    private final ResetLearnerProgressionUseCase resetProgression;
 
     public AdminUserController(ListUsersUseCase listUsers,
                                ChangeUserRolesUseCase changeUserRoles,
-                               SetUserEnabledUseCase setUserEnabled) {
+                               SetUserEnabledUseCase setUserEnabled,
+                               ResetLearnerProgressionUseCase resetProgression) {
         this.listUsers = listUsers;
         this.changeUserRoles = changeUserRoles;
         this.setUserEnabled = setUserEnabled;
+        this.resetProgression = resetProgression;
     }
 
     @GetMapping
@@ -56,18 +63,33 @@ public class AdminUserController {
 
     @PutMapping("/{id}/roles")
     public Mono<ApiResponse<UserProfileResponse>> changeRoles(
-            @PathVariable UUID id, @Valid @RequestBody ChangeRolesRequest request) {
-        return changeUserRoles.changeRoles(new UserId(id), parseRoles(request.roles()))
+            Principal principal, @PathVariable UUID id, @Valid @RequestBody ChangeRolesRequest request) {
+        return changeUserRoles.changeRoles(acting(principal), new UserId(id), parseRoles(request.roles()))
                 .map(IamWebMapper::toProfile)
                 .map(ApiResponse::ok);
     }
 
     @PatchMapping("/{id}/status")
     public Mono<ApiResponse<UserProfileResponse>> setStatus(
-            @PathVariable UUID id, @Valid @RequestBody SetStatusRequest request) {
-        return setUserEnabled.setEnabled(new UserId(id), request.enabled())
+            Principal principal, @PathVariable UUID id, @Valid @RequestBody SetStatusRequest request) {
+        return setUserEnabled.setEnabled(acting(principal), new UserId(id), request.enabled())
                 .map(IamWebMapper::toProfile)
                 .map(ApiResponse::ok);
+    }
+
+    /**
+     * Réinitialise toute la progression d'un utilisateur (action destructive, SF-97d-2).
+     * Renvoie 204 ; le compte, les rôles, le profil, les notes et les favoris sont conservés.
+     */
+    @PostMapping("/{id}/reset-progression")
+    public Mono<ResponseEntity<Void>> resetProgression(@PathVariable UUID id) {
+        return resetProgression.reset(new UserId(id))
+                .thenReturn(ResponseEntity.noContent().build());
+    }
+
+    /** Administrateur courant : le sujet du JWT porte l'identifiant utilisateur. */
+    private UserId acting(Principal principal) {
+        return new UserId(UUID.fromString(principal.getName()));
     }
 
     private Set<RoleCode> parseRoles(List<String> codes) {

@@ -20,7 +20,7 @@ public class ChangeUserRolesService implements ChangeUserRolesUseCase {
     }
 
     @Override
-    public Mono<User> changeRoles(UserId id, Set<RoleCode> roles) {
+    public Mono<User> changeRoles(UserId actingUserId, UserId id, Set<RoleCode> roles) {
         if (roles == null || roles.isEmpty()) {
             return Mono.error(new BusinessRuleException(
                     "EMPTY_ROLES", "Un utilisateur doit avoir au moins un rôle."));
@@ -28,6 +28,32 @@ public class ChangeUserRolesService implements ChangeUserRolesUseCase {
         return users.findById(id)
                 .switchIfEmpty(Mono.error(new NotFoundException(
                         "USER_NOT_FOUND", "Utilisateur introuvable : " + id.value())))
-                .flatMap(user -> users.replaceRoles(id, roles).then(users.findById(id)));
+                .flatMap(user -> guard(actingUserId, user, roles)
+                        .then(users.replaceRoles(id, roles))
+                        .then(users.findById(id)));
+    }
+
+    /**
+     * Retrait du rôle ADMIN : interdit sur son propre compte (anti auto-rétrogradation) et
+     * interdit s'il retirerait le dernier administrateur actif (verrouillage de la plateforme).
+     */
+    private Mono<Void> guard(UserId actingUserId, User target, Set<RoleCode> roles) {
+        boolean removingAdmin = target.roles().contains(RoleCode.ADMIN)
+                && !roles.contains(RoleCode.ADMIN);
+        if (!removingAdmin) {
+            return Mono.empty();
+        }
+        if (target.id().equals(actingUserId)) {
+            return Mono.error(new BusinessRuleException(
+                    "SELF_DEMOTE", "Vous ne pouvez pas retirer votre propre rôle Admin."));
+        }
+        if (!target.enabled()) {
+            // Un admin déjà désactivé ne compte pas comme administrateur actif.
+            return Mono.empty();
+        }
+        return users.countEnabledAdmins().flatMap(count -> count <= 1
+                ? Mono.error(new BusinessRuleException(
+                        "LAST_ADMIN", "Impossible de retirer le rôle du dernier administrateur actif."))
+                : Mono.empty());
     }
 }

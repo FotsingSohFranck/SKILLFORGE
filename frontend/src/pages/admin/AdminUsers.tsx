@@ -7,9 +7,12 @@ import {
   ALL_ROLES,
   changeUserRoles,
   listUsers,
+  resetProgression,
+  setUserEnabled,
   type AdminUser,
   type Role,
 } from '../../api/admin'
+import { ApiError } from '../../api/types'
 import styles from './AdminUsers.module.css'
 
 const ROLE_LABEL: Record<string, string> = {
@@ -99,12 +102,16 @@ function RoleEditor({
 
 /** Gestion des utilisateurs (SF-97c) : lister, rechercher/filtrer, modifier les rôles. */
 export function AdminUsers() {
+  const toasts = useToasts()
   const meId = useAuth((s) => s.user?.id)
   const [users, setUsers] = useState<AdminUser[] | null>(null)
   const [error, setError] = useState(false)
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<string>('')
   const [editing, setEditing] = useState<string | null>(null)
+  const [toggling, setToggling] = useState<string | null>(null)
+  const [confirmReset, setConfirmReset] = useState<string | null>(null)
+  const [resetting, setResetting] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -116,10 +123,37 @@ export function AdminUsers() {
     }
   }, [])
 
-  const adminCount = useMemo(
-    () => (users ?? []).filter((u) => u.roles.includes('ADMIN')).length,
+  // Administrateurs *actifs* : seul ce décompte protège contre le verrouillage de la plateforme.
+  const enabledAdminCount = useMemo(
+    () => (users ?? []).filter((u) => u.enabled && u.roles.includes('ADMIN')).length,
     [users],
   )
+
+  async function doReset(user: AdminUser) {
+    setResetting(user.id)
+    try {
+      await resetProgression(user.id)
+      toasts.push('success', `Progression de ${user.displayName} réinitialisée.`)
+      setConfirmReset(null)
+    } catch (err) {
+      toasts.push('danger', err instanceof ApiError ? err.message : 'Réinitialisation impossible.')
+    } finally {
+      setResetting(null)
+    }
+  }
+
+  async function toggleEnabled(user: AdminUser) {
+    setToggling(user.id)
+    try {
+      const updated = await setUserEnabled(user.id, !user.enabled)
+      setUsers((prev) => (prev ?? []).map((u) => (u.id === updated.id ? updated : u)))
+      toasts.push('success', updated.enabled ? `${updated.displayName} activé.` : `${updated.displayName} désactivé.`)
+    } catch (err) {
+      toasts.push('danger', err instanceof ApiError ? err.message : 'Action impossible.')
+    } finally {
+      setToggling(null)
+    }
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -181,7 +215,9 @@ export function AdminUsers() {
           <ul className={styles.list}>
             {filtered.map((u) => {
               const isSelf = u.id === meId
-              const isLastAdmin = u.roles.includes('ADMIN') && adminCount <= 1
+              const isLastAdmin = u.enabled && u.roles.includes('ADMIN') && enabledAdminCount <= 1
+              // Désactivation interdite sur soi-même et sur le dernier admin actif (miroir du back).
+              const disableBlocked = u.enabled && (isSelf || isLastAdmin)
               return (
                 <li key={u.id} className={styles.row}>
                   <div className={styles.identity}>
@@ -210,15 +246,65 @@ export function AdminUsers() {
                         onSaved={applyUpdate}
                         onCancel={() => setEditing(null)}
                       />
+                    ) : confirmReset === u.id ? (
+                      <div className={styles.confirm}>
+                        <span className={styles.confirmText}>
+                          Effacer toute la progression de <strong>{u.displayName}</strong> ? Cette
+                          action est irréversible.
+                        </span>
+                        <div className={styles.actions}>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => doReset(u)}
+                            disabled={resetting !== null}
+                          >
+                            {resetting === u.id ? 'Réinitialisation…' : 'Oui, réinitialiser'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setConfirmReset(null)}
+                            disabled={resetting !== null}
+                          >
+                            Annuler
+                          </Button>
+                        </div>
+                      </div>
                     ) : (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => setEditing(u.id)}
-                        disabled={editing !== null}
-                      >
-                        Modifier les rôles
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setEditing(u.id)}
+                          disabled={editing !== null || toggling !== null}
+                        >
+                          Modifier les rôles
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={u.enabled ? 'danger' : 'primary'}
+                          onClick={() => toggleEnabled(u)}
+                          disabled={toggling !== null || editing !== null || disableBlocked}
+                          title={
+                            disableBlocked
+                              ? isSelf
+                                ? 'Vous ne pouvez pas désactiver votre propre compte.'
+                                : 'Impossible de désactiver le dernier administrateur actif.'
+                              : undefined
+                          }
+                        >
+                          {u.enabled ? 'Désactiver' : 'Activer'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setConfirmReset(u.id)}
+                          disabled={editing !== null || toggling !== null}
+                        >
+                          Réinitialiser
+                        </Button>
+                      </>
                     )}
                   </div>
                 </li>

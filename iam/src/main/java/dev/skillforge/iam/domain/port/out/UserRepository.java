@@ -25,6 +25,9 @@ public interface UserRepository {
     /** Liste tous les utilisateurs (administration). */
     Flux<User> findAll();
 
+    /** Nombre d'administrateurs actifs (rôle ADMIN et compte activé) — garde-fou « dernier admin ». */
+    Mono<Long> countEnabledAdmins();
+
     /** Remplace l'ensemble des rôles d'un utilisateur. */
     Mono<Void> replaceRoles(UserId id, Set<RoleCode> roles);
 

@@ -9,5 +9,10 @@ import java.util.Set;
 
 /** Remplacer les rôles d'un utilisateur (administration). */
 public interface ChangeUserRolesUseCase {
-    Mono<User> changeRoles(UserId id, Set<RoleCode> roles);
+
+    /**
+     * @param actingUserId administrateur à l'origine de l'action (pour les garde-fous anti
+     *                     auto-rétrogradation et « dernier administrateur »)
+     */
+    Mono<User> changeRoles(UserId actingUserId, UserId id, Set<RoleCode> roles);
 }

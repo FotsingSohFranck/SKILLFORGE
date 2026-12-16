@@ -80,6 +80,19 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     @Override
+    public Mono<Long> countEnabledAdmins() {
+        return db.sql("""
+                        SELECT count(*) FROM users u
+                        JOIN user_roles ur ON ur.user_id = u.id
+                        JOIN roles r ON r.id = ur.role_id
+                        WHERE r.code = 'ADMIN' AND u.enabled = true
+                        """)
+                .map((row, meta) -> row.get(0, Long.class))
+                .one()
+                .defaultIfEmpty(0L);
+    }
+
+    @Override
     public Mono<Void> replaceRoles(UserId id, Set<RoleCode> roles) {
         return db.sql("DELETE FROM user_roles WHERE user_id = :uid")
                 .bind("uid", id.value())
