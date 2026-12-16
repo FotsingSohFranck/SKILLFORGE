@@ -31,9 +31,9 @@ import { NotFoundPage } from './pages'
 import { AdminLayout } from './pages/admin/AdminLayout'
 import { AdminDashboard } from './pages/admin/AdminDashboard'
 import { AdminUsers } from './pages/admin/AdminUsers'
-import { AdminComingSoon } from './pages/admin/AdminSections'
 import { AdminContent } from './pages/admin/AdminContent'
 import { AdminEvaluations } from './pages/admin/AdminEvaluations'
+import { AdminAnalytics } from './pages/admin/AdminAnalytics'
 
 /** Sections de premier niveau (atteintes par la barre latérale) : ce sont des pairs. */
 function isPeer(path: string): boolean {
@@ -148,10 +148,7 @@ function AnimatedRoutes() {
               <Route path="utilisateurs" element={<AdminUsers />} />
               <Route path="contenu" element={<AdminContent />} />
               <Route path="evaluations" element={<AdminEvaluations />} />
-              <Route
-                path="analytics"
-                element={<AdminComingSoon title="Analytics" storyRef="SF-100" />}
-              />
+              <Route path="analytics" element={<AdminAnalytics />} />
             </Route>
           </Route>
           <Route path="*" element={<NotFoundPage />} />

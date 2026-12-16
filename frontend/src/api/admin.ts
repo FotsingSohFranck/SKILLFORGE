@@ -146,6 +146,45 @@ export function getInventory(slug: string): Promise<InventoryReport> {
   return apiFetch<InventoryReport>('GET', `/admin/evaluations/inventory?slug=${encodeURIComponent(slug)}`)
 }
 
+// --- Analytics admin (SF-100) ---
+
+export interface RoadmapAnalytics {
+  slug: string
+  title: string
+  certification: boolean
+  enrollments: number
+  avgProgress: number
+  completed: number
+  dropouts: number
+}
+
+export interface ExamAnalytics {
+  title: string
+  attempts: number
+  passed: number
+  passRate: number
+  avgScorePct: number
+}
+
+export interface LearnerAnalytics {
+  displayName: string
+  enrollments: number
+  avgProgress: number
+  masteryPassed: number
+}
+
+export function getAnalyticsRoadmaps(): Promise<RoadmapAnalytics[]> {
+  return apiFetch<RoadmapAnalytics[]>('GET', '/admin/analytics/roadmaps')
+}
+
+export function getAnalyticsExams(): Promise<ExamAnalytics[]> {
+  return apiFetch<ExamAnalytics[]>('GET', '/admin/analytics/exams')
+}
+
+export function getAnalyticsLearners(): Promise<LearnerAnalytics[]> {
+  return apiFetch<LearnerAnalytics[]>('GET', '/admin/analytics/learners')
+}
+
 export type SystemHealth = 'UP' | 'DOWN' | 'UNKNOWN'
 
 /**
