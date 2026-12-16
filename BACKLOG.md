@@ -2015,9 +2015,16 @@ le tout déterministe, versionné et rejouable.
         BeanNameCollisionTest) ; e2e vérifié : import du parcours **docker** = 109 ressources
         (1+16+60+32), 0 échec, HTTP 200 ; garde-fous 401/403/200.
         **Reste au découpage** : 98a-2 (final-challenges, maîtrise, pratiques, examens), 98a-3 (front).
-    - [ ] **SF-98a-2 — Orchestrateur : types restants**
-        Ajout final-challenges, maîtrise, pratiques, examens (résolutions nodeId depuis slug,
-        certif/domaines, questions MCQ). e2e sur un parcours de certif.
+    - [x] **SF-98a-2 — Orchestrateur : types restants**
+        Ajoutés à l'orchestrateur : **Final Challenges** (`ScenarioDefinition`, nœud résolu depuis
+        `nodeSlug`), **épreuves de maîtrise** (`MasteryImport`, nœud depuis slug), **épreuves
+        pratiques** (`PracticalTaskImport`, nœud depuis slug ; défauts timeout 900 / non requise),
+        **examens** (`ExamImport` : id = `uuidv5(exam:slug:title)`, certification + domaines résolus
+        une fois, items MCQ reliés à une question de quiz existante via `uuidv5(quiz:…)` + index,
+        items TASK portés tels quels). Bundle étendu (4 types), 6 use cases injectés en plus.
+        7 tests `app` verts (happy path couvrant les 8 types + résolution MCQ). **e2e** : import
+        **kcna** = 68 ressources (15 FC, 15 maîtrises, 1 examen MCQ), 0 échec ; import **backend**
+        = 297 ressources (3 pratiques, 62 défis…), 0 échec ; HTTP 200.
     - [ ] **SF-98a-3 — Écran d'import front**
         Upload du bundle (ou coller JSON), appel de l'orchestrateur, rapport succès/erreurs lisible.
         **DoD SF-98a** : import d'un parcours réel de bout en bout via l'UI.

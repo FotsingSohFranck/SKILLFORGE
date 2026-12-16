@@ -1,8 +1,13 @@
 package dev.skillforge.app.importing.domain;
 
 import dev.skillforge.catalogue.domain.port.in.RoadmapImport;
+import dev.skillforge.challenge.domain.model.ChallengeMode;
+import dev.skillforge.challenge.domain.model.CriticalCondition;
+import dev.skillforge.challenge.domain.model.ScenarioNode;
+import dev.skillforge.evaluation.domain.port.in.MasteryImport;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Bundle d'import d'un parcours complet (image de {@code loadParcoursDocs} du pipeline Node).
@@ -17,7 +22,11 @@ public record ParcoursBundle(
         RoadmapImport roadmap,
         List<NodeContentDoc> contents,
         List<QuizDoc> quizzes,
-        List<ChallengeDoc> challenges) {
+        List<ChallengeDoc> challenges,
+        List<FinalChallengeDoc> finalChallenges,
+        List<MasteryDoc> masteryTests,
+        List<PracticalDoc> practicals,
+        List<ExamDoc> exams) {
 
     /** Contenu d'un nœud, référencé par le slug du nœud. */
     public record NodeContentDoc(String node, List<LessonDoc> lessons) {
@@ -69,5 +78,78 @@ public record ParcoursBundle(
             String solution,
             List<String> keyPoints,
             String language) {
+    }
+
+    /**
+     * Final Challenge (scénario de fin de nœud) authoré : image de {@code ScenarioDefinition}, mais
+     * le nœud est référencé par {@code nodeSlug} (résolu en UUID à l'import).
+     */
+    public record FinalChallengeDoc(
+            String nodeSlug,
+            String scenarioKey,
+            String title,
+            String objective,
+            String briefing,
+            List<String> competencies,
+            Map<String, Integer> competencyWeights,
+            int passThreshold,
+            int renforceThreshold,
+            String initialNodeId,
+            List<ScenarioNode> nodes,
+            List<CriticalCondition> criticalConditions,
+            ChallengeMode mode,
+            String introConcept) {
+    }
+
+    /** Épreuve de maîtrise authorée : image de {@code MasteryImport}, nœud référencé par slug. */
+    public record MasteryDoc(
+            String node,
+            String ref,
+            String title,
+            String objective,
+            String introConcept,
+            Integer passTarget,
+            Integer masteryPerCompetency,
+            Integer remediationBurst,
+            Integer maxWrong,
+            List<MasteryImport.CompetencyImport> competencies,
+            List<MasteryImport.QuestionImport> questions) {
+    }
+
+    /** Épreuve pratique (lab) authorée, nœud référencé par slug. */
+    public record PracticalDoc(
+            String node,
+            String title,
+            String image,
+            String instructions,
+            String workspaceSeed,
+            String validationRef,
+            Integer timeoutSeconds,
+            Boolean requiresPractical,
+            String expectedPath) {
+    }
+
+    /** Examen blanc authoré (certification). Items référençant domaines (nom) et questions MCQ (ref + index). */
+    public record ExamDoc(
+            String title,
+            String format,
+            Integer durationMinutes,
+            Double passingScore,
+            List<ExamItemDoc> items) {
+    }
+
+    /**
+     * Item d'examen authoré. {@code MCQ} : question résolue via {@code quizRef} + {@code questionIndex} ;
+     * {@code TASK} : {@code prompt} + {@code taskSolution}.
+     */
+    public record ExamItemDoc(
+            String domain,
+            String kind,
+            String quizRef,
+            Integer questionIndex,
+            String prompt,
+            String taskSolution,
+            Double points,
+            Integer position) {
     }
 }

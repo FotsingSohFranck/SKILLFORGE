@@ -30,6 +30,11 @@ final class DeterministicUuids {
         return v5("challenge:" + slug + ":" + node + ":" + title);
     }
 
+    /** Id d'un examen blanc (slug de parcours, titre). */
+    static UUID examId(String slug, String title) {
+        return v5("exam:" + slug + ":" + title);
+    }
+
     static UUID v5(String name) {
         try {
             MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
