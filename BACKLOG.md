@@ -1951,11 +1951,18 @@ le tout déterministe, versionné et rejouable.
         Évaluations…), protégé `RequireRole ADMIN` (déjà en place sur la route). Remplace la
         `AdminPage` placeholder. Les sections non encore livrées affichent un état « à venir ».
         DoD : build front, rendu vérifié navigateur en tant qu'ADMIN, 403/redirection si non-admin.
-    - [ ] **SF-97b — Dashboard admin (compteurs + santé)**
-        Vue d'accueil : compteurs globaux (utilisateurs, parcours, nœuds, leçons, questions
-        quiz/maîtrise/examens, défis), statut système (`/actuator/health`). Nécessite un endpoint
-        back de stats agrégées en lecture seule (`GET /api/v1/admin/stats`, ADMIN).
-        DoD : endpoint testé (IT), chiffres cohérents avec la base, rendu vérifié.
+    - [x] **SF-97b — Dashboard admin (compteurs + santé)**
+        Vue d'accueil : compteurs globaux (utilisateurs par rôle, parcours, nœuds, leçons,
+        questions quiz/examens, banques de maîtrise, Final Challenges), statut système
+        (`/actuator/health`). Endpoint `GET /api/v1/admin/stats` (ADMIN) dans le contexte
+        `analytics` (use case + port + adaptateur R2DBC agrégeant 11 `COUNT(*)` en une requête).
+        IT Testcontainers vert ; chiffres vérifiés = base (users 4, roadmaps 18, nodes 315,
+        lessons 897, quiz 3112, exam 18, mastery 309, FC 312) ; dashboard vérifié navigateur ;
+        proxy Nginx `/actuator/health` ajouté ; accès 403 apprenant / 401 anonyme.
+        **Dette archi (assumée)** : l'adaptateur lit directement les tables des autres contextes
+        au lieu de passer par des ports d'agrégation exposés par chaque contexte
+        (ARCHITECTURE.md §analytics L73). Choix produit pour rester proportionné ; même pattern
+        que `LearningCatalogAdapter`. À revisiter si les besoins analytics se densifient (SF-100).
     - [ ] **SF-97c — Gestion des utilisateurs (front)**
         Liste paginée + recherche (email/nom/rôle) via `GET /api/v1/admin/users` ; détail d'un
         utilisateur (rôles, progression/XP/niveau, dernière connexion) ; **changement de rôles**
