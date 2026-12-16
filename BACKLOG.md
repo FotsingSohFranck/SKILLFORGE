@@ -1963,11 +1963,16 @@ le tout déterministe, versionné et rejouable.
         au lieu de passer par des ports d'agrégation exposés par chaque contexte
         (ARCHITECTURE.md §analytics L73). Choix produit pour rester proportionné ; même pattern
         que `LearningCatalogAdapter`. À revisiter si les besoins analytics se densifient (SF-100).
-    - [ ] **SF-97c — Gestion des utilisateurs (front)**
-        Liste paginée + recherche (email/nom/rôle) via `GET /api/v1/admin/users` ; détail d'un
-        utilisateur (rôles, progression/XP/niveau, dernière connexion) ; **changement de rôles**
-        via `PUT` existant. DoD : vérifié navigateur (lister, filtrer, changer un rôle, garde-fou
-        anti auto-rétrogradation du dernier admin).
+    - [x] **SF-97c — Gestion des utilisateurs (front)**
+        Liste (`GET /api/v1/admin/users`, renvoyée en entier → filtrage client), recherche
+        email/nom + filtre par rôle, **changement de rôles** via le `PUT` existant (éditeur de
+        rôles en ligne, toast de confirmation). Garde-fou front : la case Admin est verrouillée
+        pour soi-même et pour le dernier admin (anti auto-rétrogradation). Vérifié navigateur :
+        lister, rechercher (« 2 sur 4 »), changer un rôle (persisté en base), garde-fou affiché.
+        **Dettes** : (1) le détail XP/niveau/dernière connexion n'est pas livré — non exposé par
+        le DTO IAM (nécessiterait un agrégat cross-contexte) ; (2) le garde-fou « dernier admin »
+        n'est que **front** — l'invariant autoritatif côté back reste à ajouter (à faire avec
+        SF-97d qui touche déjà le back, ou en story dédiée).
     - [ ] **SF-97d — Activer/désactiver un compte + reset progression** *(back à ajouter)*
         Champ `active`/`status` sur `users` (migration Flyway) + use case + endpoints ADMIN.
         Front : bascule activer/désactiver, action « réinitialiser la progression » (confirmée).

@@ -20,6 +20,29 @@ export function getAdminStats(): Promise<AdminStats> {
   return apiFetch<AdminStats>('GET', '/admin/stats')
 }
 
+/** Rôles applicatifs (cf. RoleCode côté back). */
+export const ALL_ROLES = ['LEARNER', 'INSTRUCTOR', 'ADMIN'] as const
+export type Role = (typeof ALL_ROLES)[number]
+
+/** Utilisateur vu par l'administration (profil IAM). */
+export interface AdminUser {
+  id: string
+  email: string
+  displayName: string
+  enabled: boolean
+  roles: string[]
+}
+
+/** GET /api/v1/admin/users — liste complète (filtrage/recherche côté client). */
+export function listUsers(): Promise<AdminUser[]> {
+  return apiFetch<AdminUser[]>('GET', '/admin/users')
+}
+
+/** PUT /api/v1/admin/users/{id}/roles — remplace l'ensemble des rôles. */
+export function changeUserRoles(id: string, roles: string[]): Promise<AdminUser> {
+  return apiFetch<AdminUser>('PUT', `/admin/users/${id}/roles`, { roles })
+}
+
 export type SystemHealth = 'UP' | 'DOWN' | 'UNKNOWN'
 
 /**

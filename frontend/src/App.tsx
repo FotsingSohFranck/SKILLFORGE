@@ -30,6 +30,7 @@ import { RoadmapPage } from './pages/RoadmapPage'
 import { NotFoundPage } from './pages'
 import { AdminLayout } from './pages/admin/AdminLayout'
 import { AdminDashboard } from './pages/admin/AdminDashboard'
+import { AdminUsers } from './pages/admin/AdminUsers'
 import { AdminComingSoon } from './pages/admin/AdminSections'
 
 /** Sections de premier niveau (atteintes par la barre latérale) : ce sont des pairs. */
@@ -142,10 +143,7 @@ function AnimatedRoutes() {
           <Route element={<RequireRole role="ADMIN" />}>
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminDashboard />} />
-              <Route
-                path="utilisateurs"
-                element={<AdminComingSoon title="Utilisateurs" storyRef="SF-97c" />}
-              />
+              <Route path="utilisateurs" element={<AdminUsers />} />
               <Route
                 path="contenu"
                 element={<AdminComingSoon title="Contenu" storyRef="SF-98" />}
