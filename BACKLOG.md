@@ -22,7 +22,9 @@
 | **Lot 3** | Frontend React | P10–P13 | ✅ terminé |
 | **Lot 4** | Contenu, déploiement & qualité | P14–P16 | 🚧 déploiement + contenu faits ; **CI (SF-42)** à faire |
 | **Lot 5** | Lab exécutable (évaluation pratique par conteneur) | SF-91 | 🚧 SF-91a→g faits ; SF-91h gelé |
-| **Lot 6** | Final Challenge (évaluation finale immersive) | SF-92 | ⬜ à faire (socle SF-92a = prochain) |
+| **Lot 6** | Final Challenge + épreuve de maîtrise | SF-92–95 | 🚧 SF-92 (cœur a→e), SF-93, SF-94 faits ; SF-92f–h gelés ; SF-95 pilote livré, généralisation (SF-95e) à faire |
+| **Lot 7** | Carnet de notes personnel | SF-96 | ✅ terminé |
+| **Lot 8** | Partie Administration (console admin) | SF-97–102 | 🚧 SF-100 / SF-101 / SF-102 ✅ ; SF-97 / SF-98 / SF-99 livrés (marqueurs d'épic à clore) |
 
 ---
 
@@ -1642,7 +1644,7 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
 > serveur fait foi ; immersion et IA en renfort, jamais autorité de notation).
 > Les critères AC-01→AC-18 de la spec §20 sont répartis par tranche ci-dessous.
 
-- ⬜ **SF-92 — Épic : Final Challenge (mission simulée à parcours dynamique)**
+- 🚧 **SF-92 — Épic : Final Challenge (mission simulée à parcours dynamique)** — cœur livré (SF-92a→e ✅) ; SF-92f/g/h gelés
   - **Objectif** : vérifier que l'apprenant **mobilise** ses acquis dans une situation
     globale et évolutive (décisions successives → état de simulation → conséquences →
     transition), avec score par compétence, conditions éliminatoires et bilan.
