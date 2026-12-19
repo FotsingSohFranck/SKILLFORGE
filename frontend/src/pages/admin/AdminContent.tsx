@@ -20,6 +20,91 @@ const TYPE_LABEL: Record<string, string> = {
 
 const labelFor = (type: string) => TYPE_LABEL[type] ?? type
 
+/**
+ * Gabarit minimal d'un bundle d'import, valide au regard du validateur back (roadmap STANDARD +
+ * 1 phase + 1 nœud + 1 leçon + 1 quiz avec une bonne réponse). Sert d'exemple téléchargeable : il
+ * illustre la structure attendue et peut être importé tel quel (en dry-run) sans erreur. Les listes
+ * d'évaluations avancées (défis, Final Challenges, maîtrise, pratiques, examens) sont laissées vides.
+ */
+const EXAMPLE_BUNDLE = {
+  roadmap: {
+    slug: 'exemple-parcours',
+    title: "Parcours d'exemple",
+    summary: "Modèle minimal illustrant la structure d'un bundle d'import SkillForge.",
+    kind: 'STANDARD',
+    position: 999,
+    phases: [{ title: 'Fondations', position: 1 }],
+    nodes: [
+      {
+        slug: 'exemple-noeud',
+        title: 'Premier nœud',
+        summary: "Un nœud d'exemple rattaché à la phase « Fondations ».",
+        phase: 'Fondations',
+        importance: 'CORE',
+        estimatedMinutes: 30,
+        position: 1,
+        examDomains: [],
+      },
+    ],
+    edges: [],
+  },
+  contents: [
+    {
+      node: 'exemple-noeud',
+      lessons: [
+        {
+          slug: 'intro',
+          title: 'Introduction',
+          position: 1,
+          sections: [
+            { type: 'TEXT', position: 1, title: 'Bienvenue', body: 'Contenu de la leçon en **Markdown**.' },
+            { type: 'QUIZ', position: 2, quizRef: 'quiz-exemple' },
+          ],
+        },
+      ],
+    },
+  ],
+  quizzes: [
+    {
+      ref: 'quiz-exemple',
+      node: 'exemple-noeud',
+      lesson: 'intro',
+      title: "Quiz d'exemple",
+      description: 'Vérifie la compréhension de la leçon.',
+      questions: [
+        {
+          type: 'SINGLE',
+          prompt: 'Quelle option est correcte ?',
+          justification: "L'option B est la bonne réponse.",
+          position: 1,
+          options: [
+            { label: 'Option A', correct: false, position: 1 },
+            { label: 'Option B', correct: true, position: 2 },
+          ],
+        },
+      ],
+    },
+  ],
+  challenges: [],
+  finalChallenges: [],
+  masteryTests: [],
+  practicals: [],
+  exams: [],
+}
+
+/** Déclenche le téléchargement du gabarit d'exemple comme fichier JSON. */
+function downloadExample() {
+  const blob = new Blob([JSON.stringify(EXAMPLE_BUNDLE, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'bundle-exemple.json'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
 interface TypeCount {
   type: string
   ok: number
@@ -119,15 +204,29 @@ export function AdminContent() {
         </p>
 
         <div className={styles.controls}>
+          {/* Input natif masqué, déclenché par un bouton charté (le rendu par défaut du navigateur
+              ne respecte pas la charte). */}
           <input
             ref={fileRef}
             type="file"
             accept="application/json,.json"
-            className={styles.file}
+            className={styles.hiddenFile}
             onChange={(e) => onFile(e.target.files?.[0])}
             disabled={running !== null}
             aria-label="Fichier bundle JSON"
           />
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={running !== null}
+          >
+            Choisir un fichier…
+          </Button>
+          <Button variant="ghost" size="sm" type="button" onClick={downloadExample}>
+            Télécharger un exemple
+          </Button>
           {raw && (
             <span className={styles.fileInfo}>
               {fileName ? `${fileName} · ` : ''}
@@ -138,6 +237,14 @@ export function AdminContent() {
             </span>
           )}
         </div>
+
+        <p className={styles.legend}>
+          Le bundle regroupe, en un seul JSON&nbsp;: <code>roadmap</code> (parcours, phases, nœuds,
+          arêtes), <code>contents</code> (leçons et sections), <code>quizzes</code>, et les évaluations
+          optionnelles (<code>challenges</code>, <code>finalChallenges</code>, <code>masteryTests</code>,
+          <code>practicals</code>, <code>exams</code>). Le fichier d'exemple fournit un gabarit minimal
+          valide à adapter.
+        </p>
 
         {!fileName && (
           <textarea

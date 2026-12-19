@@ -23,20 +23,23 @@ function tabClass({ isActive }: { isActive: boolean }): string {
 export function AdminLayout() {
   return (
     <div className={styles.page}>
-      <header className={styles.head}>
-        <h1 className={styles.title}>Administration</h1>
-        <p className={styles.subtitle}>
-          Console réservée aux administrateurs : utilisateurs, contenu, évaluations et supervision.
-        </p>
-      </header>
+      {/* En-tête + onglets collants (sous le header global) : seul le contenu défile dessous. */}
+      <div className={styles.topbar}>
+        <header className={styles.head}>
+          <h1 className={styles.title}>Administration</h1>
+          <p className={styles.subtitle}>
+            Console réservée aux administrateurs : utilisateurs, contenu, évaluations et supervision.
+          </p>
+        </header>
 
-      <nav className={styles.tabs} aria-label="Sections d'administration">
-        {SECTIONS.map((s) => (
-          <NavLink key={s.to} to={s.to} end={s.end} className={tabClass}>
-            {s.label}
-          </NavLink>
-        ))}
-      </nav>
+        <nav className={styles.tabs} aria-label="Sections d'administration">
+          {SECTIONS.map((s) => (
+            <NavLink key={s.to} to={s.to} end={s.end} className={tabClass}>
+              {s.label}
+            </NavLink>
+          ))}
+        </nav>
+      </div>
 
       <div className={styles.body}>
         <Outlet />

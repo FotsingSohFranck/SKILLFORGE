@@ -2115,3 +2115,16 @@ le tout déterministe, versionné et rejouable.
     - [ ] File de **modération** : signalements d'apprenants « question erronée ».
         *Déféré : feature **à deux côtés** — il faut d'abord un flux apprenant « signaler une question »
         (hors périmètre admin) avant la file de modération admin ; story dédiée.*
+
+### SF-102 — Cohérence charte & ergonomie de la console admin
+
+- ✅ **SF-102 — Polish charte & ergonomie (front)**
+    - [x] **Import** : sélecteur de fichier natif remplacé par un bouton charté (`<Button>`) déclenchant
+      un input masqué (accessibilité préservée) ; bouton **« Télécharger un exemple »** générant un
+      gabarit minimal valide (`bundle-exemple.json`) + légende de structure du bundle.
+    - [x] **Sticky** : titre « Administration » + onglets regroupés dans un bandeau collant
+      (`position: sticky; top: var(--header-h)`), fond opaque + filet bas ; seul le contenu défile.
+    - [x] **Transitions** : `.tab` aligné sur les tokens de mouvement (`--dur-fast / --ease-standard`)
+      (seule transition en dur du CSS admin).
+    - [x] **Évaluations** : `<select>` parcours charté (appearance:none + chevron SVG custom, hover accent).
+    - Front seul (aucun changement back). Vérifié au navigateur (import, sticky au scroll, select).
