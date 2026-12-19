@@ -5,9 +5,11 @@ import {
   getAnalyticsRoadmaps,
   getAnalyticsExams,
   getAnalyticsLearners,
+  getAnalyticsFailedQuestions,
   type RoadmapAnalytics,
   type ExamAnalytics,
   type LearnerAnalytics,
+  type FailedQuestion,
 } from '../../api/admin'
 import styles from './AdminAnalytics.module.css'
 
@@ -23,13 +25,20 @@ export function AdminAnalytics() {
   const [roadmaps, setRoadmaps] = useState<RoadmapAnalytics[] | null>(null)
   const [exams, setExams] = useState<ExamAnalytics[] | null>(null)
   const [learners, setLearners] = useState<LearnerAnalytics[] | null>(null)
+  const [failed, setFailed] = useState<FailedQuestion[] | null>(null)
 
   useEffect(() => {
-    Promise.all([getAnalyticsRoadmaps(), getAnalyticsExams(), getAnalyticsLearners()])
-      .then(([r, e, l]) => {
+    Promise.all([
+      getAnalyticsRoadmaps(),
+      getAnalyticsExams(),
+      getAnalyticsLearners(),
+      getAnalyticsFailedQuestions(),
+    ])
+      .then(([r, e, l, f]) => {
         setRoadmaps(r)
         setExams(e)
         setLearners(l)
+        setFailed(f)
       })
       .catch(() => toasts.push('danger', 'Impossible de charger les statistiques.'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,6 +144,44 @@ export function AdminAnalytics() {
                 <tr>
                   <td colSpan={4} className={styles.empty}>
                     Aucun apprenant pour l'instant.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card title="Questions les plus ratées">
+        <p className={styles.intro}>
+          Questions de quiz au plus fort taux d'échec (≥ 3 réponses enregistrées). Utile pour repérer
+          un énoncé ambigu ou une notion mal expliquée.
+        </p>
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th className={styles.left}>Question</th>
+                <th className={styles.left}>Quiz</th>
+                <th>Réponses</th>
+                <th>Échecs</th>
+                <th>Taux d'échec</th>
+              </tr>
+            </thead>
+            <tbody>
+              {failed?.map((q, i) => (
+                <tr key={`${q.quizTitle}-${i}`}>
+                  <td className={styles.left}>{q.prompt}</td>
+                  <td className={styles.left}>{q.quizTitle}</td>
+                  <td>{q.attempts}</td>
+                  <td>{q.failures}</td>
+                  <td data-warn={q.failureRate >= 0.5}>{pct(q.failureRate * 100)}</td>
+                </tr>
+              ))}
+              {failed && failed.length === 0 && (
+                <tr>
+                  <td colSpan={5} className={styles.empty}>
+                    Pas encore assez de réponses enregistrées.
                   </td>
                 </tr>
               )}

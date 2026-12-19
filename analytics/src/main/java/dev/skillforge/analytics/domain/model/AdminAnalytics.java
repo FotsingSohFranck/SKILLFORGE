@@ -36,4 +36,16 @@ public final class AdminAnalytics {
             double avgProgress,
             long masteryPassed) {
     }
+
+    /**
+     * Questions de quiz les plus ratées (SF-100) : agrégat des réponses persistées
+     * ({@code attempt_answers}). {@code failureRate} ∈ [0,1] = échecs / tentatives.
+     */
+    public record MostFailedQuestion(
+            String prompt,
+            String quizTitle,
+            long attempts,
+            long failures,
+            double failureRate) {
+    }
 }

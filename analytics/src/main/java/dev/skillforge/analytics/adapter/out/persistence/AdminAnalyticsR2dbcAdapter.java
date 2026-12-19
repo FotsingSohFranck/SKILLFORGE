@@ -2,6 +2,7 @@ package dev.skillforge.analytics.adapter.out.persistence;
 
 import dev.skillforge.analytics.domain.model.AdminAnalytics.ExamAnalytics;
 import dev.skillforge.analytics.domain.model.AdminAnalytics.LearnerAnalytics;
+import dev.skillforge.analytics.domain.model.AdminAnalytics.MostFailedQuestion;
 import dev.skillforge.analytics.domain.model.AdminAnalytics.RoadmapAnalytics;
 import dev.skillforge.analytics.domain.port.out.AdminAnalyticsPort;
 import io.r2dbc.spi.Row;
@@ -62,6 +63,22 @@ public class AdminAnalyticsR2dbcAdapter implements AdminAnalyticsPort {
             LIMIT 200
             """;
 
+    // Questions de quiz les plus ratées : agrégat des réponses persistées (attempt_answers).
+    // On ne retient que les questions ayant au moins 3 réponses pour éviter le bruit statistique.
+    private static final String FAILED_QUESTIONS_SQL = """
+            SELECT q.prompt AS prompt, z.title AS quiz_title,
+                   count(aa.id) AS attempts,
+                   count(aa.id) FILTER (WHERE aa.is_correct = false) AS failures
+            FROM attempt_answers aa
+            JOIN questions q ON q.id = aa.question_id
+            JOIN quizzes z ON z.id = q.quiz_id
+            GROUP BY q.id, q.prompt, z.title
+            HAVING count(aa.id) >= 3
+            ORDER BY (count(aa.id) FILTER (WHERE aa.is_correct = false))::double precision
+                     / nullif(count(aa.id), 0) DESC, attempts DESC
+            LIMIT 20
+            """;
+
     private final DatabaseClient db;
 
     public AdminAnalyticsR2dbcAdapter(DatabaseClient db) {
@@ -98,6 +115,17 @@ public class AdminAnalyticsR2dbcAdapter implements AdminAnalyticsPort {
                 count(row, "enrollments"),
                 dbl(row, "avg_progress"),
                 count(row, "mastery_passed"))).all();
+    }
+
+    @Override
+    public Flux<MostFailedQuestion> mostFailedQuestions() {
+        return db.sql(FAILED_QUESTIONS_SQL).map((row, meta) -> {
+            long attempts = count(row, "attempts");
+            long failures = count(row, "failures");
+            double failureRate = attempts > 0 ? (double) failures / attempts : 0.0;
+            return new MostFailedQuestion(row.get("prompt", String.class),
+                    row.get("quiz_title", String.class), attempts, failures, failureRate);
+        }).all();
     }
 
     private static long count(Row row, String column) {

@@ -2,6 +2,7 @@ package dev.skillforge.analytics.application;
 
 import dev.skillforge.analytics.domain.model.AdminAnalytics.ExamAnalytics;
 import dev.skillforge.analytics.domain.model.AdminAnalytics.LearnerAnalytics;
+import dev.skillforge.analytics.domain.model.AdminAnalytics.MostFailedQuestion;
 import dev.skillforge.analytics.domain.model.AdminAnalytics.RoadmapAnalytics;
 import dev.skillforge.analytics.domain.port.in.GetAdminAnalyticsUseCase;
 import dev.skillforge.analytics.domain.port.out.AdminAnalyticsPort;
@@ -29,5 +30,10 @@ public class AdminAnalyticsService implements GetAdminAnalyticsUseCase {
     @Override
     public Flux<LearnerAnalytics> byLearner() {
         return port.byLearner();
+    }
+
+    @Override
+    public Flux<MostFailedQuestion> mostFailedQuestions() {
+        return port.mostFailedQuestions();
     }
 }

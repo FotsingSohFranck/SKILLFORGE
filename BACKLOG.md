@@ -2088,11 +2088,12 @@ le tout déterministe, versionné et rejouable.
 
 ### SF-100 — Épic P2 : Analytics admin
 
-- 🚧 **SF-100 — Épic : tableaux de bord (exposer le contexte `analytics`)**
+- ✅ **SF-100 — Épic : tableaux de bord (exposer le contexte `analytics`)**
     - [x] Par parcours : inscriptions, progression moyenne, **complétions** et **abandons** (inactifs > 30 j).
     - [x] Par évaluation : tentatives, **taux de réussite**, score moyen (par examen blanc).
-        *Dette : « questions les plus ratées » non faite — nécessite une persistance des réponses
-        par question (non disponible aujourd'hui) ; à ouvrir en story dédiée.*
+        *Dette résolue (SF-100 dette) : « questions les plus ratées » ajoutée — les réponses par
+        question étaient déjà persistées (`attempt_answers.is_correct`), seule manquait l'agrégation.
+        Endpoint `GET /api/v1/admin/analytics/failed-questions` + tableau front (≥ 3 réponses).*
     - [x] Par apprenant : parcours suivis, progression moyenne, **maîtrises acquises** (200 max).
     - Back : contexte `analytics` étendu (`GetAdminAnalyticsUseCase` + adaptateur R2DBC, dette de
       lecture cross-tables assumée comme SF-97b) ; endpoints `GET /api/v1/admin/analytics/{roadmaps|exams|learners}`.

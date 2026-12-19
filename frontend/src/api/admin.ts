@@ -185,6 +185,18 @@ export function getAnalyticsLearners(): Promise<LearnerAnalytics[]> {
   return apiFetch<LearnerAnalytics[]>('GET', '/admin/analytics/learners')
 }
 
+export interface FailedQuestion {
+  prompt: string
+  quizTitle: string
+  attempts: number
+  failures: number
+  failureRate: number
+}
+
+export function getAnalyticsFailedQuestions(): Promise<FailedQuestion[]> {
+  return apiFetch<FailedQuestion[]>('GET', '/admin/analytics/failed-questions')
+}
+
 // --- Journal d'audit admin (SF-101) ---
 
 export interface AdminAuditEntry {

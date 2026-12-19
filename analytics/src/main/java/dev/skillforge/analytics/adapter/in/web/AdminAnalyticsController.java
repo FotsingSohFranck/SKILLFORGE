@@ -2,6 +2,7 @@ package dev.skillforge.analytics.adapter.in.web;
 
 import dev.skillforge.analytics.domain.model.AdminAnalytics.ExamAnalytics;
 import dev.skillforge.analytics.domain.model.AdminAnalytics.LearnerAnalytics;
+import dev.skillforge.analytics.domain.model.AdminAnalytics.MostFailedQuestion;
 import dev.skillforge.analytics.domain.model.AdminAnalytics.RoadmapAnalytics;
 import dev.skillforge.analytics.domain.port.in.GetAdminAnalyticsUseCase;
 import dev.skillforge.common.api.ApiResponse;
@@ -39,5 +40,10 @@ public class AdminAnalyticsController {
     @GetMapping("/learners")
     public Mono<ApiResponse<List<LearnerAnalytics>>> byLearner() {
         return analytics.byLearner().collectList().map(ApiResponse::ok);
+    }
+
+    @GetMapping("/failed-questions")
+    public Mono<ApiResponse<List<MostFailedQuestion>>> mostFailedQuestions() {
+        return analytics.mostFailedQuestions().collectList().map(ApiResponse::ok);
     }
 }
