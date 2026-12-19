@@ -120,6 +120,23 @@ class BundleValidatorTest {
     }
 
     @Test
+    void maitrise_banqueTropMinceParPalier_signale() {
+        // masteryPerCompetency = 3 mais seulement 2 questions pour (c, palier 1) -> signalé (SF-95e).
+        MasteryDoc mt = new MasteryDoc("n1", "m1", "Maitrise", "obj", null, 2, 3, 1, 9,
+                List.of(new CompetencyImport("c", "Competence", 100)),
+                List.of(
+                        new QuestionImport("c", 1, null, "SINGLE", "q1", null, "j", "rem",
+                                List.of(new OptionImport("a", true), new OptionImport("b", false))),
+                        new QuestionImport("c", 1, null, "SINGLE", "q2", null, "j", "rem",
+                                List.of(new OptionImport("a", true), new OptionImport("b", false)))));
+        ParcoursBundle b = bundle(roadmap("TECH", null, "n1"), List.of(), List.of(), List.of(mt), List.of());
+
+        ImportReport r = BundleValidator.validate(b);
+
+        assertTrue(hasError(r, "mastery", "minimum de 3"));
+    }
+
+    @Test
     void finalChallenge_poidsInvalides_signale() {
         FinalChallengeDoc fc = new FinalChallengeDoc("n1", "sc1", "Mission", "obj", "brief",
                 List.of("c"), Map.of("c", 50), 80, 60, "start",

@@ -189,4 +189,18 @@ public final class MasteryRun {
         }
         return total == 0 ? 1.0 : (double) done / total;
     }
+
+    /** Détail par compétence (paliers maîtrisés / total) pour l'écran de résultat (SF-95e). */
+    public java.util.List<MasteryCompetencyProgress> competencyBreakdown() {
+        java.util.List<MasteryCompetencyProgress> out = new ArrayList<>();
+        for (String c : competencyOrder) {
+            int total = tiers.get(c).size();
+            int mastered = 0;
+            for (int t : tiers.get(c)) {
+                if (correct.get(c).get(t) >= masteryPerCompetency) mastered++;
+            }
+            out.add(new MasteryCompetencyProgress(c, mastered, total));
+        }
+        return out;
+    }
 }

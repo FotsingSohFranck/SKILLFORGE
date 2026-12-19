@@ -16,6 +16,12 @@ export interface MasteryQuestion {
   options: string[]
 }
 
+export interface MasteryCompetencyProgress {
+  competency: string
+  masteredTiers: number
+  totalTiers: number
+}
+
 export interface MasteryStep {
   status: MasteryStatus
   served: number
@@ -23,6 +29,8 @@ export interface MasteryStep {
   wrongTotal: number
   /** Progression de maîtrise sur [0,1] (paliers maîtrisés / paliers totaux). */
   masteryProgress: number
+  /** Détail par compétence (paliers maîtrisés / total) pour l'écran de résultat. */
+  competencyProgress: MasteryCompetencyProgress[]
   /** Prochaine question à répondre, ou null si l'épreuve est terminée. */
   question: MasteryQuestion | null
 }
@@ -51,6 +59,13 @@ export interface MasteryAnswer {
   justification: string | null
   remediation: string | null
   next: MasteryStep
+}
+
+/** Indique si le nœud dispose d'une banque de maîtrise (SF-95e : masquer le bouton sinon). */
+export function getMasteryAvailability(nodeId: string): Promise<boolean> {
+  return apiFetch<{ available: boolean }>('GET', `/mastery/nodes/${nodeId}/availability`).then(
+    (r) => r.available,
+  )
 }
 
 /** Démarre une tentative d'épreuve de maîtrise sur le nœud. */

@@ -440,6 +440,27 @@ public final class BundleValidator {
                     + " questions pour un passTarget de " + passTarget);
         }
 
+        // SF-95e : au moins `masteryPerCompetency` questions par (compétence, palier de difficulté),
+        // sinon le moteur adaptatif doit recycler les mêmes questions (répétition). Seuil = valeur du
+        // pivot si fournie, sinon le défaut admin (MasteryDefaults.FALLBACK).
+        int perComp = d.masteryPerCompetency() == null
+                ? dev.skillforge.evaluation.domain.mastery.MasteryDefaults.FALLBACK.masteryPerCompetency()
+                : d.masteryPerCompetency();
+        Map<String, Integer> perTier = new HashMap<>();
+        for (QuestionImport q : questions) {
+            if (!keySet.contains(q.competency())) {
+                continue;
+            }
+            int diff = q.difficulty() == null ? 1 : q.difficulty();
+            perTier.merge(q.competency() + " / palier " + diff, 1, Integer::sum);
+        }
+        for (Map.Entry<String, Integer> e : perTier.entrySet()) {
+            if (e.getValue() < perComp) {
+                errs.add("« " + e.getKey() + " » : " + e.getValue()
+                        + " question(s) pour un minimum de " + perComp + " (maîtrise par palier)");
+            }
+        }
+
         // Tiret cadratin « — » interdit dans tout texte visible de maîtrise.
         List<String> flagged = new ArrayList<>();
         scan(flagged, d.title(), "title");

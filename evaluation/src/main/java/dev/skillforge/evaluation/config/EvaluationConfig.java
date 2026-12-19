@@ -144,6 +144,12 @@ public class EvaluationConfig {
         return new dev.skillforge.evaluation.application.AnswerMasteryService(tests, attempts);
     }
 
+    @Bean
+    dev.skillforge.evaluation.domain.port.in.GetMasteryAvailabilityUseCase getMasteryAvailabilityUseCase(
+            dev.skillforge.evaluation.domain.port.out.MasteryTestRepository tests) {
+        return new dev.skillforge.evaluation.application.GetMasteryAvailabilityService(tests);
+    }
+
     // --- Inventaire des évaluations (SF-99a) ---
 
     @Bean

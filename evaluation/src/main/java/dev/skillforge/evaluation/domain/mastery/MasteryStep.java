@@ -10,5 +10,6 @@ public record MasteryStep(
         int correctTotal,
         int wrongTotal,
         double masteryProgress,
+        java.util.List<MasteryCompetencyProgress> competencyProgress,
         QuestionView question) {
 }

@@ -1837,9 +1837,12 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
         software-architect. **`backend` : en cours de finalisation** (26/26 nœuds visés, `caching` déjà livré).
       - ⬜ **Parcours NON TERMINÉS** (aucune banque mastery générée — à reprendre plus tard) :
         **java-17-21, kcna, cka, ckad**.
-      - ⬜ Dette transverse restante : endpoint de disponibilité pour masquer le bouton « Épreuve de
-        maîtrise » sur les nœuds sans banque ; durcir la validation pivot (≥ masteryPerCompetency questions
-        par compétence×palier, et mix 6/2/2) ; écran de résultat par compétence ; tests Testcontainers R2DBC.
+      - ✅ **Robustesse transverse (SF-95e)** livrée : endpoint `GET /api/v1/mastery/nodes/{id}/availability`
+        + **masquage du bouton** « Épreuve de maîtrise » sur les nœuds sans banque (NodePage) ;
+        **validation durcie** (≥ masteryPerCompetency questions par compétence×palier, repli défaut admin) ;
+        **écran de résultat par compétence** (paliers maîtrisés/total, barres) via `competencyProgress`
+        dans l'étape. Tests : `BundleValidatorTest` (banque trop mince) + compile/tsc verts.
+        *Reste : mix 6/2/2 non imposé (trop rigide), parité `validate.mjs`, tests Testcontainers R2DBC.*
       - Suivi détaillé : `content/mastery/PROGRESSION-MASTERY.md`.
   - **Notes** : échelle énorme (100×311 ≈ 31k min, 100-150k avec branches) ⇒ pipeline de génération +
     pilote avant tout déroulé. Remplace/complète le Final Challenge court (SF-94) comme évaluation finale.

@@ -27,11 +27,20 @@ public class MasteryController {
     private final StartMasteryUseCase start;
     private final GetMasteryStateUseCase state;
     private final AnswerMasteryUseCase answer;
+    private final dev.skillforge.evaluation.domain.port.in.GetMasteryAvailabilityUseCase availability;
 
-    public MasteryController(StartMasteryUseCase start, GetMasteryStateUseCase state, AnswerMasteryUseCase answer) {
+    public MasteryController(StartMasteryUseCase start, GetMasteryStateUseCase state, AnswerMasteryUseCase answer,
+            dev.skillforge.evaluation.domain.port.in.GetMasteryAvailabilityUseCase availability) {
         this.start = start;
         this.state = state;
         this.answer = answer;
+        this.availability = availability;
+    }
+
+    /** Indique si une banque de maîtrise existe pour le nœud (SF-95e : masquer le bouton sinon). */
+    @GetMapping("/nodes/{nodeId}/availability")
+    public Mono<ApiResponse<java.util.Map<String, Boolean>>> available(@PathVariable UUID nodeId) {
+        return availability.isAvailable(nodeId).map(a -> ApiResponse.ok(java.util.Map.of("available", a)));
     }
 
     @PostMapping("/nodes/{nodeId}/attempts")

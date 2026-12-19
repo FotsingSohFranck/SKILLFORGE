@@ -40,6 +40,6 @@ final class MasteryRuns {
                     q.type(), q.prompt(), q.code(), q.options().stream().map(MasteryOption::label).toList());
         }
         return new MasteryStep(run.status(), run.served(), run.correctTotal(), run.wrongTotal(),
-                run.masteryProgress(), view);
+                run.masteryProgress(), run.competencyBreakdown(), view);
     }
 }

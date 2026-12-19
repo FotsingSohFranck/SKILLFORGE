@@ -4,6 +4,7 @@ import { getNode, listNodeLessons, listRoadmaps } from '../api/catalogue'
 import { getChallengeInfo, type ChallengeInfo } from '../api/challenge'
 import { listNodeChallenges } from '../api/evaluation'
 import { getPractical, type LabPractical } from '../api/lab'
+import { getMasteryAvailability } from '../api/mastery'
 import { getNodeLessonProgress, listBookmarks, toggleBookmark } from '../api/learning'
 import { ApiError, type ChallengeSummary, type Lesson, type RoadmapNode } from '../api/types'
 import { AsyncSection } from '../components/AsyncSection'
@@ -26,6 +27,7 @@ interface NodeData {
   challenges: ChallengeSummary[]
   practical: LabPractical
   challenge: ChallengeInfo
+  masteryAvailable: boolean
   bookmarked: boolean
   roadmapSlug: string | null
 }
@@ -57,15 +59,17 @@ const IMPORTANCE_LABEL: Record<string, string> = {
 }
 
 async function loadNode(id: string): Promise<NodeData> {
-  const [node, lessons, progress, challenges, roadmaps, practical, challenge] = await Promise.all([
-    getNode(id),
-    listNodeLessons(id),
-    getNodeLessonProgress(id),
-    listNodeChallenges(id),
-    listRoadmaps().catch(() => []),
-    getPractical(id).catch(() => PRACTICAL_ABSENT),
-    getChallengeInfo(id).catch(() => CHALLENGE_ABSENT),
-  ])
+  const [node, lessons, progress, challenges, roadmaps, practical, challenge, masteryAvailable] =
+    await Promise.all([
+      getNode(id),
+      listNodeLessons(id),
+      getNodeLessonProgress(id),
+      listNodeChallenges(id),
+      listRoadmaps().catch(() => []),
+      getPractical(id).catch(() => PRACTICAL_ABSENT),
+      getChallengeInfo(id).catch(() => CHALLENGE_ABSENT),
+      getMasteryAvailability(id).catch(() => false),
+    ])
   let bookmarked = false
   try {
     bookmarked = (await listBookmarks()).some((b) => b.targetType === 'NODE' && b.targetId === id)
@@ -80,6 +84,7 @@ async function loadNode(id: string): Promise<NodeData> {
     challenges,
     practical,
     challenge,
+    masteryAvailable,
     bookmarked,
     roadmapSlug,
   }
@@ -111,7 +116,7 @@ export function NodePage() {
   return (
     <div className={styles.page}>
       <AsyncSection state={state}>
-        {({ node, lessons, completedIds, challenges, practical, challenge, roadmapSlug }) => {
+        {({ node, lessons, completedIds, challenges, practical, challenge, masteryAvailable, roadmapSlug }) => {
           const completed = new Set(completedIds)
           const ordered = [...lessons].sort((a, b) => a.position - b.position)
           const percent = ordered.length === 0 ? 0 : (completed.size / ordered.length) * 100
@@ -229,18 +234,20 @@ export function NodePage() {
                 </Card>
               )}
 
-              <Card title="Épreuve de maîtrise">
-                <p className={styles.summary}>
-                  Une évaluation adaptative en profondeur : une centaine de questions sur le chemin
-                  sans faute, bien davantage si tu te trompes. La maîtrise se gagne compétence par
-                  compétence, en difficulté croissante.
-                </p>
-                <div className={styles.actions}>
-                  <Button onClick={() => navigate(`/mastery/${node.id}`)}>
-                    Passer l’épreuve de maîtrise
-                  </Button>
-                </div>
-              </Card>
+              {masteryAvailable && (
+                <Card title="Épreuve de maîtrise">
+                  <p className={styles.summary}>
+                    Une évaluation adaptative en profondeur : une centaine de questions sur le chemin
+                    sans faute, bien davantage si tu te trompes. La maîtrise se gagne compétence par
+                    compétence, en difficulté croissante.
+                  </p>
+                  <div className={styles.actions}>
+                    <Button onClick={() => navigate(`/mastery/${node.id}`)}>
+                      Passer l’épreuve de maîtrise
+                    </Button>
+                  </div>
+                </Card>
+              )}
 
               <NoteEditor
                 targetType="NODE"

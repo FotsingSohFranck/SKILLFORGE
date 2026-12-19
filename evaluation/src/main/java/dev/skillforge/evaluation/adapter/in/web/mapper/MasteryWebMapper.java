@@ -26,8 +26,11 @@ public final class MasteryWebMapper {
     }
 
     public static MasteryDtos.StepDto toDto(MasteryStep step) {
+        var progress = step.competencyProgress().stream()
+                .map(p -> new MasteryDtos.CompetencyProgressDto(p.competency(), p.masteredTiers(), p.totalTiers()))
+                .toList();
         return new MasteryDtos.StepDto(step.status().name(), step.served(), step.correctTotal(),
-                step.wrongTotal(), step.masteryProgress(), toDto(step.question()));
+                step.wrongTotal(), step.masteryProgress(), progress, toDto(step.question()));
     }
 
     private static MasteryDtos.QuestionDto toDto(QuestionView q) {

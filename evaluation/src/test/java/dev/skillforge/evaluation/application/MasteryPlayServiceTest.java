@@ -125,6 +125,11 @@ class MasteryPlayServiceTest {
         public Mono<MasteryTest> findById(UUID id) {
             return id.equals(testId) ? Mono.just(test) : Mono.empty();
         }
+
+        @Override
+        public Mono<Boolean> existsByNode(UUID node) {
+            return Mono.just(node.equals(nodeId));
+        }
     }
 
     private static final class FakeAttempts implements MasteryAttemptStore {

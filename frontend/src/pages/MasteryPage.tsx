@@ -188,6 +188,30 @@ export function MasteryPage() {
               <span className={styles.statLabel}>maîtrise</span>
             </div>
           </div>
+          {step.competencyProgress.length > 0 && (
+            <div className={styles.breakdown}>
+              <h2 className={styles.breakdownTitle}>Maîtrise par compétence</h2>
+              <ul className={styles.compList}>
+                {step.competencyProgress.map((cp) => {
+                  const label =
+                    session?.competencies.find((c) => c.key === cp.competency)?.label ?? cp.competency
+                  const full = cp.totalTiers > 0 && cp.masteredTiers >= cp.totalTiers
+                  const ratio = cp.totalTiers > 0 ? cp.masteredTiers / cp.totalTiers : 0
+                  return (
+                    <li key={cp.competency} className={styles.compRow} data-full={full}>
+                      <span className={styles.compName}>{label}</span>
+                      <span className={styles.compBar} aria-hidden="true">
+                        <span className={styles.compFill} style={{ width: `${Math.round(ratio * 100)}%` }} />
+                      </span>
+                      <span className={styles.compTiers}>
+                        {cp.masteredTiers}/{cp.totalTiers} paliers
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
           <div className={styles.actions}>
             <Button onClick={() => navigate(`/nodes/${nodeId}`)}>Retour au nœud</Button>
           </div>

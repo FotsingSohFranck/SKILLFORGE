@@ -31,6 +31,15 @@ public class MasteryTestRepositoryAdapter implements MasteryTestRepository {
         return load("WHERE id = :key", testId);
     }
 
+    @Override
+    public Mono<Boolean> existsByNode(UUID nodeId) {
+        return db.sql("SELECT EXISTS(SELECT 1 FROM mastery_tests WHERE node_id = :key) AS present")
+                .bind("key", nodeId)
+                .map((row, meta) -> Boolean.TRUE.equals(row.get("present", Boolean.class)))
+                .one()
+                .defaultIfEmpty(false);
+    }
+
     private Mono<MasteryTest> load(String where, UUID key) {
         return db.sql("SELECT id, payload::text AS payload FROM mastery_tests " + where)
                 .bind("key", key)

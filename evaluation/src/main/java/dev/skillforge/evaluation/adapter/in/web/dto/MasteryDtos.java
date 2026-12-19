@@ -28,7 +28,11 @@ public final class MasteryDtos {
             int correctTotal,
             int wrongTotal,
             double masteryProgress,
+            List<CompetencyProgressDto> competencyProgress,
             QuestionDto question) {
+    }
+
+    public record CompetencyProgressDto(String competency, int masteredTiers, int totalTiers) {
     }
 
     public record QuestionDto(
