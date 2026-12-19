@@ -24,7 +24,7 @@
 | **Lot 5** | Lab exécutable (évaluation pratique par conteneur) | SF-91 | 🚧 SF-91a→g faits ; SF-91h gelé |
 | **Lot 6** | Final Challenge + épreuve de maîtrise | SF-92–95 | 🚧 SF-92 (cœur a→e), SF-93, SF-94 faits ; SF-92f–h gelés ; SF-95 pilote livré, généralisation (SF-95e) à faire |
 | **Lot 7** | Carnet de notes personnel | SF-96 | ✅ terminé |
-| **Lot 8** | Partie Administration (console admin) | SF-97–102 | 🚧 SF-100 / SF-101 / SF-102 ✅ ; SF-97 / SF-98 / SF-99 livrés (marqueurs d'épic à clore) |
+| **Lot 8** | Partie Administration (console admin) | SF-97–102 | ✅ console livrée (SF-97, 98, 100, 101, 102 ✅ ; SF-99 ✅ sauf **SF-99b-2** : examens cka/ckad en items TASK, contenu neuf à authorer) |
 
 ---
 
@@ -1945,7 +1945,7 @@ le tout déterministe, versionné et rejouable.
 
 ### SF-97 — Épic P1 : Shell admin + Dashboard + Gestion des utilisateurs
 
-- 🚧 **SF-97 — Épic : console d'administration (socle utilisable)**
+- ✅ **SF-97 — Épic : console d'administration (socle utilisable)** (SF-97a→d livrés ; dette test : IT Testcontainers du reset de progression à ajouter)
   - But : transformer `/admin` (placeholder) en vraie zone admin avec navigation propre, un
     tableau de bord, et la gestion des utilisateurs (back déjà prêt à ~90 %).
     - [x] **SF-97a — Shell admin (navigation + layout)**
@@ -1997,7 +1997,7 @@ le tout déterministe, versionné et rejouable.
 
 ### SF-98 — Épic P1 : Import de contenu via l'UI
 
-- ⏳ **SF-98 — Épic : import de contenu par l'interface (remplace le CLI pour l'admin)**
+- ✅ **SF-98 — Épic : import de contenu par l'interface (remplace le CLI pour l'admin)** (SF-98a-1→98b livrés)
     > **Approche validée** : orchestrateur back in-process (couche `app`), pas d'appels HTTP
     > internes. Les endpoints d'import attendent des corps déjà résolus (UUID, uuidv5…) ; la
     > résolution, aujourd'hui dans `ingest.mjs`, est portée côté back. Découpage : 98a-1 (noyau),
@@ -2050,7 +2050,7 @@ le tout déterministe, versionné et rejouable.
 
 ### SF-99 — Épic P2 : Inventaire & édition des évaluations
 
-- ⏳ **SF-99 — Épic : supervision des évaluations**
+- 🚧 **SF-99 — Épic : supervision des évaluations** (SF-99a / 99b-1 / 99c livrés ; **reste SF-99b-2** : examens cka/ckad en items TASK — authorat de contenu neuf, à traiter séparément/par agents)
     - [x] **SF-99a — Inventaire quiz/examens/maîtrise/Final Challenges** (nb questions, compétences,
         disponibilité par nœud) + matrice de **couverture** (quels nœuds manquent de quiz/maîtrise/FC).
         - [x] **SF-99a-1 — Back : ports de lecture d'inventaire + endpoint agrégé**
