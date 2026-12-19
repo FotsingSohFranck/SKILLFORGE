@@ -200,6 +200,22 @@ export function getAuditLog(limit = 100): Promise<AdminAuditEntry[]> {
   return apiFetch<AdminAuditEntry[]>('GET', `/admin/audit?limit=${limit}`)
 }
 
+// --- Paramètres par défaut des épreuves de maîtrise (SF-101b) ---
+
+export interface MasteryDefaults {
+  masteryPerCompetency: number
+  remediationBurst: number
+  maxWrongFactor: number
+}
+
+export function getMasteryDefaults(): Promise<MasteryDefaults> {
+  return apiFetch<MasteryDefaults>('GET', '/admin/evaluations/mastery-defaults')
+}
+
+export function updateMasteryDefaults(defaults: MasteryDefaults): Promise<MasteryDefaults> {
+  return apiFetch<MasteryDefaults>('PUT', '/admin/evaluations/mastery-defaults', defaults)
+}
+
 export type SystemHealth = 'UP' | 'DOWN' | 'UNKNOWN'
 
 /**

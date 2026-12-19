@@ -112,8 +112,15 @@ public class EvaluationConfig {
 
     @Bean
     dev.skillforge.evaluation.domain.port.in.IngestMasteryUseCase ingestMasteryUseCase(
-            dev.skillforge.evaluation.domain.port.out.MasteryTestImporter importer) {
-        return new dev.skillforge.evaluation.application.IngestMasteryService(importer);
+            dev.skillforge.evaluation.domain.port.out.MasteryTestImporter importer,
+            dev.skillforge.evaluation.domain.port.out.MasteryDefaultsStore defaultsStore) {
+        return new dev.skillforge.evaluation.application.IngestMasteryService(importer, defaultsStore);
+    }
+
+    @Bean
+    dev.skillforge.evaluation.domain.port.in.ManageMasteryDefaultsUseCase manageMasteryDefaultsUseCase(
+            dev.skillforge.evaluation.domain.port.out.MasteryDefaultsStore defaultsStore) {
+        return new dev.skillforge.evaluation.application.ManageMasteryDefaultsService(defaultsStore);
     }
 
     @Bean

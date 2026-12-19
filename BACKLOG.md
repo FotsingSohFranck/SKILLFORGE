@@ -2103,8 +2103,11 @@ le tout déterministe, versionné et rejouable.
 - 🚧 **SF-101 — Épic : paramétrage et traçabilité**
     - [ ] Barème **XP/niveaux** paramétrable (dette existante, valeurs non figées) + gestion des **badges**.
         *Déféré : nécessite un stockage de config gamification + éditeur dédié (design propre).*
-    - [ ] Paramètres par défaut des épreuves de maîtrise (passTarget, remédiation).
-        *Déféré : stockage de paramètres par défaut + formulaire ; story dédiée.*
+    - [x] **Paramètres par défaut des épreuves de maîtrise** (SF-101b) : table singleton
+        `mastery_defaults` (V23) + port/adapter dans le contexte `evaluation` ;
+        `IngestMasteryService` lit la config (repli `FALLBACK` si absente) au lieu des constantes.
+        Endpoints `GET/PUT /api/v1/admin/evaluations/mastery-defaults` (PUT audité). Front : onglet
+        **Paramètres** (`/admin/parametres`) avec formulaire. Tests : application des défauts + repli.
     - [x] **Journal d'audit** des actions admin (qui a fait quelle action mutante, et résultat).
         Capture **générique** via `AdminAuditWebFilter` (WebFilter ordonné après la sécurité) de
         toute requête POST/PUT/PATCH/DELETE sur `/api/v1/admin/**`, best-effort (erreur d'écriture
