@@ -2101,8 +2101,13 @@ le tout déterministe, versionné et rejouable.
 ### SF-101 — Épic P3 : Gamification, audit & modération
 
 - 🚧 **SF-101 — Épic : paramétrage et traçabilité**
-    - [ ] Barème **XP/niveaux** paramétrable (dette existante, valeurs non figées) + gestion des **badges**.
-        *Déféré : nécessite un stockage de config gamification + éditeur dédié (design propre).*
+    - [x] **Barème XP/niveaux + badges paramétrables** (SF-101a) : éditeur admin sur les tables
+        existantes `levels` (libellé, seuil XP) et `badges` (libellé, `rule_config` JSON). Port/adapter
+        `GamificationSettingsStore` (UPDATE … RETURNING) + `ManageGamificationUseCase` ; endpoints
+        `GET/PUT /api/v1/admin/gamification/{levels|badges}` (PUT audités). Front : sections dans
+        l'onglet **Paramètres**. Tests : validation (seuil ≥ 0, libellé requis) + délégation.
+        *Hors périmètre (noté) : ajout/suppression de paliers/badges et édition du `rule_type`
+        (lié à la logique d'attribution) — resteraient une story dédiée.*
     - [x] **Paramètres par défaut des épreuves de maîtrise** (SF-101b) : table singleton
         `mastery_defaults` (V23) + port/adapter dans le contexte `evaluation` ;
         `IngestMasteryService` lit la config (repli `FALLBACK` si absente) au lieu des constantes.

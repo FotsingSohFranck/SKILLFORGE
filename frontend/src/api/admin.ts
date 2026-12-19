@@ -216,6 +216,45 @@ export function updateMasteryDefaults(defaults: MasteryDefaults): Promise<Master
   return apiFetch<MasteryDefaults>('PUT', '/admin/evaluations/mastery-defaults', defaults)
 }
 
+// --- Barème XP / niveaux & badges (SF-101a) ---
+
+export interface AdminLevel {
+  code: string
+  name: string
+  minXp: number
+  position: number
+}
+
+export function getLevels(): Promise<AdminLevel[]> {
+  return apiFetch<AdminLevel[]>('GET', '/admin/gamification/levels')
+}
+
+export function updateLevel(code: string, name: string, minXp: number): Promise<AdminLevel> {
+  return apiFetch<AdminLevel>('PUT', `/admin/gamification/levels/${encodeURIComponent(code)}`, { name, minXp })
+}
+
+export interface AdminBadge {
+  code: string
+  name: string
+  ruleType: string
+  ruleConfig: Record<string, unknown>
+}
+
+export function getBadges(): Promise<AdminBadge[]> {
+  return apiFetch<AdminBadge[]>('GET', '/admin/gamification/badges')
+}
+
+export function updateBadge(
+  code: string,
+  name: string,
+  ruleConfig: Record<string, unknown>,
+): Promise<AdminBadge> {
+  return apiFetch<AdminBadge>('PUT', `/admin/gamification/badges/${encodeURIComponent(code)}`, {
+    name,
+    ruleConfig,
+  })
+}
+
 export type SystemHealth = 'UP' | 'DOWN' | 'UNKNOWN'
 
 /**
