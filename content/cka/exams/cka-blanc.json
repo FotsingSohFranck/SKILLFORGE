@@ -15,18 +15,58 @@
     {
       "domain": "Cluster Architecture, Installation and Configuration",
       "kind": "TASK",
-      "prompt": "Réalisez une sauvegarde de l'état etcd dans le fichier `/opt/snapshot.db` avec etcdctl.",
-      "taskSolution": "ETCDCTL_API=3 etcdctl snapshot save /opt/snapshot.db",
+      "prompt": "Réalisez une sauvegarde de l'état etcd dans le fichier `/opt/snapshot.db` avec etcdctl (API v3, certificats dans /etc/kubernetes/pki/etcd).",
+      "taskSolution": "ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \\\n  --cacert=/etc/kubernetes/pki/etcd/ca.crt \\\n  --cert=/etc/kubernetes/pki/etcd/server.crt \\\n  --key=/etc/kubernetes/pki/etcd/server.key \\\n  snapshot save /opt/snapshot.db",
       "points": 8,
       "position": 1
     },
     {
+      "domain": "Cluster Architecture, Installation and Configuration",
+      "kind": "TASK",
+      "prompt": "Créez un ClusterRole `node-viewer` (get, list sur nodes) et liez-le au groupe `ops` pour tout le cluster.",
+      "taskSolution": "kubectl create clusterrole node-viewer --verb=get,list --resource=nodes\nkubectl create clusterrolebinding ops-nodes --clusterrole=node-viewer --group=ops",
+      "points": 10,
+      "position": 2
+    },
+    {
+      "domain": "Cluster Architecture, Installation and Configuration",
+      "kind": "TASK",
+      "prompt": "Affichez le plan de mise à niveau du cluster proposé par kubeadm sur le nœud de contrôle.",
+      "taskSolution": "kubeadm upgrade plan",
+      "points": 6,
+      "position": 3
+    },
+    {
+      "domain": "Cluster Architecture, Installation and Configuration",
+      "kind": "TASK",
+      "prompt": "Créez un ServiceAccount `ci` dans le namespace `build`, puis générez pour lui un jeton d'accès.",
+      "taskSolution": "kubectl create serviceaccount ci -n build\nkubectl create token ci -n build",
+      "points": 6,
+      "position": 4
+    },
+    {
       "domain": "Workloads and Scheduling",
       "kind": "TASK",
-      "prompt": "Videz le nœud `node1` pour maintenance (sans toucher aux DaemonSets), puis marquez-le non ordonnançable.",
-      "taskSolution": "kubectl drain node1 --ignore-daemonsets\nkubectl cordon node1",
+      "prompt": "Videz le nœud `node1` pour maintenance (sans toucher aux DaemonSets, en ignorant les données locales), puis marquez-le non ordonnançable.",
+      "taskSolution": "kubectl drain node1 --ignore-daemonsets --delete-emptydir-data\nkubectl cordon node1",
       "points": 8,
-      "position": 2
+      "position": 5
+    },
+    {
+      "domain": "Workloads and Scheduling",
+      "kind": "TASK",
+      "prompt": "Créez un Deployment `web` basé sur `nginx:1.27-alpine` avec 3 répliques, puis portez-le à 5 répliques.",
+      "taskSolution": "kubectl create deployment web --image=nginx:1.27-alpine --replicas=3\nkubectl scale deployment web --replicas=5",
+      "points": 8,
+      "position": 6
+    },
+    {
+      "domain": "Workloads and Scheduling",
+      "kind": "TASK",
+      "prompt": "Posez une taint `app=blue:NoSchedule` sur le nœud `node2` afin d'y empêcher l'ordonnancement des pods qui ne la tolèrent pas.",
+      "taskSolution": "kubectl taint nodes node2 app=blue:NoSchedule",
+      "points": 8,
+      "position": 7
     },
     {
       "domain": "Services and Networking",
@@ -34,7 +74,31 @@
       "prompt": "Exposez le Deployment `web` via un Service ClusterIP sur le port 80 (target 8080), puis vérifiez ses endpoints.",
       "taskSolution": "kubectl expose deployment web --port=80 --target-port=8080\nkubectl get endpoints web",
       "points": 8,
-      "position": 3
+      "position": 8
+    },
+    {
+      "domain": "Services and Networking",
+      "kind": "TASK",
+      "prompt": "Exposez le Deployment `web` via un Service de type NodePort sur le port 80.",
+      "taskSolution": "kubectl expose deployment web --type=NodePort --port=80",
+      "points": 8,
+      "position": 9
+    },
+    {
+      "domain": "Services and Networking",
+      "kind": "TASK",
+      "prompt": "Dans le namespace `secure`, créez une NetworkPolicy `default-deny` qui bloque tout le trafic entrant vers l'ensemble des pods.",
+      "taskSolution": "cat <<'EOF' | kubectl apply -f -\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: default-deny\n  namespace: secure\nspec:\n  podSelector: {}\n  policyTypes:\n  - Ingress\nEOF",
+      "points": 10,
+      "position": 10
+    },
+    {
+      "domain": "Services and Networking",
+      "kind": "TASK",
+      "prompt": "Vérifiez la résolution DNS interne du Service `web` depuis un pod jetable busybox.",
+      "taskSolution": "kubectl run dns-test --image=busybox:1.36 --rm -it --restart=Never -- nslookup web",
+      "points": 8,
+      "position": 11
     },
     {
       "domain": "Storage",
@@ -42,15 +106,63 @@
       "prompt": "Diagnostiquez pourquoi le PVC `data` reste en Pending (affichez ses events).",
       "taskSolution": "kubectl describe pvc data",
       "points": 6,
-      "position": 4
+      "position": 12
+    },
+    {
+      "domain": "Storage",
+      "kind": "TASK",
+      "prompt": "Créez un PersistentVolumeClaim `cache` demandant 1Gi en ReadWriteOnce avec la StorageClass `standard`.",
+      "taskSolution": "cat <<'EOF' | kubectl apply -f -\napiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: cache\nspec:\n  accessModes:\n  - ReadWriteOnce\n  storageClassName: standard\n  resources:\n    requests:\n      storage: 1Gi\nEOF",
+      "points": 10,
+      "position": 13
     },
     {
       "domain": "Troubleshooting",
       "kind": "TASK",
-      "prompt": "Le nœud `node2` est NotReady. Sur le nœud, vérifiez l'état du kubelet et consultez ses logs.",
-      "taskSolution": "systemctl status kubelet\njournalctl -u kubelet",
+      "prompt": "Le nœud `node2` est NotReady. Sur le nœud, vérifiez l'état du service kubelet et consultez ses logs récents.",
+      "taskSolution": "systemctl status kubelet\njournalctl -u kubelet --no-pager | tail -n 50",
       "points": 14,
-      "position": 5
+      "position": 14
+    },
+    {
+      "domain": "Troubleshooting",
+      "kind": "TASK",
+      "prompt": "Le pod `api` est en CrashLoopBackOff. Consultez les logs de l'instance précédente du conteneur.",
+      "taskSolution": "kubectl logs api --previous",
+      "points": 8,
+      "position": 15
+    },
+    {
+      "domain": "Troubleshooting",
+      "kind": "TASK",
+      "prompt": "Un pod reste en Pending. Identifiez la cause en lisant ses events.",
+      "taskSolution": "kubectl describe pod <nom-du-pod>",
+      "points": 8,
+      "position": 16
+    },
+    {
+      "domain": "Troubleshooting",
+      "kind": "TASK",
+      "prompt": "Listez les pods du plan de contrôle (apiserver, scheduler, controller-manager, etcd) et vérifiez leur état.",
+      "taskSolution": "kubectl get pods -n kube-system -o wide",
+      "points": 8,
+      "position": 17
+    },
+    {
+      "domain": "Troubleshooting",
+      "kind": "TASK",
+      "prompt": "Le Service `web` ne répond pas : vérifiez qu'il possède bien des endpoints et comparez son sélecteur aux labels des pods.",
+      "taskSolution": "kubectl get endpoints web\nkubectl describe svc web\nkubectl get pods --show-labels",
+      "points": 10,
+      "position": 18
+    },
+    {
+      "domain": "Troubleshooting",
+      "kind": "TASK",
+      "prompt": "Diagnostiquez une pression ressources sur `node1` : affichez ses conditions et sa consommation CPU/mémoire.",
+      "taskSolution": "kubectl describe node node1\nkubectl top node node1",
+      "points": 10,
+      "position": 19
     }
   ]
 }

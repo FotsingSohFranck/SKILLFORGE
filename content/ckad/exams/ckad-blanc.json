@@ -16,9 +16,25 @@
       "domain": "Application Design and Build",
       "kind": "TASK",
       "prompt": "Créez un Job `hello` qui exécute `busybox` avec la commande `echo bonjour` et se termine.",
-      "taskSolution": "kubectl create job hello --image=busybox -- echo bonjour",
+      "taskSolution": "kubectl create job hello --image=busybox:1.36 -- echo bonjour",
       "points": 6,
       "position": 1
+    },
+    {
+      "domain": "Application Design and Build",
+      "kind": "TASK",
+      "prompt": "Créez un pod `sidecar` à deux conteneurs : `app` (nginx:1.27-alpine) et `log` (busybox exécutant `tail -f /dev/null`).",
+      "taskSolution": "cat <<'EOF' | kubectl apply -f -\napiVersion: v1\nkind: Pod\nmetadata:\n  name: sidecar\nspec:\n  containers:\n  - name: app\n    image: nginx:1.27-alpine\n  - name: log\n    image: busybox:1.36\n    command: [\"tail\", \"-f\", \"/dev/null\"]\nEOF",
+      "points": 10,
+      "position": 2
+    },
+    {
+      "domain": "Application Design and Build",
+      "kind": "TASK",
+      "prompt": "Créez un CronJob `report` qui lance `busybox` toutes les 5 minutes avec la commande `date`.",
+      "taskSolution": "kubectl create cronjob report --image=busybox:1.36 --schedule=\"*/5 * * * *\" -- date",
+      "points": 8,
+      "position": 3
     },
     {
       "domain": "Application Deployment",
@@ -26,15 +42,31 @@
       "prompt": "Déployez 3 répliques d'un Deployment `api` basé sur `nginx:1.27-alpine`, puis mettez l'image à jour vers `nginx:1.28-alpine` et suivez le déroulé.",
       "taskSolution": "kubectl create deployment api --image=nginx:1.27-alpine --replicas=3\nkubectl set image deployment/api nginx=nginx:1.28-alpine\nkubectl rollout status deployment/api",
       "points": 10,
-      "position": 2
+      "position": 4
     },
     {
-      "domain": "Application Environment, Configuration and Security",
+      "domain": "Application Deployment",
       "kind": "TASK",
-      "prompt": "Créez une ConfigMap `app-config` avec la clé `GREETING=Bonjour`, puis un Secret `app-secret` avec `TOKEN=s3cr3t`.",
-      "taskSolution": "kubectl create configmap app-config --from-literal=GREETING=Bonjour\nkubectl create secret generic app-secret --from-literal=TOKEN=s3cr3t",
-      "points": 12,
-      "position": 3
+      "prompt": "Une mise à jour du Deployment `api` est défaillante : revenez à la révision précédente et vérifiez l'historique.",
+      "taskSolution": "kubectl rollout undo deployment/api\nkubectl rollout history deployment/api",
+      "points": 8,
+      "position": 5
+    },
+    {
+      "domain": "Application Deployment",
+      "kind": "TASK",
+      "prompt": "Créez un HorizontalPodAutoscaler pour le Deployment `api` : de 2 à 6 répliques, cible 70% CPU.",
+      "taskSolution": "kubectl autoscale deployment api --min=2 --max=6 --cpu-percent=70",
+      "points": 8,
+      "position": 6
+    },
+    {
+      "domain": "Application Deployment",
+      "kind": "TASK",
+      "prompt": "Forcez un redémarrage progressif (rolling restart) de tous les pods du Deployment `api` sans changer l'image.",
+      "taskSolution": "kubectl rollout restart deployment/api",
+      "points": 6,
+      "position": 7
     },
     {
       "domain": "Application Observability and Maintenance",
@@ -42,7 +74,63 @@
       "prompt": "Ajoutez une readiness probe HTTP GET sur `/healthz` port 8080 à un conteneur, avec un délai initial de 5 secondes.",
       "taskSolution": "readinessProbe:\n  httpGet:\n    path: /healthz\n    port: 8080\n  initialDelaySeconds: 5",
       "points": 8,
-      "position": 4
+      "position": 8
+    },
+    {
+      "domain": "Application Observability and Maintenance",
+      "kind": "TASK",
+      "prompt": "Ajoutez une liveness probe de type commande qui vérifie la présence du fichier `/tmp/healthy` toutes les 10 secondes.",
+      "taskSolution": "livenessProbe:\n  exec:\n    command: [\"cat\", \"/tmp/healthy\"]\n  periodSeconds: 10",
+      "points": 8,
+      "position": 9
+    },
+    {
+      "domain": "Application Observability and Maintenance",
+      "kind": "TASK",
+      "prompt": "Affichez la consommation CPU et mémoire des pods du namespace `prod`.",
+      "taskSolution": "kubectl top pods -n prod",
+      "points": 6,
+      "position": 10
+    },
+    {
+      "domain": "Application Environment, Configuration and Security",
+      "kind": "TASK",
+      "prompt": "Créez une ConfigMap `app-config` avec la clé `GREETING=Bonjour`, puis un Secret `app-secret` avec `TOKEN=s3cr3t`.",
+      "taskSolution": "kubectl create configmap app-config --from-literal=GREETING=Bonjour\nkubectl create secret generic app-secret --from-literal=TOKEN=s3cr3t",
+      "points": 10,
+      "position": 11
+    },
+    {
+      "domain": "Application Environment, Configuration and Security",
+      "kind": "TASK",
+      "prompt": "Injectez toutes les clés de la ConfigMap `app-config` comme variables d'environnement dans un conteneur (extrait de spec).",
+      "taskSolution": "envFrom:\n- configMapRef:\n    name: app-config",
+      "points": 8,
+      "position": 12
+    },
+    {
+      "domain": "Application Environment, Configuration and Security",
+      "kind": "TASK",
+      "prompt": "Configurez un conteneur pour qu'il s'exécute en non-root avec l'UID 1000 (extrait de securityContext).",
+      "taskSolution": "securityContext:\n  runAsNonRoot: true\n  runAsUser: 1000",
+      "points": 8,
+      "position": 13
+    },
+    {
+      "domain": "Application Environment, Configuration and Security",
+      "kind": "TASK",
+      "prompt": "Définissez sur un conteneur des requests (100m CPU, 128Mi) et limits (250m CPU, 256Mi) (extrait de spec).",
+      "taskSolution": "resources:\n  requests:\n    cpu: 100m\n    memory: 128Mi\n  limits:\n    cpu: 250m\n    memory: 256Mi",
+      "points": 10,
+      "position": 14
+    },
+    {
+      "domain": "Application Environment, Configuration and Security",
+      "kind": "TASK",
+      "prompt": "Créez un ServiceAccount `app-sa` dans `prod` puis affectez-le à un pod existant (extrait de spec).",
+      "taskSolution": "kubectl create serviceaccount app-sa -n prod\n# dans la spec du pod :\nspec:\n  serviceAccountName: app-sa",
+      "points": 6,
+      "position": 15
     },
     {
       "domain": "Services and Networking",
@@ -50,7 +138,31 @@
       "prompt": "Exposez le Deployment `api` via un Service ClusterIP sur le port 80 redirigeant vers le port cible 8080.",
       "taskSolution": "kubectl expose deployment api --port=80 --target-port=8080",
       "points": 8,
-      "position": 5
+      "position": 16
+    },
+    {
+      "domain": "Services and Networking",
+      "kind": "TASK",
+      "prompt": "Exposez le Deployment `api` via un Service NodePort sur le port 80.",
+      "taskSolution": "kubectl expose deployment api --type=NodePort --port=80",
+      "points": 8,
+      "position": 17
+    },
+    {
+      "domain": "Services and Networking",
+      "kind": "TASK",
+      "prompt": "Dans le namespace `prod`, créez une NetworkPolicy `allow-web` autorisant l'entrée vers les pods `app=api` uniquement depuis les pods `app=web`.",
+      "taskSolution": "cat <<'EOF' | kubectl apply -f -\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: allow-web\n  namespace: prod\nspec:\n  podSelector:\n    matchLabels:\n      app: api\n  policyTypes:\n  - Ingress\n  ingress:\n  - from:\n    - podSelector:\n        matchLabels:\n          app: web\nEOF",
+      "points": 10,
+      "position": 18
+    },
+    {
+      "domain": "Services and Networking",
+      "kind": "TASK",
+      "prompt": "Créez un Ingress `api-ing` routant l'hôte `api.local` (chemin `/`) vers le Service `api` port 80.",
+      "taskSolution": "cat <<'EOF' | kubectl apply -f -\napiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: api-ing\nspec:\n  rules:\n  - host: api.local\n    http:\n      paths:\n      - path: /\n        pathType: Prefix\n        backend:\n          service:\n            name: api\n            port:\n              number: 80\nEOF",
+      "points": 10,
+      "position": 19
     }
   ]
 }

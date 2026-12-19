@@ -24,7 +24,7 @@
 | **Lot 5** | Lab exécutable (évaluation pratique par conteneur) | SF-91 | 🚧 SF-91a→g faits ; SF-91h gelé |
 | **Lot 6** | Final Challenge + épreuve de maîtrise | SF-92–95 | 🚧 SF-92 (cœur a→e), SF-93, SF-94 faits ; SF-92f–h gelés ; SF-95 pilote livré, généralisation (SF-95e) à faire |
 | **Lot 7** | Carnet de notes personnel | SF-96 | ✅ terminé |
-| **Lot 8** | Partie Administration (console admin) | SF-97–102 | ✅ console livrée (SF-97, 98, 100, 101, 102 ✅ ; SF-99 ✅ sauf **SF-99b-2** : examens cka/ckad en items TASK, contenu neuf à authorer) |
+| **Lot 8** | Partie Administration (console admin) | SF-97–102 | ✅ terminé (SF-97 à SF-102) |
 
 ---
 
@@ -2050,7 +2050,7 @@ le tout déterministe, versionné et rejouable.
 
 ### SF-99 — Épic P2 : Inventaire & édition des évaluations
 
-- 🚧 **SF-99 — Épic : supervision des évaluations** (SF-99a / 99b-1 / 99c livrés ; **reste SF-99b-2** : examens cka/ckad en items TASK — authorat de contenu neuf, à traiter séparément/par agents)
+- ✅ **SF-99 — Épic : supervision des évaluations** (SF-99a / 99b / 99c livrés ; examens kcna/cka/ckad densifiés)
     - [x] **SF-99a — Inventaire quiz/examens/maîtrise/Final Challenges** (nb questions, compétences,
         disponibilité par nœud) + matrice de **couverture** (quels nœuds manquent de quiz/maîtrise/FC).
         - [x] **SF-99a-1 — Back : ports de lecture d'inventaire + endpoint agrégé**
@@ -2070,7 +2070,7 @@ le tout déterministe, versionné et rejouable.
             avec lignes/cellules manquantes mises en évidence. API front `getInventory`. Lecture
             seule. **Vérifié e2e navigateur** : chargement par défaut + bascule Docker (16 nœuds,
             60 quiz/276 q, 0 manque) ↔ Découverte du backend (manques affichés).
-    - ⏳ **SF-99b — Édition/densification des examens blancs** (trou connu : 6 questions seulement
+    - ✅ **SF-99b — Édition/densification des examens blancs** (trou connu : 6 questions seulement
         pour kcna/cka/ckad). Approche retenue : les examens sont du **contenu importé** → densifier
         les fichiers `content/<certif>/exams/*.json` puis réimporter (idempotent). Pas d'éditeur UI.
         - [x] **SF-99b-1 — kcna via questions existantes** : examen `Examen blanc KCNA` densifié de
@@ -2079,8 +2079,10 @@ le tout déterministe, versionné et rejouable.
             **par poids** (KF 19, CO 9, CNA 6, CNO 3, CNAD 3), sélection round-robin par quiz.
             Validé (`validate.mjs`), réimporté, **vérifié en base** : 40 questions, 40/40 MCQ résolues,
             répartition par domaine conforme.
-        - [ ] **SF-99b-2 — cka/ckad** : examens en items **TASK** (hands-on) → authorat de nouvelles
-            tâches par domaine (contenu neuf, risque technique) ; à traiter séparément, idéalement par agents.
+        - [x] **SF-99b-2 — cka/ckad** : examens densifiés **6 → 20 items TASK** chacun (hands-on),
+            tâches authorées par domaine et distribuées **par poids** (CKA 25/15/20/10/30 → 5/3/4/2/6 ;
+            CKAD 20/20/15/25/20 → 4/4/3/5/4), solutions `kubectl`/YAML correctes. Validé (`validate.mjs`),
+            réimporté (idempotent), **vérifié en base** : CKA 20/20 TASK, CKAD 20/20 TASK, répartition conforme.
     - [x] **SF-99c — Prévisualisation** d'une leçon/évaluation telle que vue par l'apprenant.
         Les vues apprenant (`/nodes/:id`, `/exams/:id`, …) existent déjà et sont accessibles à un
         admin authentifié (lecture non conditionnée à l'inscription). SF-99c rend l'inventaire
