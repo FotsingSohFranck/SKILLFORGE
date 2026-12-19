@@ -22,7 +22,7 @@
 | **Lot 3** | Frontend React | P10–P13 | ✅ terminé |
 | **Lot 4** | Contenu, déploiement & qualité | P14–P16 | 🚧 déploiement + contenu faits ; **CI (SF-42)** à faire |
 | **Lot 5** | Lab exécutable (évaluation pratique par conteneur) | SF-91 | 🚧 SF-91a→g faits ; SF-91h gelé |
-| **Lot 6** | Final Challenge + épreuve de maîtrise | SF-92–95 | 🚧 SF-92 (cœur a→e), SF-93, SF-94 faits ; SF-92f–h gelés ; SF-95 pilote livré, généralisation (SF-95e) à faire |
+| **Lot 6** | Final Challenge + épreuve de maîtrise | SF-92–95 | 🚧 SF-93, SF-94, **SF-95 ✅** (maîtrise généralisée) ; SF-92 cœur (a→e) fait, SF-92f–h gelés |
 | **Lot 7** | Carnet de notes personnel | SF-96 | ✅ terminé |
 | **Lot 8** | Partie Administration (console admin) | SF-97–102 | ✅ terminé (SF-97 à SF-102) |
 
@@ -1802,7 +1802,7 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
     Décision à acter : où stocker `introConcept` (au `ScenarioDefinition`, non notant) — à confirmer
     avant 93a.
 
-- 🚧 **SF-95 — Épic : épreuve de maîtrise adaptative par nœud (évaluation finale profonde)** — pilote `caching` livré et démontré en live ; reste la généralisation (SF-95e)
+- ✅ **SF-95 — Épic : épreuve de maîtrise adaptative par nœud (évaluation finale profonde)** — moteur + UI + robustesse transverse livrés ; banques mastery généralisées à tous les parcours (validées + ingérées). Dettes mineures : parité `validate.mjs`, tests Testcontainers R2DBC.
   - **But** (validé avec le PO) : l'évaluation finale d'un nœud devient une **épreuve de maîtrise**
     longue et adaptative. ~**100-150 bonnes réponses** (chemin « tout juste ») pour valider ; chaque
     erreur ouvre des **branches de remédiation** → **400-600** questions vues pour qui se trompe.
@@ -1828,15 +1828,14 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
       immédiats, barre de maîtrise, badge Remédiation, écran de résultat), `api/mastery.ts`, route
       `/mastery/:nodeId`, bouton sur `NodePage`. **Démo live validée** (pilote `caching`, GIF capturé).
       Dette : écran de résultat **par compétence** (le step n'expose que la maîtrise globale).
-    - 🚧 **SF-95e — Déploiement (PARTIEL, arrêté par décision PO)** : généralisation des épreuves de maîtrise
-      (1 banque mastery par nœud, ~120 questions, 4 compétences × 3 paliers, mix 6 MCQ/2 TF/2 MULTI) menée
-      par vagues d'agents parallèles. **Décision PO : on finit uniquement le parcours `backend`, le reste
-      est laissé NON TERMINÉ.**
-      - ✅ **Parcours couverts et commités** (validés + ingérés `:8090`) : docker, api-security, aws,
-        backend-performance, prompt-engineering, terraform, dapr, kubernetes, rust, software-design,
-        software-architect. **`backend` : en cours de finalisation** (26/26 nœuds visés, `caching` déjà livré).
-      - ⬜ **Parcours NON TERMINÉS** (aucune banque mastery générée — à reprendre plus tard) :
-        **java-17-21, kcna, cka, ckad**.
+    - ✅ **SF-95e — Déploiement** : généralisation des épreuves de maîtrise (1 banque mastery par nœud,
+      120 questions, 4 compétences × 3 paliers, mix 6 MCQ / 2 TF / 2 MULTI).
+      - ✅ **Tous les parcours couverts, commités, validés et ingérés** (`:8090`) : docker, api-security,
+        aws, backend-performance, prompt-engineering, terraform, dapr, kubernetes, rust, software-design,
+        software-architect, **backend (26/26)**, et **java-17-21 (26/26), kcna (15/15), cka (15/15),
+        ckad (15/15)** — ces 4 derniers, notés à tort « non terminés », ont en réalité une banque complète
+        par nœud (vérifié : 120 q, mix 72/24/24, `validate` ✓, présents en base). **Aucune génération
+        d'agents nécessaire.**
       - ✅ **Robustesse transverse (SF-95e)** livrée : endpoint `GET /api/v1/mastery/nodes/{id}/availability`
         + **masquage du bouton** « Épreuve de maîtrise » sur les nœuds sans banque (NodePage) ;
         **validation durcie** (≥ masteryPerCompetency questions par compétence×palier, repli défaut admin) ;
