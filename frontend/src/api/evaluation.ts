@@ -65,6 +65,11 @@ export function getExamHistory(examId: string): Promise<ExamAttempt[]> {
 }
 
 /** Domaines faibles agrégés (révision ciblée) sur les tentatives d'un examen. */
+/** Signale une question jugée erronée (SF-101c). Alimente la file de modération admin. */
+export function reportQuestion(questionId: string, reason: string): Promise<{ id: string }> {
+  return apiFetch<{ id: string }>('POST', `/questions/${questionId}/reports`, { reason })
+}
+
 export function getExamRevision(examId: string): Promise<DomainResult[]> {
   return apiFetch<DomainResult[]>('GET', `/exams/${examId}/revision`)
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { getQuiz, submitQuizAttempt } from '../api/evaluation'
+import { getQuiz, submitQuizAttempt, reportQuestion } from '../api/evaluation'
 import { ApiError, type AnswerResult, type AttemptResult } from '../api/types'
 import { useAsync } from '../hooks/useAsync'
 import { AsyncSection } from './AsyncSection'
@@ -20,6 +20,25 @@ export function QuizRunner({ quizId }: QuizRunnerProps) {
   const [selected, setSelected] = useState<Record<string, string>>({})
   const [result, setResult] = useState<AttemptResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  // Signalement « question erronée » (SF-101c) : saisie inline par question.
+  const [reportFor, setReportFor] = useState<string | null>(null)
+  const [reportReason, setReportReason] = useState('')
+  const [reporting, setReporting] = useState(false)
+
+  async function sendReport(questionId: string) {
+    if (!reportReason.trim()) return
+    setReporting(true)
+    try {
+      await reportQuestion(questionId, reportReason)
+      push('success', 'Signalement envoyé. Merci, un modérateur le vérifiera.')
+      setReportFor(null)
+      setReportReason('')
+    } catch (err) {
+      push('danger', err instanceof ApiError ? err.message : 'Signalement impossible.')
+    } finally {
+      setReporting(false)
+    }
+  }
 
   const resultByQuestion = useMemo(() => {
     const map = new Map<string, AnswerResult>()
@@ -116,6 +135,52 @@ export function QuizRunner({ quizId }: QuizRunnerProps) {
                       {answer?.justification && (
                         <p className={styles.justification}>{deEmDash(answer.justification)}</p>
                       )}
+                      <div className={styles.report}>
+                        {reportFor === question.id ? (
+                          <div className={styles.reportForm}>
+                            <textarea
+                              className={styles.reportInput}
+                              rows={2}
+                              placeholder="Qu'est-ce qui ne va pas dans cette question ?"
+                              value={reportReason}
+                              onChange={(e) => setReportReason(e.target.value)}
+                              disabled={reporting}
+                            />
+                            <div className={styles.reportActions}>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setReportFor(null)
+                                  setReportReason('')
+                                }}
+                                disabled={reporting}
+                              >
+                                Annuler
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => void sendReport(question.id)}
+                                disabled={reporting || !reportReason.trim()}
+                              >
+                                {reporting ? 'Envoi…' : 'Envoyer le signalement'}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className={styles.reportTrigger}
+                            onClick={() => {
+                              setReportFor(question.id)
+                              setReportReason('')
+                            }}
+                          >
+                            Signaler cette question
+                          </button>
+                        )}
+                      </div>
                     </li>
                   )
                 })}

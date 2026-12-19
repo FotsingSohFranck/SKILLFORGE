@@ -151,4 +151,18 @@ public class EvaluationConfig {
             dev.skillforge.evaluation.domain.port.out.EvaluationInventoryRepository inventory) {
         return new dev.skillforge.evaluation.application.GetEvaluationInventoryService(inventory);
     }
+
+    // --- Modération des signalements de questions (SF-101c) ---
+
+    @Bean
+    dev.skillforge.evaluation.domain.port.in.ReportQuestionUseCase reportQuestionUseCase(
+            dev.skillforge.evaluation.domain.port.out.QuestionReportStore store) {
+        return new dev.skillforge.evaluation.application.ReportQuestionService(store);
+    }
+
+    @Bean
+    dev.skillforge.evaluation.domain.port.in.ModerateReportsUseCase moderateReportsUseCase(
+            dev.skillforge.evaluation.domain.port.out.QuestionReportStore store) {
+        return new dev.skillforge.evaluation.application.ModerateReportsService(store);
+    }
 }

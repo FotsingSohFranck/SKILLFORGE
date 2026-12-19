@@ -197,6 +197,33 @@ export function getAnalyticsFailedQuestions(): Promise<FailedQuestion[]> {
   return apiFetch<FailedQuestion[]>('GET', '/admin/analytics/failed-questions')
 }
 
+// --- File de modération des signalements (SF-101c) ---
+
+export interface ModerationReport {
+  id: string
+  questionId: string
+  questionPrompt: string
+  quizTitle: string
+  reporterName: string
+  reason: string
+  status: 'OPEN' | 'RESOLVED' | 'DISMISSED'
+  createdAt: string | null
+}
+
+export function getReports(status?: string): Promise<ModerationReport[]> {
+  const q = status ? `?status=${encodeURIComponent(status)}` : ''
+  return apiFetch<ModerationReport[]>('GET', `/admin/moderation/reports${q}`)
+}
+
+export function updateReportStatus(
+  id: string,
+  status: 'RESOLVED' | 'DISMISSED',
+): Promise<ModerationReport> {
+  return apiFetch<ModerationReport>('PUT', `/admin/moderation/reports/${encodeURIComponent(id)}`, {
+    status,
+  })
+}
+
 // --- Journal d'audit admin (SF-101) ---
 
 export interface AdminAuditEntry {

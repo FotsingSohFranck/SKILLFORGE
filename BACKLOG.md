@@ -2101,7 +2101,7 @@ le tout déterministe, versionné et rejouable.
 
 ### SF-101 — Épic P3 : Gamification, audit & modération
 
-- 🚧 **SF-101 — Épic : paramétrage et traçabilité**
+- ✅ **SF-101 — Épic : paramétrage et traçabilité**
     - [x] **Barème XP/niveaux + badges paramétrables** (SF-101a) : éditeur admin sur les tables
         existantes `levels` (libellé, seuil XP) et `badges` (libellé, `rule_config` JSON). Port/adapter
         `GamificationSettingsStore` (UPDATE … RETURNING) + `ManageGamificationUseCase` ; endpoints
@@ -2121,9 +2121,12 @@ le tout déterministe, versionné et rejouable.
         `actor_id` = sujet JWT, email résolu par jointure à la lecture). Back dans le module `app`
         (transverse assumé) : `AdminAuditUseCase` + `AdminAuditR2dbcAdapter` ; endpoint
         `GET /api/v1/admin/audit?limit=`. Front : onglet + écran `/admin/audit`. Tests : clamp + délégation.
-    - [ ] File de **modération** : signalements d'apprenants « question erronée ».
-        *Déféré : feature **à deux côtés** — il faut d'abord un flux apprenant « signaler une question »
-        (hors périmètre admin) avant la file de modération admin ; story dédiée.*
+    - [x] **File de modération** (SF-101c) : feature **à deux côtés** livrée.
+        Apprenant : bouton « Signaler cette question » dans le QuizRunner →
+        `POST /api/v1/questions/{id}/reports`. Admin : file filtrable par statut
+        (`GET /api/v1/admin/moderation/reports`) + clôture `PUT …/{id}` (RESOLVED/DISMISSED, audité).
+        Table `question_reports` (V24) + port/adapter/service dans `evaluation` ; onglet **Modération**.
+        Tests : validation motif + transition de statut.
 
 ### SF-102 — Cohérence charte & ergonomie de la console admin
 
