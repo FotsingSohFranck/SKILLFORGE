@@ -25,6 +25,30 @@
 | **Lot 6** | Final Challenge + épreuve de maîtrise | SF-92–95 | 🚧 SF-93, SF-94, **SF-95 ✅** (maîtrise généralisée) ; SF-92 cœur (a→e) fait, SF-92f–h gelés |
 | **Lot 7** | Carnet de notes personnel | SF-96 | ✅ terminé |
 | **Lot 8** | Partie Administration (console admin) | SF-97–102 | ✅ terminé (SF-97 à SF-102) |
+| **Lot 9** | Refactor architecture hexagonale (Option 2 : contexte × couche) | SF-110 | ✅ terminé |
+
+---
+
+## Lot 9 — Refactor architecture hexagonale (Option 2) ✅
+
+- ✅ **SF-110 — Modules de couche par contexte (contexte × couche)**
+  - Contexte : rendre la disposition **physique** des couches hexagonales explicite et
+    **imposée par Maven** (inspiré du template `com.afb.intra`), sans sacrifier l'isolation
+    des contextes bornés.
+  - Fait : chaque contexte (`iam`, `catalogue`, `apprentissage`, `contenu`, `evaluation`,
+    `gamification`, `analytics`, `challenge`, `lab`) est désormais un **agrégateur** éclaté en
+    `*-domain` (pur, sans Spring), `*-application` (sans Spring) et `*-infrastructure`
+    (adapters + config + Spring). Noyau partagé scindé en **`common-domain`** (pur) +
+    **`common`** (web). `app` dépend des `*-infrastructure`.
+  - Déplacements **purs** (packages inchangés → zéro réécriture d'import) ; aucune fuite de
+    couche préexistante (domaine/application déjà propres). Fixtures de test partagées
+    (`ScenarioFixtures`) exposées via **test-jar**. Détail dans `CLAUDE.md` §3.
+  - **Dette / suite** : (1) ajouter des **garde-fous** (ArchUnit et/ou maven-enforcer
+    `banDuplicateClasses`/règles de dépendance) pour empêcher les régressions de couche ;
+    (2) features transverses du module `app` (announcement, media, audit, importing,
+    inventory) laissées **dans `app`** — à éclater en sous-modules de couche plus tard si
+    souhaité ; (3) chaîne qualité (Checkstyle/Spotless/SpotBugs/JaCoCo) + hooks git du
+    template restent à intégrer (voir SF-42).
 
 ---
 
