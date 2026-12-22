@@ -18,7 +18,7 @@ if (!nodeFile || !capFile) {
   process.exit(1)
 }
 
-const IMG_DIR = path.resolve('../frontend/public/images/lessons')
+const IMG_DIR = path.resolve('../../frontend/public/images/lessons')
 const data = JSON.parse(readFileSync(nodeFile, 'utf8'))
 const caps = JSON.parse(readFileSync(capFile, 'utf8'))
 

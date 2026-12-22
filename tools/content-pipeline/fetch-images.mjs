@@ -19,7 +19,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const OUT_DIR = path.resolve(__dirname, '../frontend/public/images/tracks')
+const OUT_DIR = path.resolve(__dirname, '../../frontend/public/images/tracks')
 const CREDITS_FILE = path.join(OUT_DIR, 'credits.json')
 const API = 'https://api.pexels.com/v1/search'
 

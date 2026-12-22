@@ -65,8 +65,9 @@ docker compose up -d postgres      # Postgres seul, exposé sur le port 5432
 ```
 (ou réutiliser un conteneur Postgres déjà lancé.)
 
-### 3.2 Backend (depuis la racine `DevRoad/`)
+### 3.2 Backend (depuis `backend/`)
 ```bash
+cd backend
 mvn -q spring-boot:run -pl app
 ```
 → API sur **http://localhost:8080** — Flyway migre au démarrage.
@@ -89,7 +90,7 @@ npm run dev
 ## 4. Contenu pédagogique (parcours, leçons, quiz)
 
 Le contenu vit dans `content/<parcours>/`. Il est **déjà ingéré en base** ; à ne relancer
-qu'après modification du contenu. Depuis `content-pipeline/` :
+qu'après modification du contenu. Depuis `tools/content-pipeline/` :
 
 ```bash
 # Valider le contenu d'un parcours
@@ -109,8 +110,9 @@ Parcours disponibles : `backend`, `docker`, `kubernetes`, `terraform`, `software
 ## 5. Commandes utiles
 
 ```bash
-# Backend
-mvn clean install -DskipTests     # build complet des 10 modules (sans tests)
+# Backend (depuis backend/)
+cd backend
+mvn clean install -DskipTests     # build complet des modules (sans tests)
 mvn -q test                       # lancer les tests backend
 mvn -q -pl <module> compile       # compiler un seul module
 

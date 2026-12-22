@@ -73,7 +73,7 @@ d'échec filtrés).
 
 ## Pilote implémenté (SF-91g)
 
-- **Image** : `lab-images/backend/` → `skillforge-lab-backend:pilot`
+- **Image** : `infra/lab-images/backend/` → `skillforge-lab-backend:pilot`
   (`maven:3.9-eclipse-temurin-21`, dépôt `.m2` préchauffé, grader générique `/grader/grade.sh`).
 - **Validation** : variante 1 (tests JUnit cachés, `mvn -o test`, `exit 0` ⟺ tous verts).
 - **3 nœuds seedés** via `content/backend/practical/*.json` (requis pour valider le nœud) :
@@ -81,7 +81,7 @@ d'échec filtrés).
 - **Activation locale** (opt-in, socket Docker exposé au backend) :
 
   ```bash
-  docker build -t skillforge-lab-backend:pilot lab-images/backend
+  docker build -t skillforge-lab-backend:pilot infra/lab-images/backend
   docker compose -f docker-compose.yml -f docker-compose.lab.yml up -d --build
   node content-pipeline/ingest.mjs content --only backend   # seed des épreuves
   ```

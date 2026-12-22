@@ -1623,7 +1623,7 @@ Backend fonctionnel de bout en bout (auth JWT, progression/reprise, évaluations
         bloqué au build le bug « APPLICATION FAILED TO START » (bean `ObjectMapper` absent). Le Tier B
         (round-trip WS + PTY contre un vrai conteneur) reste à faire, cf. dette docker-java/Testcontainers.
     - ✅ **SF-91g — Contenu pilote** — **TERMINÉ**
-      - **Image lab** `lab-images/backend/` → `skillforge-lab-backend:pilot`
+      - **Image lab** `infra/lab-images/backend/` → `skillforge-lab-backend:pilot`
         (`maven:3.9-eclipse-temurin-21`, dépôt `.m2` préchauffé pour tourner hors-ligne, grader
         générique `/grader/grade.sh <task-id>` : squelette + tests JUnit **cachés** imposés,
         `mvn -o test`, `exit 0` ⟺ vert). 3 tâches : `collections-grouping`, `caching-lru`,

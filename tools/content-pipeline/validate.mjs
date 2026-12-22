@@ -1,6 +1,6 @@
 // Validateur du contenu SkillForge (format pivot authoré).
 // Usage : node validate.mjs [contentRoot] [--only <slug>]
-//   contentRoot : dossier des parcours (défaut ../content). Chaque sous-dossier = un parcours.
+//   contentRoot : dossier des parcours (défaut ../../content). Chaque sous-dossier = un parcours.
 // Sort en code 1 si au moins une erreur est trouvée.
 
 import { basename, resolve } from 'node:path'

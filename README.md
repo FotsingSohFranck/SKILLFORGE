@@ -52,7 +52,7 @@ docker compose up --build     # Postgres 18 + Mailpit + backend WebFlux + front 
 Flyway applique les migrations et le **seed** au démarrage : la plateforme est immédiatement
 explorable (comptes de démo ci-dessous, parcours « Découverte du backend »). Pour charger du
 **contenu réel** (parcours `content/…`), voir le pipeline
-[`content-pipeline/`](content-pipeline/README.md) (`validate` puis `ingest`).
+[`tools/content-pipeline/`](tools/content-pipeline/README.md) (`validate` puis `ingest`).
 
 > Les ports hôte (`BACKEND_PORT`, `FRONTEND_PORT`) sont configurables dans `.env` si `8080`/`8081`
 > sont déjà occupés. Arrêt : `docker compose down` (ajouter `-v` pour effacer la base).
@@ -63,7 +63,9 @@ explorable (comptes de démo ci-dessous, parcours « Découverte du backend »).
 - Docker (pour PostgreSQL 18 en local).
 
 ## Build
+> Le backend (reactor Maven multi-modules) vit sous `backend/` ; les commandes `mvn` se lancent depuis ce dossier.
 ```bash
+cd backend
 mvn clean install          # build + tests de tous les modules
 mvn -pl app -am -DskipTests install   # build rapide de l'app
 ```
@@ -77,8 +79,8 @@ mvn -pl app -am -DskipTests install   # build rapide de l'app
    ```
 2. Lancer l'application (Flyway applique `V1..V11` au démarrage) :
    ```bash
-   java -jar app/target/skillforge.jar
-   # ou : mvn -pl app spring-boot:run
+   java -jar backend/app/target/skillforge.jar
+   # ou : (cd backend && mvn -pl app spring-boot:run)
    ```
 3. URLs :
    - API : `http://localhost:8080/api/v1/...`

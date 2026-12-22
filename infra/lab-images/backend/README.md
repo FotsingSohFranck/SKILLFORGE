@@ -7,7 +7,7 @@ le code de sortie fait foi (`0` = réussi).
 ## Construire l'image
 
 ```bash
-docker build -t skillforge-lab-backend:pilot lab-images/backend
+docker build -t skillforge-lab-backend:pilot infra/lab-images/backend
 ```
 
 Le dépôt Maven est **préchauffé** au build (projet jouet) pour que la correction tourne

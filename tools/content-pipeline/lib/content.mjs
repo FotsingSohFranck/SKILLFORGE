@@ -7,7 +7,7 @@ import Ajv from 'ajv'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SCHEMA_DIR = join(HERE, '..', 'schemas')
-export const DEFAULT_CONTENT = resolve(HERE, '..', '..', 'content')
+export const DEFAULT_CONTENT = resolve(HERE, '..', '..', '..', 'content')
 
 const ajv = new Ajv({ allErrors: true })
 const loadSchema = (name) => JSON.parse(readFileSync(join(SCHEMA_DIR, name), 'utf8'))
