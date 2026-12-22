@@ -37,10 +37,15 @@ public class IamSecurityConfig {
 
     private static final String[] PUBLIC_PATHS = {
             "/api/v1/auth/register", "/api/v1/auth/login",
+            "/api/v1/auth/google",
             "/api/v1/auth/refresh", "/api/v1/auth/logout",
             // Flux "mot de passe oublié" (non authentifié). Le changement de mot de passe
             // connecté (/api/v1/auth/password en PATCH) reste protégé par anyExchange().
             "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset",
+            // Bannière d'annonce : lecture publique par la landing (écriture via /admin/**).
+            "/api/v1/announcement",
+            // Images configurables : lecture publique (liste + variantes WebP ; écriture via /admin/**).
+            "/api/v1/media/**",
             "/actuator/health", "/actuator/info",
             "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/webjars/**",
             // Terminal de lab (SF-91f) : handshake WebSocket authentifié par ticket court (pas de JWT
@@ -72,6 +77,14 @@ public class IamSecurityConfig {
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(PUBLIC_PATHS).permitAll()
+                        // Découverte publique du catalogue (lecture seule) : liste des parcours,
+                        // détail d'un parcours (graphe) et sa certification. Permet une vitrine
+                        // accessible sans compte. L'écriture/import reste réservée (POST ci-dessous)
+                        // et la progression (/roadmaps/*/progress, 2 segments) reste authentifiée.
+                        .pathMatchers(HttpMethod.GET,
+                                "/api/v1/roadmaps", "/api/v1/roadmaps/*",
+                                "/api/v1/roadmaps/*/certification")
+                        .permitAll()
                         .pathMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         // Ingestion / authoring de contenu : réservé aux créateurs.
                         .pathMatchers(HttpMethod.POST, "/api/v1/roadmaps/import")

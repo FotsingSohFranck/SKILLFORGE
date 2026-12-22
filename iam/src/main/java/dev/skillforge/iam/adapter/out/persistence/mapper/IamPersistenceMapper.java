@@ -16,21 +16,25 @@ public final class IamPersistenceMapper {
     }
 
     public static User toDomain(UserEntity e, Set<RoleCode> roles) {
+        // password_hash est nullable (comptes Google sans mot de passe local).
+        PasswordHash hash = e.passwordHash() == null ? null : new PasswordHash(e.passwordHash());
         return new User(
                 new UserId(e.id()),
                 new Email(e.email()),
-                new PasswordHash(e.passwordHash()),
+                hash,
                 e.displayName(),
                 Boolean.TRUE.equals(e.enabled()),
-                roles);
+                roles,
+                e.googleSub());
     }
 
     public static UserEntity toEntity(User u) {
         return new UserEntity(
                 u.id().value(),
                 u.email().value(),
-                u.passwordHash().value(),
+                u.passwordHash() == null ? null : u.passwordHash().value(),
                 u.displayName(),
-                u.enabled());
+                u.enabled(),
+                u.googleSub());
     }
 }

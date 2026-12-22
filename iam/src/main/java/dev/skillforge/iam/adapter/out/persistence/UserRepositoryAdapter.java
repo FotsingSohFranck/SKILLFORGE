@@ -56,6 +56,13 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     @Override
+    public Mono<User> findByGoogleSub(String googleSub) {
+        return template.selectOne(
+                        Query.query(Criteria.where("googleSub").is(googleSub)), UserEntity.class)
+                .flatMap(this::withRoles);
+    }
+
+    @Override
     public Mono<User> findById(UserId id) {
         return template.selectOne(
                         Query.query(Criteria.where("id").is(id.value())), UserEntity.class)
@@ -118,6 +125,15 @@ public class UserRepositoryAdapter implements UserRepository {
     public Mono<Void> updatePassword(UserId id, PasswordHash passwordHash) {
         return db.sql("UPDATE users SET password_hash = :hash WHERE id = :uid")
                 .bind("hash", passwordHash.value())
+                .bind("uid", id.value())
+                .fetch().rowsUpdated()
+                .then();
+    }
+
+    @Override
+    public Mono<Void> linkGoogleAccount(UserId id, String googleSub) {
+        return db.sql("UPDATE users SET google_sub = :sub WHERE id = :uid")
+                .bind("sub", googleSub)
                 .bind("uid", id.value())
                 .fetch().rowsUpdated()
                 .then();

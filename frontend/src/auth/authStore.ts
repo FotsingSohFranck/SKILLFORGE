@@ -21,6 +21,7 @@ interface AuthState {
   user: UserProfile | null
   status: AuthStatus
   login: (email: string, password: string) => Promise<void>
+  loginWithGoogle: (idToken: string) => Promise<void>
   register: (email: string, password: string, displayName: string) => Promise<void>
   logout: () => Promise<void>
   refresh: () => Promise<boolean>
@@ -36,6 +37,13 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   login: async (email, password) => {
     const tokens = await rawRequest<Tokens>('POST', '/auth/login', { email, password })
+    setRefreshToken(tokens.refreshToken)
+    set({ accessToken: tokens.accessToken })
+    await get().loadMe()
+  },
+
+  loginWithGoogle: async (idToken) => {
+    const tokens = await rawRequest<Tokens>('POST', '/auth/google', { idToken })
     setRefreshToken(tokens.refreshToken)
     set({ accessToken: tokens.accessToken })
     await get().loadMe()

@@ -2146,3 +2146,130 @@ le tout déterministe, versionné et rejouable.
       (seule transition en dur du CSS admin).
     - [x] **Évaluations** : `<select>` parcours charté (appearance:none + chevron SVG custom, hover accent).
     - Front seul (aucun changement back). Vérifié au navigateur (import, sticky au scroll, select).
+
+## Lot 9 — Landing publique + découverte façon grande plateforme
+
+- ✅ **Landing page publique (route `/`)** — portée depuis `maquette/landing-page/`.
+    - Composant React fidèle à la maquette, thème réel (tokens monochrome, accent `#1d1d1f`,
+      gris métallique), carrousel « Nos parcours » pleine largeur (diapo auto, rebond, pause de
+      lecture), images dédiées (`public/images/landing/`), dark mode, reveal au scroll.
+    - Routage : `/` publique (landing invités / redirect `/dashboard` si connecté) ;
+      app déplacée sur `/dashboard`.
+    - Fichiers : `frontend/src/landing/*`, `App.tsx`, `auth/guards.tsx`, `layout/AppLayout.tsx`.
+
+- ✅ **Découverte publique « à la Udemy/Coursera » (Lots 1-4 du plan)** — invité : découverte
+      libre ; login/inscription seulement au moment de *suivre*.
+    - **Lot 1 (back)** : `IamSecurityConfig` ouvre en **GET public** `/api/v1/roadmaps`,
+      `/roadmaps/*`, `/roadmaps/*/certification`. Import POST et progression restent protégés.
+      Test `AuthIntegrationTest#le_catalogue_en_lecture_est_public_mais_l_import_reste_protege`
+      (vert : `Tests run: 5, Failures: 0`).
+    - **Lot 2 (front)** : shell public (`PublicShell`), page catalogue `/parcours`
+      (`PublicCataloguePage`, données live) et détail `/parcours/:slug` (`PublicRoadmapPage` :
+      objectif, graphe/phases en aperçu, certif) ; connecté → redirigé vers l'app
+      (`/catalogue`, `/roadmaps/:slug`).
+    - **Lot 3** : liens landing recâblés — carrousel « En savoir plus » → `/parcours/:slug` ;
+      « Explorer les parcours »/méga-menus/footer → `/parcours` (ou slug) ; CTA « Commencer
+      gratuitement » → `/login?mode=register` (AuthPage ouvre l'inscription via `?mode=register`).
+    - **Lot 4 (SEO)** : hook `useSeo` (title/description/OG/canonical, JSON-LD `Course` sur le
+      détail), `index.html` enrichi, `public/robots.txt` + `public/sitemap.xml`.
+    - Fichiers : `frontend/src/public/*`, `App.tsx`, `auth/AuthPage.tsx`, `landing/*`,
+      `index.html`, `public/robots.txt`, `public/sitemap.xml`.
+
+### Dette / à finir (Lot 9)
+- **SEO réel = SSR/prerender** : le `useSeo` agit côté client ; pour un vrai référencement
+  (crawlers sans JS) il faudrait du pré-rendu (ex. `vite-plugin-ssr`/prerender des routes
+  publiques). Le `sitemap.xml`/`robots.txt` utilisent un **hôte placeholder** `skillforge.example`
+  à remplacer par le domaine de déploiement.
+- **Vérif navigateur des pages publiques** avec données live : à faire backend démarré
+  (`docker compose up`) — rendu testé build/typecheck OK, pas encore en direct.
+- Footer : adresses/mentions légales toujours en placeholders (`[Adresse]`, `#`).
+
+---
+
+## Hors lot — Connexion Google (OpenID Connect) ✅
+
+- ✅ **SF-AUTH-GOOGLE — « Se connecter avec Google »** (demande PO, hors backlog initial)
+  - CA : bouton Google sur la page d'authentification ; vérification serveur de l'ID token
+    (JWKS Google, issuer, audience = client_id, expiration) ; stratégie **trouver-ou-créer**
+    (sub déjà lié → connexion ; sinon e-mail vérifié existant → liaison ; sinon création d'un
+    LEARNER sans mot de passe local) ; émission des jetons SkillForge habituels. **Fait.**
+  - **Back (iam, hexagonal)** : port in `LoginWithGoogleUseCase`, port out
+    `GoogleIdTokenVerifier` (+ VO `GoogleIdentity`), service `LoginWithGoogleService`,
+    adaptateur réactif `NimbusGoogleIdTokenVerifier` (non bloquant), endpoint public
+    `POST /api/v1/auth/google`, `GoogleAuthProperties` (`skillforge.security.google.client-id`).
+    `User.passwordHash` rendu nullable + champ `googleSub` ; migration **V23__iam_google.sql**.
+  - **Front** : `auth/googleClient.ts` (chargement GIS), `auth/GoogleSignInButton`,
+    `authStore.loginWithGoogle`, intégration `AuthPage` (bouton affiché seulement si
+    `VITE_GOOGLE_CLIENT_ID` est défini au build).
+  - **Config** : `SF_GOOGLE_CLIENT_ID` (compose → backend + build arg frontend) ;
+    `.env.example` documenté.
+  - **Tests** : `LoginWithGoogleServiceTest` (5) + `GoogleAuthIntegrationTest` (2, vérificateur
+    factice) — verts (`Tests run: 35, Failures: 0`).
+  - **Reste à faire (PO)** : créer l'ID client OAuth dans Google Cloud (type Application Web,
+    origine JS autorisée `http://localhost:8081`) et le renseigner dans `.env`
+    (`SF_GOOGLE_CLIENT_ID=...`), puis `docker compose up --build`.
+
+---
+
+## Hors lot — Images prêtes web & mobile + contenus admin (demande PO)
+
+> Validé PO : admin configure aussi les images (Lot C inclus) ; Lot A en WebP seul ; ordre A → B → C.
+
+- ✅ **IMG-A — Optimisation images responsive (WebP)**
+  - Pipeline build `scripts/optimize-images.mjs` (sharp) : variantes **WebP** 320/640/960/1280 px
+    (qualité 72), idempotent + parallélisé, ignore les fichiers illisibles. Lancé en `prebuild`
+    et dans une couche Docker dédiée (cache si images inchangées) ; WebP en `.gitignore`/`.dockerignore`.
+  - Composant `ResponsiveImage` (`<picture>` WebP + `srcset`/`sizes` + repli JPG robuste sur erreur).
+    Câblé : `LessonSections` (IMAGE, ~2327 visuels), `TrackCover`, et les `<img>` de la landing
+    (hero, features, objectifs, servers). En dev : simple `<img>` (WebP générées au build seulement).
+  - Gain mesuré : ex. leçon 987 Ko (JPG) → 229 Ko (WebP 640, **-77 %**) ; mobile sert la variante 320.
+  - **Dette découverte** : **14 fichiers `.jpg` de leçon ne sont pas des images** (contenu texte
+    « Source is unreachable », 21 o) — déjà cassés avant ce lot. À re-télécharger. Liste :
+    `comprendre-le-planner-2`, `monolithe-et-modulaire-1`, `robustesse-api-2`,
+    `elasticsearch-et-usage-1`, `contraintes-et-integrite-1`, `les-familles-2`,
+    `pathologies-redis-production-1`, `securiser-jwt-sessions-profondeur-2`,
+    `patterns-communication-migration-1`, `equilibrage-modele-concurrence-1`/`-2`,
+    `tester-reactif-discipline-suite-2`, `contrats-compatibilite-schemas-1`, `echelle-mondiale-chaos-3`.
+  - **À finir (A2, optionnel)** : carrousel landing (`background-image` → `image-set()` WebP).
+- ✅ **IMG-B — Bannière d'annonce configurable en admin**
+  - Contexte transverse `app/announcement` (hexagonal) : domaine `Announcement`
+    (enabled/message/linkLabel/linkHref, normalisation + repli `FALLBACK`), port + use case,
+    adaptateur R2DBC singleton (upsert, `bindNull` pour les liens optionnels).
+  - API : `GET /api/v1/announcement` (public, lecture par la landing) ;
+    `GET`/`PUT /api/v1/admin/announcement` (ADMIN, PUT tracé par l'audit admin).
+  - Migration **V26** (table `platform_announcement`, seed = texte historique).
+  - Sécurité iam : `/api/v1/announcement` ajouté aux chemins publics.
+  - Front : section « Bannière d'annonce (landing) » dans `AdminSettings` (texte, lien, on/off) ;
+    `LandingPage` lit l'API (`fetchPublicAnnouncement`), repli sur le défaut, masquée si désactivée.
+  - Tests : `AnnouncementServiceTest` (3) verts ; round-trip API vérifié (login admin → PUT → GET
+    public reflète, accents UTF-8 OK) ; V26 appliquée en conteneur ; UI admin + landing vérifiées.
+- ✅ **IMG-C — Images configurables en admin** (périmètre PO : **toutes** les images ; stockage **volume + conversion WebP serveur**). Découpé en C1→C2→C3, les trois livrés et vérifiés.
+  - ✅ **C1 — Backend : stockage + conversion WebP + endpoints**
+    - Feature transverse `app/media` (hexagonal) : clé = chemin d'image sans extension
+      (`tracks/docker`, `landing/hero-home`, `lessons/<slug>`), validation stricte anti-traversée
+      (`MediaKey`). Ports `ImageEncoder`/`MediaStore`/`MediaRegistry`, use case `ManageMediaUseCase`.
+    - Encodeur `ImageIoWebpEncoder` : ImageIO + **libwebp natif** (`com.github.usefulness:webp-imageio`
+      0.11.0, natifs Linux+Windows embarqués), variantes 320/640/960/1280 + taille d'origine,
+      qualité 72, exécuté sur `boundedElastic` (jamais sur l'event-loop).
+    - Stockage `MediaFilesystemStore` sur volume Docker `mediadata` (`/var/lib/skillforge/media`),
+      registre R2DBC `media_override` (migration **V27**).
+    - API : `GET /api/v1/media` (clés publiques) + `GET /api/v1/media/{width}/{*key}` (variante WebP,
+      repli nearest) publics ; `GET`/`POST (multipart)`/`DELETE /api/v1/admin/media/{*key}` ADMIN
+      (POST/DELETE tracés par l'audit). Taille d'upload bornée (`DataBufferUtils.join`, 8 Mio).
+    - Sécurité iam : `/api/v1/media/**` public. Config `MediaProperties` + `application.yml` + `.env.example`.
+    - Tests : `ImageIoWebpEncoderTest` (2) verts **sur Windows** (natif chargé hors conteneur) ;
+      28/28 tests `app` (dont contexte Spring complet). Round-trip Docker Linux vérifié :
+      V27 appliquée, upload→variantes WebP servies (640=66 Ko vs JPEG 481 Ko), DELETE→204,
+      erreurs 400/401/404/422 correctes.
+  - ✅ **C2 — UI admin** : page `Admin → Images` (recherche + filtre catégorie, grille d'aperçus,
+    « Remplacer » par upload, « Réinitialiser », badge « Remplacée »). Manifeste de **2362 images**
+    généré au build (`optimize-images.mjs` → `public/images-manifest.json`). API admin
+    `listMediaOverrides`/`uploadMediaImage`/`deleteMediaImage` + helper `uploadFile` (multipart).
+  - ✅ **C3 — Branchement front** : store `useMediaOverrides` (charge `GET /api/v1/media` au démarrage),
+    `ResponsiveImage` à 3 niveaux (image serveur si clé remplacée → WebP figé prod → `<img>`).
+    Couvre landing, couvertures de parcours et illustrations de leçons (tout passe par `ResponsiveImage`).
+  - **Vérifié de bout en bout** : upload `tracks/docker` via l'UI admin → badge « Remplacée », puis
+    la couverture Docker du catalogue sert `GET /api/v1/media/640/tracks/docker` (200) — résolveur OK ;
+    réinitialisation → retour à l'image figée. Typecheck + build front verts, manifeste servi (356 Ko).
+  - Dette : carrousel landing (`background-image`) non couvert par `ResponsiveImage` (A2) ;
+    14 `.jpg` de leçon cassés désormais **remplaçables en admin** (plus besoin de re-télécharger).

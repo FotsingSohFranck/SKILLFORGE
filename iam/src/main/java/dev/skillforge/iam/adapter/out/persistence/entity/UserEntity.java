@@ -13,5 +13,6 @@ public record UserEntity(
         String email,
         @Column("password_hash") String passwordHash,
         @Column("display_name") String displayName,
-        Boolean enabled) {
+        Boolean enabled,
+        @Column("google_sub") String googleSub) {
 }

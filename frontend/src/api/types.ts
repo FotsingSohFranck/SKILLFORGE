@@ -45,6 +45,14 @@ export interface UserProfile {
   roles: string[]
 }
 
+/** Bannière d'annonce de la landing (configurable en admin). */
+export interface Announcement {
+  enabled: boolean
+  message: string
+  linkLabel: string | null
+  linkHref: string | null
+}
+
 export interface LevelInfo {
   code: string
   name: string

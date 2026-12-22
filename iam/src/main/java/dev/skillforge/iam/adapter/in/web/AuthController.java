@@ -3,6 +3,7 @@ package dev.skillforge.iam.adapter.in.web;
 import dev.skillforge.common.api.ApiResponse;
 import dev.skillforge.iam.adapter.in.web.dto.ChangePasswordRequest;
 import dev.skillforge.iam.adapter.in.web.dto.ForgotPasswordRequest;
+import dev.skillforge.iam.adapter.in.web.dto.GoogleLoginRequest;
 import dev.skillforge.iam.adapter.in.web.dto.LoginRequest;
 import dev.skillforge.iam.adapter.in.web.dto.RefreshRequest;
 import dev.skillforge.iam.adapter.in.web.dto.RegisterRequest;
@@ -15,6 +16,7 @@ import dev.skillforge.iam.domain.model.UserId;
 import dev.skillforge.iam.domain.port.in.ChangePasswordUseCase;
 import dev.skillforge.iam.domain.port.in.GetProfileUseCase;
 import dev.skillforge.iam.domain.port.in.LoginUseCase;
+import dev.skillforge.iam.domain.port.in.LoginWithGoogleUseCase;
 import dev.skillforge.iam.domain.port.in.LogoutUseCase;
 import dev.skillforge.iam.domain.port.in.RefreshTokenUseCase;
 import dev.skillforge.iam.domain.port.in.RegisterUserCommand;
@@ -44,6 +46,7 @@ public class AuthController {
 
     private final RegisterUserUseCase registerUser;
     private final LoginUseCase login;
+    private final LoginWithGoogleUseCase loginWithGoogle;
     private final RefreshTokenUseCase refreshToken;
     private final LogoutUseCase logout;
     private final GetProfileUseCase getProfile;
@@ -53,12 +56,14 @@ public class AuthController {
     private final UpdateProfileUseCase updateProfile;
 
     public AuthController(RegisterUserUseCase registerUser, LoginUseCase login,
+                          LoginWithGoogleUseCase loginWithGoogle,
                           RefreshTokenUseCase refreshToken, LogoutUseCase logout,
                           GetProfileUseCase getProfile, ChangePasswordUseCase changePassword,
                           RequestPasswordResetUseCase requestPasswordReset,
                           ResetPasswordUseCase resetPassword, UpdateProfileUseCase updateProfile) {
         this.registerUser = registerUser;
         this.login = login;
+        this.loginWithGoogle = loginWithGoogle;
         this.refreshToken = refreshToken;
         this.logout = logout;
         this.getProfile = getProfile;
@@ -80,6 +85,14 @@ public class AuthController {
     @PostMapping("/login")
     public Mono<ApiResponse<TokensResponse>> login(@Valid @RequestBody LoginRequest request) {
         return login.login(request.email(), request.password())
+                .map(IamWebMapper::toTokens)
+                .map(ApiResponse::ok);
+    }
+
+    /** Connexion via Google : échange l'ID token Google contre une paire de jetons SkillForge. */
+    @PostMapping("/google")
+    public Mono<ApiResponse<TokensResponse>> google(@Valid @RequestBody GoogleLoginRequest request) {
+        return loginWithGoogle.login(request.idToken())
                 .map(IamWebMapper::toTokens)
                 .map(ApiResponse::ok);
     }

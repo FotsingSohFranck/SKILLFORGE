@@ -52,3 +52,23 @@ export async function apiFetch<T>(method: Method, path: string, body?: unknown):
   }
   return parse<T>(res)
 }
+
+/** Envoi d'un fichier (multipart/form-data) authentifié, avec refresh unique sur 401.
+ *  Ne fixe pas Content-Type : le navigateur ajoute la frontière multipart. */
+export async function uploadFile<T>(path: string, file: File, field = 'file'): Promise<T> {
+  const form = new FormData()
+  form.append(field, file)
+  const run = (token: string | null) => {
+    const headers: Record<string, string> = {}
+    if (token) headers.Authorization = `Bearer ${token}`
+    return fetch(BASE + path, { method: 'POST', headers, body: form })
+  }
+  let res = await run(useAuth.getState().accessToken)
+  if (res.status === 401) {
+    const refreshed = await useAuth.getState().refresh()
+    if (refreshed) {
+      res = await run(useAuth.getState().accessToken)
+    }
+  }
+  return parse<T>(res)
+}

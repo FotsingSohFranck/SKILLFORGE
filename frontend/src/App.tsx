@@ -7,12 +7,16 @@ import {
   Routes,
   useLocation,
   useNavigationType,
+  useParams,
 } from 'react-router-dom'
 import { AuthPage } from './auth/AuthPage'
 import { ForgotPasswordPage } from './auth/ForgotPasswordPage'
 import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { useAuth } from './auth/authStore'
 import { PublicOnly, RequireAuth, RequireRole } from './auth/guards'
+import { LandingPage } from './landing/LandingPage'
+import { PublicCataloguePage } from './public/PublicCataloguePage'
+import { PublicRoadmapPage } from './public/PublicRoadmapPage'
 import { AppLayout } from './layout/AppLayout'
 import { CataloguePage } from './pages/CataloguePage'
 import { CertificatePage } from './pages/CertificatePage'
@@ -37,10 +41,12 @@ import { AdminAnalytics } from './pages/admin/AdminAnalytics'
 import { AdminAudit } from './pages/admin/AdminAudit'
 import { AdminSettings } from './pages/admin/AdminSettings'
 import { AdminModeration } from './pages/admin/AdminModeration'
+import { AdminImages } from './pages/admin/AdminImages'
+import { useMediaOverrides } from './media/mediaOverrides'
 
 /** Sections de premier niveau (atteintes par la barre latérale) : ce sont des pairs. */
 function isPeer(path: string): boolean {
-  return path === '/' || /^\/(catalogue|mes-parcours|notes|profile|admin)$/.test(path)
+  return path === '/dashboard' || /^\/(catalogue|mes-parcours|notes|profile|admin)$/.test(path)
 }
 
 /** Profondeur hiérarchique d'une route, pour décider du sens du push (avant/arrière). */
@@ -78,6 +84,32 @@ function direction(from: string, to: string, navType: string): Direction {
 
 type DocWithVT = Document & {
   startViewTransition?: (cb: () => void) => { finished: Promise<void> }
+}
+
+/** Racine publique `/` : la landing est TOUJOURS accessible ici (y compris connecté), pour que
+ *  le logo ramène toujours à la vitrine. Après connexion, `PublicOnly` redirige vers /dashboard,
+ *  donc l'entrée dans l'app n'est pas affectée. */
+function RootGate() {
+  return <LandingPage />
+}
+
+/** Catalogue public `/parcours` : vitrine pour les invités, app pour les connectés. */
+function PublicCatalogueGate() {
+  const status = useAuth((s) => s.status)
+  if (status === 'authenticated') {
+    return <Navigate to="/catalogue" replace />
+  }
+  return <PublicCataloguePage />
+}
+
+/** Détail public `/parcours/:slug` : vitrine pour les invités, app pour les connectés. */
+function PublicRoadmapGate() {
+  const status = useAuth((s) => s.status)
+  const { slug } = useParams()
+  if (status === 'authenticated') {
+    return <Navigate to={`/roadmaps/${slug}`} replace />
+  }
+  return <PublicRoadmapPage />
 }
 
 /** Routage avec transitions de navigation via la View Transitions API (repli = instantané). */
@@ -132,9 +164,12 @@ function AnimatedRoutes() {
       />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/" element={<RootGate />} />
+      <Route path="/parcours" element={<PublicCatalogueGate />} />
+      <Route path="/parcours/:slug" element={<PublicRoadmapGate />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route index element={<DashboardPage />} />
+          <Route path="dashboard" element={<DashboardPage />} />
           <Route path="catalogue" element={<CataloguePage />} />
           <Route path="mes-parcours" element={<MyPathsPage />} />
           <Route path="notes" element={<NotesPage />} />
@@ -154,6 +189,7 @@ function AnimatedRoutes() {
               <Route path="analytics" element={<AdminAnalytics />} />
               <Route path="audit" element={<AdminAudit />} />
               <Route path="moderation" element={<AdminModeration />} />
+              <Route path="images" element={<AdminImages />} />
               <Route path="parametres" element={<AdminSettings />} />
             </Route>
           </Route>
@@ -174,10 +210,17 @@ function AnimatedRoutes() {
 export function App() {
   const status = useAuth((s) => s.status)
   const bootstrap = useAuth((s) => s.bootstrap)
+  const loadMediaOverrides = useMediaOverrides((s) => s.load)
 
   useEffect(() => {
     void bootstrap()
   }, [bootstrap])
+
+  // Charge une fois la liste des images remplacées en admin (Lot C), pour que `ResponsiveImage`
+  // serve l'image serveur quand une clé est remplacée.
+  useEffect(() => {
+    void loadMediaOverrides()
+  }, [loadMediaOverrides])
 
   if (status === 'idle' || status === 'loading') {
     return (

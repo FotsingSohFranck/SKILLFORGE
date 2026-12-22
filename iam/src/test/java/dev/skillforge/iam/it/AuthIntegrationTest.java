@@ -112,6 +112,26 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void le_catalogue_en_lecture_est_public_mais_l_import_reste_protege() {
+        // GET catalogue sans jeton : la chaîne de sécurité laisse passer. Dans l'app
+        // IAM de test aucun handler catalogue n'est monté, donc on obtient 404 : la
+        // requête a bien franchi la sécurité (sinon ce serait 401).
+        client.get().uri("/api/v1/roadmaps").exchange().expectStatus().isNotFound();
+        client.get().uri("/api/v1/roadmaps/it-backend").exchange().expectStatus().isNotFound();
+        client.get().uri("/api/v1/roadmaps/it-backend/certification")
+                .exchange().expectStatus().isNotFound();
+
+        // Contrôle : l'import (POST) reste réservé -> 401 sans jeton.
+        client.post().uri("/api/v1/roadmaps/import")
+                .bodyValue(Map.of("slug", "x"))
+                .exchange().expectStatus().isUnauthorized();
+
+        // Contrôle : la progression (2 segments) reste authentifiée -> 401 sans jeton.
+        client.get().uri("/api/v1/roadmaps/it-backend/progress")
+                .exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
     void login_avec_mauvais_mot_de_passe_renvoie_401() {
         String email = "lea@demo.dev";
         client.post().uri("/api/v1/auth/register")

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { Section } from '../api/types'
 import { Callout } from './Callout'
 import { CodeBlock } from './CodeBlock'
+import { ResponsiveImage } from './ResponsiveImage'
 import { IconCheck, IconCross, IconInsight, IconWarning } from './icons'
 import { MermaidDiagram } from './MermaidDiagram'
 import { QuizRunner } from './QuizRunner'
@@ -235,7 +236,12 @@ function SectionView({ section }: { section: Section }) {
       // body = chemin de l'image ; title = légende (facultative).
       inner = (
         <figure className={styles.figure}>
-          <img src={body} alt={section.title ?? ''} loading="lazy" className={styles.figureImg} />
+          <ResponsiveImage
+            src={body}
+            alt={section.title ?? ''}
+            sizes="(max-width: 800px) 100vw, 760px"
+            className={styles.figureImg}
+          />
           {section.title && (
             <figcaption className={styles.figureCaption}>{deEmDash(section.title)}</figcaption>
           )}

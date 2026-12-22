@@ -1,19 +1,46 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ApiError } from '../api/types'
+import { BackButton } from '../components/BackButton'
 import { Button } from '../components/Button'
+import { Callout } from '../components/Callout'
 import { Card } from '../components/Card'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { useAuth } from './authStore'
+import { GoogleSignInButton } from './GoogleSignInButton'
 import { LoginForm } from './LoginForm'
 import { RegisterForm } from './RegisterForm'
 import styles from './AuthPage.module.css'
 
 /** Page publique d'authentification : panneau formulaire + panneau image (hero). */
 export function AuthPage() {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [params] = useSearchParams()
+  // Les CTA « Commencer gratuitement » de la vitrine ouvrent directement l'inscription.
+  const [mode, setMode] = useState<'login' | 'register'>(
+    params.get('mode') === 'register' ? 'register' : 'login',
+  )
+  const loginWithGoogle = useAuth((s) => s.loginWithGoogle)
+  const [googleError, setGoogleError] = useState<string | null>(null)
+
+  // Connexion Google : échange l'ID token contre une session (le routeur redirige ensuite
+  // automatiquement quand le statut passe à « authenticated »).
+  const handleGoogle = useCallback(
+    async (idToken: string) => {
+      setGoogleError(null)
+      try {
+        await loginWithGoogle(idToken)
+      } catch (err) {
+        setGoogleError(err instanceof ApiError ? err.message : 'Connexion Google impossible.')
+      }
+    },
+    [loginWithGoogle],
+  )
+
   return (
     <div className={styles.page}>
       <div className={styles.formPanel}>
         <div className={styles.topbar}>
+          <BackButton />
           <ThemeToggle />
         </div>
         <div className={`${styles.center} sf-stagger`}>
@@ -30,6 +57,16 @@ export function AuthPage() {
 
           <Card title={mode === 'login' ? 'Connexion' : 'Créer un compte'} className={styles.card}>
             {mode === 'login' ? <LoginForm /> : <RegisterForm />}
+
+            <div className={styles.divider}>
+              <span>ou</span>
+            </div>
+            {googleError && (
+              <Callout tone="danger" role="alert">
+                {googleError}
+              </Callout>
+            )}
+            <GoogleSignInButton onCredential={handleGoogle} onError={setGoogleError} />
 
             {mode === 'login' && (
               <div className={styles.forgot}>

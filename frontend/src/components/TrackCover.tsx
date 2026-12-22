@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ResponsiveImage } from './ResponsiveImage'
 import styles from './TrackCover.module.css'
 
 /**
@@ -16,10 +17,10 @@ export function TrackCover({ slug, tall = false }: { slug: string; tall?: boolea
       data-cover
       aria-hidden="true"
     >
-      <img
+      <ResponsiveImage
         src={`/images/tracks/${slug}.jpg`}
         alt=""
-        loading="lazy"
+        sizes="(max-width: 700px) 100vw, 360px"
         onError={() => setOk(false)}
       />
     </div>

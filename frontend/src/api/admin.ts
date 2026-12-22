@@ -1,4 +1,5 @@
-import { apiFetch } from './client'
+import { apiFetch, uploadFile } from './client'
+import type { Announcement } from './types'
 
 /** Agrégats globaux de la plateforme pour le tableau de bord admin (SF-97b). */
 export interface AdminStats {
@@ -253,6 +254,40 @@ export function getMasteryDefaults(): Promise<MasteryDefaults> {
 
 export function updateMasteryDefaults(defaults: MasteryDefaults): Promise<MasteryDefaults> {
   return apiFetch<MasteryDefaults>('PUT', '/admin/evaluations/mastery-defaults', defaults)
+}
+
+// --- Images configurables (Lot C) ---
+
+export interface MediaOverrideInfo {
+  imageKey: string
+  width: number
+  height: number
+  updatedAt: string
+}
+
+export function listMediaOverrides(): Promise<MediaOverrideInfo[]> {
+  return apiFetch<MediaOverrideInfo[]>('GET', '/admin/media')
+}
+
+export function uploadMediaImage(key: string, file: File): Promise<MediaOverrideInfo> {
+  // La clé peut contenir des « / » : on encode chaque segment mais pas les séparateurs.
+  const encoded = key.split('/').map(encodeURIComponent).join('/')
+  return uploadFile<MediaOverrideInfo>(`/admin/media/${encoded}`, file)
+}
+
+export function deleteMediaImage(key: string): Promise<void> {
+  const encoded = key.split('/').map(encodeURIComponent).join('/')
+  return apiFetch<void>('DELETE', `/admin/media/${encoded}`)
+}
+
+// --- Bannière d'annonce de la landing (Lot B) ---
+
+export function getAnnouncement(): Promise<Announcement> {
+  return apiFetch<Announcement>('GET', '/admin/announcement')
+}
+
+export function updateAnnouncement(a: Announcement): Promise<Announcement> {
+  return apiFetch<Announcement>('PUT', '/admin/announcement', a)
 }
 
 // --- Barème XP / niveaux & badges (SF-101a) ---

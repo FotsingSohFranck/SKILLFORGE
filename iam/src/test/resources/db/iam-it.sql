@@ -12,11 +12,12 @@ CREATE TABLE roles (
 CREATE TABLE users (
     id            uuid PRIMARY KEY DEFAULT uuidv7(),
     email         varchar(255) NOT NULL UNIQUE,
-    password_hash varchar(255) NOT NULL,
+    password_hash varchar(255),
     display_name  varchar(120) NOT NULL,
     avatar_url    varchar(1024),
     theme_pref    varchar(16)  NOT NULL DEFAULT 'system',
     enabled       boolean      NOT NULL DEFAULT true,
+    google_sub    varchar(255) UNIQUE,
     created_at    timestamptz  NOT NULL DEFAULT now(),
     updated_at    timestamptz  NOT NULL DEFAULT now()
 );

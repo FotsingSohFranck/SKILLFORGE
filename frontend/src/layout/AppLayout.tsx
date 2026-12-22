@@ -1,7 +1,8 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/authStore'
+import { BackButton } from '../components/BackButton'
 import { CommandPalette } from '../components/CommandPalette'
 import { Confetti } from '../components/Confetti'
 import { IconBook, IconHome, IconNote, IconPaths, IconSearch, IconShield, IconUser } from '../components/icons'
@@ -21,7 +22,7 @@ interface NavItem {
 
 /** Groupes de navigation, séparés par un filet dans la barre latérale. */
 const NAV_MAIN: NavItem[] = [
-  { to: '/', label: 'Accueil', icon: (a) => <IconHome size={18} filled={a} />, end: true },
+  { to: '/dashboard', label: 'Accueil', icon: (a) => <IconHome size={18} filled={a} />, end: true },
   { to: '/catalogue', label: 'Catalogue', icon: (a) => <IconBook size={18} filled={a} /> },
 ]
 const NAV_LEARN: NavItem[] = [
@@ -35,6 +36,17 @@ const NAV_ACCOUNT: NavItem[] = [
 function linkClass({ isActive }: { isActive: boolean }): string {
   return [styles.link, 'sf-pressable', isActive ? styles.active : ''].filter(Boolean).join(' ')
 }
+
+/** Destinations racines (items de la barre latérale) : pas de « Retour » dessus, façon Apple
+ *  qui ne montre pas de retour à la racine d'un onglet. */
+const ROOT_PATHS = new Set([
+  '/dashboard',
+  '/catalogue',
+  '/mes-parcours',
+  '/notes',
+  '/profile',
+  '/admin',
+])
 
 /** Cadre applicatif privé : barre latérale + en-tête + zone de contenu (Outlet). */
 export function AppLayout() {
@@ -73,7 +85,7 @@ export function AppLayout() {
         Aller au contenu
       </a>
       <aside className={styles.sidebar}>
-        <div className={styles.brand}>
+        <Link to="/" className={styles.brand} aria-label="Accueil SkillForge (vitrine)" viewTransition>
           <span className={styles.logo} aria-hidden="true">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
               <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z" fill="var(--color-primary)" />
@@ -81,7 +93,7 @@ export function AppLayout() {
             </svg>
           </span>
           <span>SkillForge</span>
-        </div>
+        </Link>
 
         <button
           type="button"
@@ -129,6 +141,11 @@ export function AppLayout() {
       <div className={styles.content}>
         <Header />
         <main id="main" className={styles.main} tabIndex={-1}>
+          {!ROOT_PATHS.has(location.pathname) && (
+            <div className={styles.backBar}>
+              <BackButton fallback="/dashboard" />
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

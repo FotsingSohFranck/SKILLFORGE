@@ -246,6 +246,13 @@ class IamServicesTest {
         }
 
         @Override
+        public Mono<User> findByGoogleSub(String googleSub) {
+            return Mono.justOrEmpty(byId.values().stream()
+                    .filter(u -> googleSub != null && googleSub.equals(u.googleSub()))
+                    .findFirst().orElse(null));
+        }
+
+        @Override
         public Mono<User> findById(UserId id) {
             return Mono.justOrEmpty(byId.get(id));
         }
@@ -297,6 +304,18 @@ class IamServicesTest {
             User u = byId.get(id);
             if (u != null) {
                 User updated = new User(u.id(), u.email(), passwordHash, u.displayName(), u.enabled(), u.roles());
+                byId.put(id, updated);
+                byEmail.put(u.email().value(), updated);
+            }
+            return Mono.empty();
+        }
+
+        @Override
+        public Mono<Void> linkGoogleAccount(UserId id, String googleSub) {
+            User u = byId.get(id);
+            if (u != null) {
+                User updated = new User(u.id(), u.email(), u.passwordHash(), u.displayName(),
+                        u.enabled(), u.roles(), googleSub);
                 byId.put(id, updated);
                 byEmail.put(u.email().value(), updated);
             }

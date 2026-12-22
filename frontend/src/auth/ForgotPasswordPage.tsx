@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { forgotPassword } from '../api/auth'
+import { BackButton } from '../components/BackButton'
 import { Button } from '../components/Button'
 import { Callout } from '../components/Callout'
 import { Card } from '../components/Card'
@@ -30,6 +31,7 @@ export function ForgotPasswordPage() {
   return (
     <div className={styles.page}>
       <div className={styles.topbar}>
+        <BackButton fallback="/login" />
         <ThemeToggle />
       </div>
       <div className={styles.center}>

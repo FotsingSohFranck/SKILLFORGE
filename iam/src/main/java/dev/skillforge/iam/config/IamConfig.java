@@ -6,6 +6,7 @@ import dev.skillforge.iam.application.ChangeUserRolesService;
 import dev.skillforge.iam.application.GetProfileService;
 import dev.skillforge.iam.application.ListUsersService;
 import dev.skillforge.iam.application.LoginService;
+import dev.skillforge.iam.application.LoginWithGoogleService;
 import dev.skillforge.iam.application.LogoutService;
 import dev.skillforge.iam.application.RefreshTokenService;
 import dev.skillforge.iam.application.RegisterUserService;
@@ -20,6 +21,7 @@ import dev.skillforge.iam.domain.port.in.ChangeUserRolesUseCase;
 import dev.skillforge.iam.domain.port.in.GetProfileUseCase;
 import dev.skillforge.iam.domain.port.in.ListUsersUseCase;
 import dev.skillforge.iam.domain.port.in.LoginUseCase;
+import dev.skillforge.iam.domain.port.in.LoginWithGoogleUseCase;
 import dev.skillforge.iam.domain.port.in.LogoutUseCase;
 import dev.skillforge.iam.domain.port.in.RefreshTokenUseCase;
 import dev.skillforge.iam.domain.port.in.RegisterUserUseCase;
@@ -29,6 +31,7 @@ import dev.skillforge.iam.domain.port.in.ResetLearnerProgressionUseCase;
 import dev.skillforge.iam.domain.port.in.SetUserEnabledUseCase;
 import dev.skillforge.iam.domain.port.in.UpdateProfileUseCase;
 import dev.skillforge.iam.domain.port.out.AccessTokenIssuer;
+import dev.skillforge.iam.domain.port.out.GoogleIdTokenVerifier;
 import dev.skillforge.iam.domain.port.out.PasswordHasher;
 import dev.skillforge.iam.domain.port.out.PasswordResetMailer;
 import dev.skillforge.iam.domain.port.out.PasswordResetTokenRepository;
@@ -41,7 +44,7 @@ import org.springframework.context.annotation.Configuration;
 
 /** Câblage du contexte IAM : services applicatifs purs exposés en beans. */
 @Configuration
-@EnableConfigurationProperties(PasswordResetProperties.class)
+@EnableConfigurationProperties({PasswordResetProperties.class, GoogleAuthProperties.class})
 public class IamConfig {
 
     @Bean
@@ -64,6 +67,14 @@ public class IamConfig {
                               AccessTokenIssuer accessTokenIssuer,
                               RefreshTokenStore refreshTokenStore) {
         return new LoginService(authenticate, accessTokenIssuer, refreshTokenStore);
+    }
+
+    @Bean
+    LoginWithGoogleUseCase loginWithGoogleUseCase(GoogleIdTokenVerifier verifier,
+                                                  UserRepository users,
+                                                  AccessTokenIssuer accessTokenIssuer,
+                                                  RefreshTokenStore refreshTokenStore) {
+        return new LoginWithGoogleService(verifier, users, accessTokenIssuer, refreshTokenStore);
     }
 
     @Bean

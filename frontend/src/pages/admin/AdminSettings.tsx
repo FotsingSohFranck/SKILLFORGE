@@ -4,6 +4,8 @@ import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { useToasts } from '../../components/toast/toastStore'
 import {
+  getAnnouncement,
+  updateAnnouncement,
   getMasteryDefaults,
   updateMasteryDefaults,
   getLevels,
@@ -14,7 +16,7 @@ import {
   type AdminLevel,
   type AdminBadge,
 } from '../../api/admin'
-import { ApiError } from '../../api/types'
+import { ApiError, type Announcement } from '../../api/types'
 import styles from './AdminSettings.module.css'
 
 /**
@@ -24,10 +26,99 @@ import styles from './AdminSettings.module.css'
 export function AdminSettings() {
   return (
     <div className={styles.wrap}>
+      <AnnouncementSection />
       <MasterySection />
       <LevelsSection />
       <BadgesSection />
     </div>
+  )
+}
+
+// --- Section 0 : bannière d'annonce de la landing (Lot B) ---
+
+function AnnouncementSection() {
+  const toasts = useToasts()
+  const [ann, setAnn] = useState<Announcement | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    getAnnouncement()
+      .then(setAnn)
+      .catch(() => toasts.push('danger', "Impossible de charger la bannière d'annonce."))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const setField = (key: keyof Announcement, value: string | boolean) =>
+    setAnn((a) => (a ? { ...a, [key]: value } : a))
+
+  const valid = ann !== null && ann.message.trim().length > 0 && ann.message.length <= 300
+
+  const save = async () => {
+    if (!ann || !valid) return
+    setSaving(true)
+    try {
+      setAnn(
+        await updateAnnouncement({
+          enabled: ann.enabled,
+          message: ann.message.trim(),
+          linkLabel: ann.linkLabel?.trim() || null,
+          linkHref: ann.linkHref?.trim() || null,
+        }),
+      )
+      toasts.push('success', "Bannière d'annonce enregistrée.")
+    } catch (err) {
+      toasts.push('danger', err instanceof ApiError ? err.message : "Échec de l'enregistrement.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card title="Bannière d'annonce (landing)">
+      <p className={styles.intro}>
+        Bandeau affiché en haut de la page d'accueil publique. Décoche « Afficher » pour le masquer.
+        Le lien est optionnel (laisser vide pour un simple message).
+      </p>
+      {ann === null ? (
+        <p className={styles.muted}>Chargement…</p>
+      ) : (
+        <>
+          <label className={styles.checkRow}>
+            <input
+              type="checkbox"
+              checked={ann.enabled}
+              onChange={(e) => setField('enabled', e.target.checked)}
+            />
+            <span>Afficher la bannière</span>
+          </label>
+          <div className={styles.grid}>
+            <Input
+              label="Message"
+              value={ann.message}
+              maxLength={300}
+              onChange={(e) => setField('message', e.target.value)}
+            />
+            <Input
+              label="Libellé du lien (optionnel)"
+              value={ann.linkLabel ?? ''}
+              maxLength={80}
+              onChange={(e) => setField('linkLabel', e.target.value)}
+            />
+            <Input
+              label="Cible du lien (optionnel : #ancre ou URL)"
+              value={ann.linkHref ?? ''}
+              maxLength={300}
+              onChange={(e) => setField('linkHref', e.target.value)}
+            />
+          </div>
+          <div className={styles.actions}>
+            <Button variant="primary" onClick={save} disabled={saving || !valid}>
+              {saving ? 'Enregistrement…' : 'Enregistrer'}
+            </Button>
+          </div>
+        </>
+      )}
+    </Card>
   )
 }
 

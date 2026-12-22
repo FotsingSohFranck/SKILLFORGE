@@ -17,6 +17,9 @@ public interface UserRepository {
 
     Mono<User> findByEmail(Email email);
 
+    /** Retrouve un utilisateur par l'identifiant stable de son compte Google (claim {@code sub}). */
+    Mono<User> findByGoogleSub(String googleSub);
+
     Mono<User> findById(UserId id);
 
     /** Persiste un nouvel utilisateur (et ses rôles). Renvoie l'utilisateur enregistré. */
@@ -36,6 +39,9 @@ public interface UserRepository {
 
     /** Remplace l'empreinte du mot de passe d'un utilisateur. */
     Mono<Void> updatePassword(UserId id, PasswordHash passwordHash);
+
+    /** Lie un compte Google (claim {@code sub}) à un utilisateur existant. */
+    Mono<Void> linkGoogleAccount(UserId id, String googleSub);
 
     /** Met à jour le nom affiché d'un utilisateur. */
     Mono<Void> updateDisplayName(UserId id, String displayName);

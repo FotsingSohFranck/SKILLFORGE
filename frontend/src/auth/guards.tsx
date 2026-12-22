@@ -14,7 +14,7 @@ export function RequireAuth() {
 export function RequireRole({ role }: { role: string }) {
   const hasRole = useAuth((s) => s.hasRole(role))
   if (!hasRole) {
-    return <Navigate to="/" replace />
+    return <Navigate to="/dashboard" replace />
   }
   return <Outlet />
 }
@@ -23,7 +23,7 @@ export function RequireRole({ role }: { role: string }) {
 export function PublicOnly({ children }: { children: React.ReactNode }) {
   const status = useAuth((s) => s.status)
   if (status === 'authenticated') {
-    return <Navigate to="/" replace />
+    return <Navigate to="/dashboard" replace />
   }
   return <>{children}</>
 }

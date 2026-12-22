@@ -10,6 +10,7 @@ const SECTIONS: { to: string; label: string; end?: boolean }[] = [
   { to: '/admin/analytics', label: 'Analytics' },
   { to: '/admin/audit', label: 'Audit' },
   { to: '/admin/moderation', label: 'Modération' },
+  { to: '/admin/images', label: 'Images' },
   { to: '/admin/parametres', label: 'Paramètres' },
 ]
 

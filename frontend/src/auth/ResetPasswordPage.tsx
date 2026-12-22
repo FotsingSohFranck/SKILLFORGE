@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { resetPassword } from '../api/auth'
 import { ApiError } from '../api/types'
+import { BackButton } from '../components/BackButton'
 import { Button } from '../components/Button'
 import { Callout } from '../components/Callout'
 import { Card } from '../components/Card'
@@ -46,6 +47,7 @@ export function ResetPasswordPage() {
   return (
     <div className={styles.page}>
       <div className={styles.topbar}>
+        <BackButton fallback="/login" />
         <ThemeToggle />
       </div>
       <div className={styles.center}>

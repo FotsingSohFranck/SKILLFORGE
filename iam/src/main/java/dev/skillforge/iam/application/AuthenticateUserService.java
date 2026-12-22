@@ -31,6 +31,8 @@ public class AuthenticateUserService implements AuthenticateUserUseCase {
         }
         return users.findByEmail(normalized)
                 .filter(User::enabled)
+                // Compte sans mot de passe local (créé via Google) : pas de connexion par mot de passe.
+                .filter(user -> user.passwordHash() != null)
                 .filter(user -> passwordHasher.matches(rawPassword, user.passwordHash()))
                 .switchIfEmpty(Mono.error(INVALID));
     }
